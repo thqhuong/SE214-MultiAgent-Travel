@@ -1,108 +1,34 @@
-# SE214 — Multi-Agent System for Smart Travel Planning
+# SE214 — Multi-Agent Travel Planner
 
-> Đồ án môn **Công nghệ phần mềm chuyên sâu (SE214)**  
-> Trường Đại học Công nghệ Thông tin — ĐHQG-HCM | HK5 2026  
-> **Deadline vấn đáp**: ~15/12/2026
+Đồ án Công nghệ phần mềm chuyên sâu: tư vấn và lập lịch du lịch 1–5 ngày cho điểm đến bất kỳ tại Việt Nam. Đây là repo **đồ án**; seminar ở [repo riêng](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance).
 
----
+> Trạng thái 05/10/2026: đã có đặc tả v0 và backend spike chạy local với dữ liệu thử. Chưa có dữ liệu du lịch live, giao diện, deploy hoặc CI online được xác nhận. Hạn nộp chính thức chưa được thông báo.
 
-## 🎯 Mô tả đề tài
+## Bắt đầu từ việc của bạn
 
-Xây dựng hệ thống **Multi-Agent hỗ trợ tư vấn và lập kế hoạch du lịch thông minh** sử dụng **LangGraph + Python FastAPI** (backend) và **React** (frontend).
+Các việc dưới đây là **phân công đề xuất**, chưa tự động coi là đã nhận hay hoàn thành. Seminar được ưu tiên trong chặng 05–18/10; phần đồ án tuần này là bản nháp ngắn để chốt phạm vi. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết đầu ra, mốc nội bộ, phụ thuộc và người review của từng ID.
 
-Hệ thống gồm 4 Agent chuyên biệt phối hợp:
+| Thành viên | Việc khởi động |
+| --- | --- |
+| **Quốc Hướng** (trưởng nhóm) | G-01–G-03, S-01; tổng hợp P0-01 và review đầu ra chính của năm bạn. |
+| **Đức Huy** | S-03 (chiến lược test), kiểm chéo S-02; P0-02 (quy tắc lịch và ca test). |
+| **Nguyễn Huy** | S-04 (bảo trì/refactor), kiểm chéo S-03; P0-03 (flow/wireframe Figma). |
+| **Quang Huy** | S-05 (automation/CI); P0-04 (bảng giá có nguồn/ước tính). |
+| **Thu An** | Duyệt độc lập S-01, S-06 rồi S-07 (nguồn/slide); P0-05 (nguồn POI/tuyến/RAG). |
+| **Khánh Hưng** | S-02 (demo test local), G-04 (cổng 0 đồng); P1-02 chỉ sau P1-01 và khi seminar cho phép. |
 
-| Agent | Mô tả |
-| :--- | :--- |
-| **Coordinator Agent** | Tiếp nhận yêu cầu người dùng, phân tích và điều phối các Agent con |
-| **Itinerary Planning Agent** | Lên lịch trình chi tiết theo ngày, tối ưu lộ trình |
-| **Budget & Booking Agent** | Dự toán ngân sách, gợi ý khách sạn / vé máy bay / phương tiện |
-| **POI & Local Experience Agent** | Gợi ý địa điểm, ẩm thực đặc trưng, thời tiết và cảnh báo an toàn |
+Hãy xác nhận khả năng nhận việc, thời gian có thể dành và vướng mắc trên Zalo để Quốc Hướng cân lại bảng. Nhóm nhắn tiến độ tự nhiên khoảng 3 ngày/lần và [họp Google Meet 2 tuần/lần](docs/planning/TEAM_RHYTHM.md); blocker ảnh hưởng người khác thì báo ngay. Không có mẫu báo cáo hay Daily Scrum bắt buộc.
 
----
+## Làm việc trong repo
 
-## 👥 Nhóm thực hiện
+- `develop` giữ bản đang làm, `main` giữ bản đã review. Tạo nhánh riêng từ `develop`, mở PR về `develop` và ghi ID task cùng cách xem/chạy đầu ra. Đây là quy ước nhóm; repo private trên GitHub Free chưa có branch protection để cưỡng chế.
+- Quốc Hướng review chính và duyệt cuối đầu ra của năm thành viên khác. PR/task do Quốc Hướng làm cần một thành viên khác review độc lập. Chỉ ghi `Xong` khi có đầu ra và xác nhận theo [WORKBOARD](docs/planning/WORKBOARD.md).
+- Không commit API key, dữ liệu nhạy cảm hoặc xem fixture là dữ liệu du lịch thật. Chưa chạy GitHub Actions/deploy trước khi kiểm cổng chi phí 0 đồng G-03/G-04.
 
-| STT | MSSV | Họ và tên | Phụ trách chính |
-| :---: | :---: | :--- | :--- |
-| 1 | 24520644 | Trần Hữu Quốc Hướng *(Trưởng nhóm)* | Kiến trúc, Coordinator Agent, review & tổng hợp |
-| 2 | 24520680 | Nguyễn Lê Đức Huy | Itinerary Planning Agent + Frontend |
-| 3 | 24520674 | Nguyễn Huy | Itinerary Planning Agent + Frontend |
-| 4 | 24520692 | Phạm Viết Quang Huy | Budget & Booking Agent + Integration Test |
-| 5 | 24520063 | Nguyễn Ngọc Thu An | POI & Local Experience Agent + Báo cáo |
-| 6 | 24520629 | Trần Lê Khánh Hưng | DevOps (CI/CD), Backend API |
+## Tài liệu và chạy thử
 
----
+- [Phạm vi MVP](docs/scope/mvp-v0.md) · [ADR kiến trúc/0 đồng](docs/architecture/adr-001-zero-cost-portable.md) · [API contract v0](docs/architecture/api-contract-v0.md)
+- [Backend spike: cài, chạy và test local](backend/README.md). Frontend chưa có ứng dụng chạy.
+- [WORKBOARD — nguồn phân công/trạng thái duy nhất](docs/planning/WORKBOARD.md) · [Nhịp làm việc nhóm](docs/planning/TEAM_RHYTHM.md)
 
-## 🛠️ Tech Stack
-
-| Layer | Công nghệ |
-| :--- | :--- |
-| **Multi-Agent Framework** | LangGraph + LangChain |
-| **LLM** | OpenAI GPT-4o / Gemini 1.5 Pro |
-| **Backend API** | Python + FastAPI |
-| **Frontend** | React + Vite |
-| **Database** | PostgreSQL + Redis |
-| **CI/CD** | GitHub Actions |
-| **Testing** | Pytest (unit/integration), Playwright (E2E) |
-
----
-
-## 📁 Cấu trúc thư mục
-
-```
-project/
-├── backend/          # FastAPI backend + Agent orchestration
-│   ├── app/
-│   │   ├── agents/   # 4 Agent implementations (LangGraph)
-│   │   ├── api/      # REST API routes
-│   │   ├── models/   # Data models (Pydantic)
-│   │   └── core/     # Config, DB, dependencies
-│   └── tests/        # Unit & Integration tests
-├── frontend/         # React + Vite frontend
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   └── services/ # API client
-│   └── ...
-├── docs/             # Tài liệu: SRS, Architecture, API docs
-│   ├── srs/
-│   └── architecture/
-└── .github/
-    └── workflows/    # CI/CD pipelines
-```
-
----
-
-## 🚀 Hướng dẫn cài đặt & chạy
-
-### Backend
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env       # Điền API keys
-uvicorn app.main:app --reload
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
----
-
-## 📅 Sprint Plan
-
-| Sprint | Thời gian | Mục tiêu |
-| :--- | :--- | :--- |
-| **P1** | 01/10 — 14/10 | Kick-off, thiết kế kiến trúc, SRS sơ bộ |
-| **P2** | 15/10 — 28/10 | Implement 4 Agent core |
-| **P3** | 29/10 — 11/11 | Frontend + Backend API + tích hợp |
-| **P4** | 12/11 — 25/11 | Testing, CI/CD, Refactoring |
-| **P5** | 26/11 — 09/12 | Tài liệu, slide vấn đáp, demo |
+Phần thực hành học kỳ này chưa có đầu bài chính thức; repo không lập hoặc phân công sáu lab từ đề cương cũ.

@@ -1,0 +1,119 @@
+"""FastAPI entry point with explicit fixture/live separation."""
+
+from uuid import uuid4
+
+from fastapi import FastAPI, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.agents.planning_graph import PlanService
+from app.config import Settings
+from app.core.errors import ApiError
+from app.core.providers import FixturePlacesProvider, PlacesProvider, UnconfiguredLiveProvider
+from app.models.contracts import PlanRequest, PlanResponse, SearchResponse
+
+
+def _error_body(code: str, message: str, request_id: str, retryable: bool, details: dict):
+    return {
+        "error": {"code": code, "message": message, "retryable": retryable, "details": details},
+        "request_id": request_id,
+    }
+
+
+def create_app(
+    *, settings: Settings | None = None, provider: PlacesProvider | None = None
+) -> FastAPI:
+    settings = settings or Settings.from_env()
+    if provider is None:
+        provider = (
+            FixturePlacesProvider()
+            if settings.data_mode == "fixture"
+            else UnconfiguredLiveProvider()
+        )
+    if settings.data_mode == "live" and isinstance(provider, FixturePlacesProvider):
+        raise ValueError("Fixture provider cannot be used in live mode")
+
+    app = FastAPI(title="SE214 Travel Planner API", version="0.1.0")
+    if settings.allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.allowed_origins),
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+        )
+    app.state.provider = provider
+    app.state.service = PlanService(provider, data_mode=settings.data_mode)
+    app.state.data_mode = settings.data_mode
+
+    @app.middleware("http")
+    async def request_identity(request: Request, call_next):
+        request.state.request_id = str(uuid4())
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    @app.exception_handler(ApiError)
+    async def api_error(request: Request, error: ApiError):
+        return JSONResponse(
+            status_code=error.status_code,
+            content=_error_body(
+                error.code,
+                error.message,
+                request.state.request_id,
+                error.retryable,
+                error.details,
+            ),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, error: RequestValidationError):
+        fields = [".".join(str(part) for part in item["loc"]) for item in error.errors()]
+        return JSONResponse(
+            status_code=422,
+            content=_error_body(
+                "INVALID_INPUT",
+                "Dữ liệu yêu cầu không hợp lệ. Hãy kiểm tra các trường được liệt kê.",
+                request.state.request_id,
+                False,
+                {"fields": fields},
+            ),
+        )
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, error: Exception):
+        # Do not send exception text: upstream payloads can contain credentials or user input.
+        return JSONResponse(
+            status_code=500,
+            content=_error_body(
+                "INTERNAL_ERROR",
+                "Máy chủ gặp lỗi nội bộ. Vui lòng thử lại sau.",
+                request.state.request_id,
+                False,
+                {},
+            ),
+        )
+
+    @app.get("/healthz")
+    def healthz():
+        return {"status": "ok"}
+
+    @app.get("/api/v1/places/search", response_model=SearchResponse)
+    def search_places(
+        request: Request,
+        q: str = Query(min_length=2, max_length=120),
+        limit: int = Query(default=5, ge=1, le=10),
+    ) -> SearchResponse:
+        if len(q.strip()) < 2:
+            raise ApiError(422, "INVALID_INPUT", "Từ khóa tìm kiếm phải có ít nhất 2 ký tự.")
+        places, sources = request.app.state.provider.search(q.strip(), limit=limit)
+        return SearchResponse(data_mode=request.app.state.data_mode, places=places, sources=sources)
+
+    @app.post("/api/v1/plans", response_model=PlanResponse)
+    def create_plan(plan: PlanRequest, request: Request) -> PlanResponse:
+        return request.app.state.service.plan(plan, request_id=request.state.request_id)
+
+    return app
+
+
+app = create_app()

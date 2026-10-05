@@ -1,10 +1,9 @@
-name: CI — Build & Test
+name: CI — Manual backend-spike verification
 
 on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main ]
+  # Private-repo Actions minutes can have billing implications. Re-enable
+  # push/PR only after the team's zero-cost gate has been verified.
+  workflow_dispatch:
 
 jobs:
   backend-test:
@@ -19,18 +18,13 @@ jobs:
           python-version: '3.11'
 
       - name: Install backend dependencies
-        run: |
-          cd backend
-          pip install -r requirements.txt
+        run: python -m pip install -e './backend[dev]'
 
       - name: Lint with ruff
-        run: cd backend && ruff check app/ --output-format=github
+        run: cd backend && ruff check app tests --output-format=github
 
-      - name: Run unit tests
-        run: cd backend && pytest tests/unit/ -v --cov=app
-
-      - name: Run integration tests
-        run: cd backend && pytest tests/integration/ -v
+      - name: Run backend tests
+        run: cd backend && pytest -q
 
   frontend-build:
     name: Frontend — Build check
@@ -38,7 +32,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Detect frontend package
+        id: frontend
+        shell: bash
+        run: |
+          if [ -f frontend/package.json ] && [ -f frontend/package-lock.json ]; then
+            echo 'exists=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'exists=false' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Node.js
+        if: steps.frontend.outputs.exists == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -46,7 +51,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
+        if: steps.frontend.outputs.exists == 'true'
         run: cd frontend && npm ci
 
       - name: Build
+        if: steps.frontend.outputs.exists == 'true'
         run: cd frontend && npm run build
