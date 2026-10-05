@@ -6,16 +6,18 @@
 
 ## Bắt đầu từ việc của bạn
 
-Các việc dưới đây là **phân công đề xuất**, chưa tự động coi là đã nhận hay hoàn thành. Seminar được ưu tiên trong chặng 05–18/10; phần đồ án tuần này là bản nháp ngắn để chốt phạm vi. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết đầu ra, mốc nội bộ, phụ thuộc và người review của từng ID.
+**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. Từng bạn vẫn cần xác nhận nhận việc. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết đầu ra, mốc nội bộ và người review.
 
 | Thành viên | Việc khởi động |
 | --- | --- |
-| **Quốc Hướng** (trưởng nhóm) | G-01–G-03, S-01; tổng hợp P0-01 và review đầu ra chính của năm bạn. |
-| **Đức Huy** | S-03 (chiến lược test), kiểm chéo S-02; P0-02 (quy tắc lịch và ca test). |
-| **Nguyễn Huy** | S-04 (bảo trì/refactor), kiểm chéo S-03; P0-03 (flow/wireframe Figma). |
-| **Quang Huy** | S-05 (automation/CI); P0-04 (bảng giá có nguồn/ước tính). |
-| **Thu An** | Duyệt độc lập S-01, S-06 rồi S-07 (nguồn/slide); P0-05 (nguồn POI/tuyến/RAG). |
-| **Khánh Hưng** | S-02 (demo test local), G-04 (cổng 0 đồng); P1-02 chỉ sau P1-01 và khi seminar cho phép. |
+| **Quốc Hướng** (trưởng nhóm) | Seminar: outline, điều phối/diễn tập; G-01–G-03 và review chính toàn nhóm. |
+| **Đức Huy** | Seminar: S-03 testing, S-05 automation/CI; kiểm chéo demo. |
+| **Nguyễn Huy** | Seminar: S-02 demo, S-04 maintenance, S-08 dự phòng. |
+| **Quang Huy** | Đồ án — **backend/DevOps**: G-04 cổng 0đ; P1-07 FastAPI/provider ports, local/Docker và cấu hình CI/deploy. |
+| **Thu An** | Đồ án — **dữ liệu/RAG/LangGraph**: P0-05 nguồn/giấy phép; P1-02 spike agent nối contract v0. |
+| **Khánh Hưng** | Seminar: S-06 nguồn/chất lượng, S-07 slide; kiểm độc lập phần Hướng. |
+
+Figma, Planning tests và Budget của nhóm seminar chuyển sang sau seminar. Quang Huy giữ API/provider/môi trường chạy; Thu An giữ dữ liệu và luồng agent, phối hợp theo contract v0.
 
 Hãy xác nhận khả năng nhận việc, thời gian có thể dành và vướng mắc trên Zalo để Quốc Hướng cân lại bảng. Nhóm nhắn tiến độ tự nhiên khoảng 3 ngày/lần và [họp Google Meet 2 tuần/lần](docs/planning/TEAM_RHYTHM.md); blocker ảnh hưởng người khác thì báo ngay. Không có mẫu báo cáo hay Daily Scrum bắt buộc.
 

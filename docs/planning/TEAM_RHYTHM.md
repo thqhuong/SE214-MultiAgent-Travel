@@ -1,6 +1,6 @@
 # SE214 — Nhịp làm việc nhóm theo tinh thần Scrum
 
-> Thống nhất trong trao đổi với Quốc Hướng ngày 04/10/2026. Đây là **lịch phối hợp nội bộ của nhóm sinh viên**, không phải quy định của giảng viên hay cam kết mỗi task sẽ xong đúng ngày. Xem [WORKBOARD.md](WORKBOARD.md) để biết người phụ trách, đầu ra và trạng thái thực tế.
+> Nhịp phối hợp thống nhất ngày 04/10/2026; phân công 4 người seminar / 2 người đồ án chốt ngày 06/10/2026. Đây là **lịch phối hợp nội bộ của nhóm sinh viên**, không phải quy định của giảng viên hay cam kết mỗi task sẽ xong đúng ngày. Xem [WORKBOARD.md](WORKBOARD.md) để biết người phụ trách, đầu ra và trạng thái thực tế.
 
 Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên xem lại sản phẩm và chọn việc tiếp theo. Đây là cách áp dụng **tinh thần Scrum**, không phải Scrum nguyên bản: nhóm **không tổ chức Daily Scrum hằng ngày** như trong [Scrum Guide](https://scrumguides.org/scrum-guide.html). Seminar và đồ án dùng chung nhịp phối hợp nhưng vẫn có đầu ra, repo và các mốc riêng. Phần thực hành chưa rõ yêu cầu nên chưa xếp vào lịch.
 
@@ -15,8 +15,8 @@ Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên
 
 | Chặng 2 tuần | Google Meet dự kiến | Trọng tâm; mốc kiểm tra nội bộ |
 | --- | --- | --- |
-| **05–18/10** | **Chủ nhật 18/10** | Ưu tiên seminar: nội dung, demo và diễn tập trong buổi Meet; đồ án chốt phạm vi P0 và nền tảng cần thiết nếu còn thời gian. Ngày 19/10 kiểm bản seminar sẵn sàng; 20/10 chỉ là mốc mục tiêu giả định. |
-| **19/10–01/11** | **Chủ nhật 01/11** | Hoàn tất/nộp seminar **theo thông báo thật**; khép phần P1 còn thiếu và dựng luồng đồ án đầu tiên. Xem bản thử ở Meet, hướng tới nghiệm thu P2 khoảng 03/11. |
+| **05–18/10** | **Chủ nhật 18/10** | Hướng, Đức Huy, Nguyễn Huy, Khánh Hưng tập trung nội dung/demo/slide và diễn tập seminar trong Meet. Quang Huy làm nền backend/DevOps; Thu An làm dữ liệu/RAG/LangGraph, báo ngắn tiến triển và blocker ở cùng buổi Meet. Ngày 19/10 kiểm bản seminar sẵn sàng; 20/10 là mục tiêu giả định. |
+| **19/10–01/11** | **Chủ nhật 01/11** | Hoàn tất/nộp seminar **theo thông báo thật**, sau đó cả 6 chuyển trọng tâm sang đồ án. Khép scope/contract, Budget, Planning tests, RAG và Figma còn thiếu trong 23–29/10 rồi tích hợp luồng đầu tiên. Xem bản thử ở Meet, hướng tới nghiệm thu P2 khoảng 03/11. Nếu seminar thật diễn ra muộn hơn, Hướng điều chỉnh các mốc chuyển việc trên WORKBOARD. |
 | **02–15/11** | **Chủ nhật 15/11** | Kiểm luồng P2 và tích hợp giao diện, API, agent thành MVP; mục tiêu nội bộ P3 khoảng 17/11. |
 | **16–29/11** | **Chủ nhật 29/11** | Ổn định MVP, chạy bộ ca đánh giá cố định, ghi cả ca lỗi và giới hạn; mục tiêu nội bộ P4 khoảng 01/12. |
 | **30/11–13/12** | **Chủ nhật 13/12** | Hoàn thiện báo cáo/tài liệu, luyện demo và vấn đáp; đóng băng tính năng mới khoảng 10/12. Ngày 14–15/12 là khoảng dự phòng/kiểm file và nộp nếu hạn thật phù hợp. |
