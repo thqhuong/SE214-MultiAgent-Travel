@@ -54,7 +54,7 @@ Các địa danh dưới đây **chưa được chạy thử trên HeiGIT**. Nh�
 
 ## 4. Quy tắc nghiệm thu và đo chất lượng
 
-1. **P0 đạt** khi nhóm đã có cơ hội góp ý bản scope do Quốc Hướng chốt và **Thu An kiểm độc lập bản cuối**: 5 stories, bảng in/out, 3 hành trình trên hoặc bản thay thế tương đương. Quốc Hướng không tự nghiệm thu bản scope do mình sở hữu. Đây là điều kiện để chia task, **không chứng minh ứng dụng đã chạy**.
+1. **P0 đạt** khi Quốc Hướng kiểm tra và chốt bản scope: 5 stories, bảng in/out, 3 hành trình trên hoặc bản thay thế tương đương. Hướng là người kiểm duyệt duy nhất; thành viên có thể góp ý trực tiếp. Đây là điều kiện để chia task, **không chứng minh ứng dụng đã chạy**.
 2. **MVP kỹ thuật đạt** khi một luồng nhập → tra cứu live → POI → lịch → chi phí → hiển thị → sửa yêu cầu chạy được; đầu ra đúng [hợp đồng API v0](../architecture/api-contract-v0.md); không có giá âm hoặc vòng lặp vô hạn; lỗi nhà cung cấp được hiển thị minh bạch.
 3. **Độ rộng địa lý:** không whitelist địa điểm; thử live ít nhất Bắc–Trung–Nam và một địa phương ít dữ liệu. Báo cáo từng ca có dữ liệu/thiếu dữ liệu, không suy ra tỷ lệ phủ toàn quốc từ ba ca mẫu.
 4. **Đánh giá tái lập:** đóng băng bộ 12 ca gồm nội tỉnh, liên tỉnh, ngân sách thấp, địa danh mơ hồ, phương tiện không được hỗ trợ, POI rỗng và lỗi quota/timeout. Giữ cả ca thất bại trong báo cáo. Ngưỡng số call, latency và mức đạt chất lượng lịch trình sẽ chốt **sau spike P1**, không điền số tùy ý ở đây.

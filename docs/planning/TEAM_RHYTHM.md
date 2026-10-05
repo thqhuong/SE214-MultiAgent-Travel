@@ -8,7 +8,7 @@ Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên
 
 - **Zalo:** khoảng **3 ngày một lần**, mọi người nhắn bằng lời tự nhiên về tiến triển hoặc điều đang vướng. Không có mẫu câu, báo cáo theo giờ cố định hay điểm danh. Nếu ngày đó đã họp Meet thì không cần gửi thêm tin cập nhật. Có blocker ảnh hưởng người khác hoặc mốc gần, nhắn ngay thay vì đợi lượt cập nhật.
 - **Google Meet:** **2 tuần một lần**. Cả nhóm xem phần đã làm được (ưu tiên demo/tài liệu mở được), trao đổi điều chưa ổn và chọn vài ưu tiên cho hai tuần tới. Không bắt buộc chia buổi họp thành các nghi thức hoặc khung phút cứng. Nếu hiếm khi không họp được, Quốc Hướng báo nhóm và dời sang ngày gần nhất phù hợp.
-- **Công việc:** owner và người liên quan có thể trao đổi, kiểm bản nháp bất cứ lúc nào. Chỉ khi một **đầu ra chính** sẵn sàng ghi `Xong` mới cần kèm file/link hoặc cách xem lại để Quốc Hướng review cuối phần của năm thành viên khác. Phần Quốc Hướng tự làm do một thành viên khác kiểm độc lập. Không cần duyệt từng bước nhỏ.
+- **Công việc:** owner và người liên quan có thể trao đổi, góp ý bản nháp bất cứ lúc nào. Khi một **đầu ra chính** sẵn sàng, owner gửi file/link hoặc cách kiểm tra thẳng cho Quốc Hướng. Hướng là người kiểm duyệt duy nhất và chốt `Xong`, kể cả phần Hướng làm sau khi tự kiểm tra bằng chứng. Không cần duyệt từng bước nhỏ.
 - **Bảng công việc:** cập nhật khi có kết quả, đổi ưu tiên, đổi người phụ trách hoặc phát sinh blocker; Zalo là nơi trao đổi nhanh, board là nơi giữ các quyết định và bằng chứng quan trọng. Mọi người cho biết khả năng dành thời gian cho SE214 để Quốc Hướng cân việc, không cần khai báo theo biểu mẫu.
 
 ## Các chặng dự kiến

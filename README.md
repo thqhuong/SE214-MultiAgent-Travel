@@ -6,16 +6,16 @@
 
 ## Bắt đầu từ việc của bạn
 
-**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. Từng bạn vẫn cần xác nhận nhận việc. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết đầu ra, mốc nội bộ và người review.
+**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. Từng bạn vẫn cần xác nhận nhận việc. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết Owner, đầu ra và mốc nội bộ; Quốc Hướng là người kiểm duyệt duy nhất.
 
 | Thành viên | Việc khởi động |
 | --- | --- |
-| **Quốc Hướng** (trưởng nhóm) | Seminar: outline, điều phối/diễn tập; G-01–G-03 và review chính toàn nhóm. |
-| **Đức Huy** | Seminar: S-03 testing, S-05 automation/CI; kiểm chéo demo. |
+| **Quốc Hướng** (trưởng nhóm) | Seminar: outline, điều phối/diễn tập; G-01–G-03 và kiểm duyệt toàn nhóm. |
+| **Đức Huy** | Seminar: S-03 testing, S-05 automation/CI. |
 | **Nguyễn Huy** | Seminar: S-02 demo, S-04 maintenance, S-08 dự phòng. |
 | **Quang Huy** | Đồ án — **backend/DevOps**: G-04 cổng 0đ; P1-07 FastAPI/provider ports, local/Docker và cấu hình CI/deploy. |
 | **Thu An** | Đồ án — **dữ liệu/RAG/LangGraph**: P0-05 nguồn/giấy phép; P1-02 spike agent nối contract v0. |
-| **Khánh Hưng** | Seminar: S-06 nguồn/chất lượng, S-07 slide; kiểm độc lập phần Hướng. |
+| **Khánh Hưng** | Seminar: S-06 nguồn/chất lượng, S-07 slide. |
 
 Figma, Planning tests và Budget của nhóm seminar chuyển sang sau seminar. Quang Huy giữ API/provider/môi trường chạy; Thu An giữ dữ liệu và luồng agent, phối hợp theo contract v0.
 
@@ -24,7 +24,7 @@ Hãy xác nhận khả năng nhận việc, thời gian có thể dành và vư�
 ## Làm việc trong repo
 
 - `develop` giữ bản đang làm, `main` giữ bản đã review. Tạo nhánh riêng từ `develop`, mở PR về `develop` và ghi ID task cùng cách xem/chạy đầu ra. Đây là quy ước nhóm; repo private trên GitHub Free chưa có branch protection để cưỡng chế.
-- Quốc Hướng review chính và duyệt cuối đầu ra của năm thành viên khác. PR/task do Quốc Hướng làm cần một thành viên khác review độc lập. Chỉ ghi `Xong` khi có đầu ra và xác nhận theo [WORKBOARD](docs/planning/WORKBOARD.md).
+- Owner gửi thẳng PR/đầu ra và cách kiểm tra cho Quốc Hướng. Hướng là người kiểm duyệt duy nhất và chốt `Xong`; phần Hướng làm cũng được Hướng tự kiểm tra bằng chứng trước khi chốt, theo [WORKBOARD](docs/planning/WORKBOARD.md).
 - Không commit API key, dữ liệu nhạy cảm hoặc xem fixture là dữ liệu du lịch thật. Chưa chạy GitHub Actions/deploy trước khi kiểm cổng chi phí 0 đồng G-03/G-04.
 
 ## Tài liệu và chạy thử
