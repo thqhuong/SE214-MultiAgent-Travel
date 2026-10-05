@@ -94,14 +94,14 @@ P2–P5 dưới đây là **mốc kỹ thuật tham khảo**, không phải các
 3. Đối với API/LLM, dữ liệu live phải có nguồn và thời điểm; fixture/replay phải dán nhãn là test. Giá, lịch xe và giờ mở cửa không có nguồn thì là “ước tính/chưa xác minh”.
 4. Khi có thông báo giảng viên hoặc giờ rảnh thực tế khác giả định G-01/G-02, Hướng báo nhóm và điều chỉnh mốc, tải, owner sớm; việc gấp được xử lý ngay thay vì chờ kỳ Zalo tiếp theo. Phần thực hành sẽ được lập kế hoạch riêng sau khi có đầu bài thật.
 
-## Nhật ký bằng chứng khởi tạo — 04/10/2026
+## Nhật ký bằng chứng khởi tạo — snapshot lịch sử 04/10/2026
 
 | Hạng mục | Bằng chứng đã có trong working tree | Chưa được phép kết luận |
 | --- | --- | --- |
 | P0/P1 tài liệu | [Phạm vi MVP](../scope/mvp-v0.md), [ADR-001](../architecture/adr-001-zero-cost-portable.md), [API contract v0](../architecture/api-contract-v0.md) là bản nháp có thể review. | Chưa có chữ ký/duyệt của cả nhóm, chưa có kết quả HeiGIT/Gemini live. |
 | Backend P1 spike | [`backend/README.md`](../../backend/README.md) và mã FastAPI/Pydantic/LangGraph có fixture dev/test; Python 3.13 local **19 tests passed**, Ruff lint và format check pass. Mặc định live trả `503` vì chưa có adapter thật. | Chưa có HeiGIT/Gemini/RAG/replan/UI; Docker daemon trên máy khởi tạo chưa chạy nên chưa build image; owner Khánh Hưng và reviewer Quốc Hướng vẫn cần nhận/duyệt. |
 | Seminar S1 | Repo `seminar/` riêng đã có `outline.md`, `demo/` và workflow ở gốc repo. Trên máy khởi tạo: `python -m pytest -q` trong `seminar/demo` cho **11 passed**; chạy riêng `examples/bug_reproduction.py` cho **1 failed có chủ đích**. | Chưa có slide/báo cáo nộp, chưa chạy trên máy thứ hai, chưa có GitHub Actions run online; owner và người duyệt cuối chưa xác nhận. |
-| Hai repo GitHub | `project/` và `seminar/` có remote, `main`/`develop` và hiện **private**. Thay đổi trong lượt này mới ở local, chưa commit/push. | Không suy CI đạt hoặc nhóm đã đọc được tài liệu mới trên GitHub. Cần G-03 kiểm quota/spending limit private Actions trước khi chạy. |
+| Hai repo GitHub | Tại snapshot 04/10, `project/` và `seminar/` có remote, `main`/`develop` và đều **private**; thay đổi lúc đó còn ở local. Ngày 05/10 các bản nháp đã được push lên `develop`, có draft PR sang `main`. | Không suy CI đạt, các task đã được owner nhận hoặc cả nhóm đã đọc được tài liệu. Cần G-03 kiểm quyền và quota/spending limit private Actions trước khi chạy. |
 | Dữ liệu/triển khai | Chưa thấy key/cấu hình provider trong repo; Docker CLI có nhưng daemon trên máy khởi tạo chưa chạy. | Không tuyên bố demo live, deploy, độ phủ toàn quốc hay điều kiện 0đ của tài khoản đã được xác minh. |
 
 Khi owner nhận, người kiểm chéo (nếu có) phản hồi và người duyệt cuối xác nhận, ghi ngày, link PR/run/biên bản vào đúng task; không xóa các giới hạn đã quan sát để làm đẹp tiến độ.
