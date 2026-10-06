@@ -2,6 +2,12 @@
 
 Backend gồm FastAPI, Pydantic và graph hữu hạn `Coordinator → POI → Planning → Budget`. API v0 bám [`api-contract-v0.md`](../docs/architecture/api-contract-v0.md). **Chưa tích hợp HeiGIT, Gemini, RAG, tuyến đường, giá thực hoặc vòng lập lại kế hoạch khi vượt ngân sách.** Planning hiện chưa dùng sở thích/khung giờ để xếp lịch; kết quả fixture chỉ minh họa luồng tích hợp, không chứng minh lịch trình thỏa các ràng buộc này. Graph P1 chạy đúng một lượt (4 node), nên giới hạn tối đa 2 lượt của contract chưa được sử dụng. Vì thế cấu hình mặc định `production/live` cho `/api/v1/plans` và `/api/v1/places/search` trả `503 PROVIDER_UNAVAILABLE`; `/healthz` vẫn trả `200` vì chỉ kiểm tiến trình.
 
+## Ranh giới với thiết kế đích v1
+
+[API contract v1](../docs/architecture/api-contract-v1.md) là đề xuất `/api/v2`, bổ sung phương tiện liên tỉnh/tại chỗ, timeline, manifest chi phí và tính khả thi. [Thiết kế hệ thống](../docs/architecture/system-design-v1.md) mô tả ports/DI, PlanValidator và vòng repair cần triển khai sau review. **Các lệnh trong README này chạy spike v0; chưa có API v2 hoặc validator/agent/RAG v1 được triển khai.**
+
+Migration sau khi Quốc Hướng duyệt: giữ test và hành vi `/api/v1`; thêm domain/validators v1 độc lập trước; thêm ports/provider capability, graph repair và route `/api/v2`; tích hợp client v2 theo cùng contract; chạy [giao thức đánh giá](../docs/evaluation/protocol-v1.md) rồi mới công bố chất lượng. Không đổi schema `/api/v1` âm thầm hoặc lấy fixture để tự nhận live. Task/Owner vẫn ở [WORKBOARD](../docs/planning/WORKBOARD.md).
+
 ## Chạy local (PowerShell)
 
 ```powershell

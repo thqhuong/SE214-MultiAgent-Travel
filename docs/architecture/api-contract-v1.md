@@ -1,0 +1,220 @@
+# Hợp đồng API và agent v1 — Đích `/api/v2`
+
+> Đề xuất ngày 07/10/2026, chờ Quốc Hướng review. **Backend hiện có không được tuyên bố phục vụ `/api/v2` từ tài liệu này.** [Contract v0](api-contract-v0.md) và `/api/v1` giữ nguyên; ví dụ dưới đây là fixture thiết kế, không phải kết quả live. Semantics thời gian/tiền lấy từ [domain v1](../srs/trip-domain-v1.md), phạm vi từ [scope v1](../scope/mvp-v1.md).
+
+## 1. Quy ước và endpoints đích
+
+JSON UTF-8; integer không nhận bool/số thực; object không nhận field lạ. Tiền VND nguyên không âm; ISO 8601 timestamp có múi giờ; ngày `YYYY-MM-DD`, clock `HH:mm` theo `Asia/Ho_Chi_Minh`. Tọa độ `[longitude,latitude]` hữu hạn, trong khoảng [-180,180]/[-90,90], phải resolve thuộc Việt Nam.
+
+ID chỉ có nghĩa trong một response/context; không dùng để tìm session server. Mọi ID tham chiếu phải tồn tại và đúng loại; request_id khác nhau cho mỗi lượt người dùng gửi lại. Không có booking, lịch sử server hoặc thao tác thay hard constraint ngầm.
+
+| Endpoint | Kết quả |
+| --- | --- |
+| `GET /healthz` | 200 `{"status":"ok"}`: tiến trình API, không xác nhận provider còn quota. |
+| `GET /api/v2/capabilities` | 200 các mode/capability đã xác minh, giới hạn request, timezone; không lộ dashboard/key. Capability thiếu chưa được gọi supported. |
+| `GET /api/v2/places/search?q=...&limit=5` | 200 `{data_mode,places,sources}`; q trim 2–120 ký tự, limit 1–10; places có ResolvedPlace. |
+| `POST /api/v2/plans` | 200 PlanResponse kể cả nghiệp vụ infeasible/no_data; lỗi transport/input theo envelope mục 7. |
+
+Place search không thay resolve/kiểm Việt Nam khi POST; ambiguous yêu cầu người dùng làm rõ. Public demo dùng live; fixture/snapshot chỉ dùng môi trường test/local/benchmark có nhãn rõ. Không tự tráo fixture khi provider lỗi.
+
+Capabilities có `checked_at`, `intercity_modes`/`local_modes` là danh sách `{mode,capability}`; capability=`supported|road_reference_only|unavailable`. `limits` gồm `{external_http_calls:32,model_calls:5,total_tokens:16000,warm_deadline_seconds:90,max_concurrent_plans:2}`; quota tài khoản thấp hơn thắng. `supported` về routing không tự xác nhận tồn chỗ/lịch vận tải.
+
+## 2. PlanRequest
+
+| Field | Kiểu/ràng buộc | Mặc định/ý nghĩa |
+| --- | --- | --- |
+| origin, destination | PlaceQuery `{query:string,province:string|null}`; query/province trim 2–120 | Bắt buộc; địa danh công cộng, không PII. |
+| trip_type | `round_trip|one_way` | round_trip; days tính cả đi/về. |
+| days, travelers | integer 1–5, 1–10 | Bắt buộc. |
+| budget_vnd | integer >0 | Tổng cả nhóm, hard constraint theo cận trên. |
+| interests | 0–5 tag duy nhất | `nature/culture/food/family/relaxation/adventure`; mặc định []. |
+| transport.intercity | PreferenceInput | Bắt buộc; `suggest/car/motorbike/coach/train/flight/walk/other`. |
+| transport.local | PreferenceInput | Bắt buộc; `suggest/car/motorbike/walk/other`. |
+| constraints | Object theo bảng dưới | Mặc định nếu thiếu object/field. |
+| cost_preferences | `{room_people:integer,meals_per_person_per_day:integer}` | 1–4/mặc định 2; 1–3/mặc định 3; không được agent tự sửa. |
+| price_assumptions | Object chứa tối đa hai UserPrice hoặc null | `food_per_person_meal_vnd`, `stay_per_room_night_vnd`; mặc định null. |
+| start_date | `YYYY-MM-DD|null` | Mặc định null; lịch tương đối Ngày 1..N. |
+
+PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, không PII/thông tin liên hệ; các preference khác label=null. UserPrice=`{range_vnd:{lower,upper},assumption}`; cận integer ≥0/lower≤upper, assumption 2–200 ký tự không PII. Giá người dùng luôn estimate, không verified.
+
+| constraints field | Ràng buộc | Mặc định |
+| --- | --- | --- |
+| day_start, day_end | HH:mm; start<end, cùng ngày | 08:00, 18:00 |
+| max_daily_travel_minutes | integer 30–720; kiểm upper+buffer | 240 |
+| transfer_buffer_minutes | integer 0–60; mỗi leg có di chuyển, same_location dùng 0 | 15 |
+| min_break_minutes_per_day | integer 0–180 | 60 |
+
+```json
+{
+  "origin": {"query": "Khu vực A", "province": "Đà Nẵng"},
+  "destination": {"query": "Khu vực A", "province": "Đà Nẵng"},
+  "trip_type": "round_trip",
+  "days": 1,
+  "travelers": 2,
+  "budget_vnd": 1000000,
+  "interests": ["culture"],
+  "transport": {
+    "intercity": {"preference": "car", "label": null},
+    "local": {"preference": "walk", "label": null}
+  },
+  "constraints": {
+    "day_start": "08:00", "day_end": "18:00",
+    "max_daily_travel_minutes": 240, "transfer_buffer_minutes": 15,
+    "min_break_minutes_per_day": 60
+  },
+  "cost_preferences": {"room_people": 2, "meals_per_person_per_day": 3},
+  "price_assumptions": null,
+  "start_date": null
+}
+```
+
+Địa danh/POI của ví dụ là nhãn synthetic, không khẳng định provider live nhận các tên này. Người dùng sửa điều kiện gửi toàn bộ request mới; UI giữ kết quả trước đến khi có kết quả/lỗi mới. API/model không nhận private address ở đường đi giải thích.
+
+## 3. PlanResponse và các schema con
+
+| Field | Kiểu/ý nghĩa |
+| --- | --- |
+| request_id, generated_at, timezone | string, ISO datetime, `Asia/Ho_Chi_Minh` |
+| status | `complete|partial|no_data`; dữ liệu nghiệp vụ đủ/thiếu/không có itinerary có chứng cứ. |
+| feasibility | `feasible|unverified|infeasible`; độc lập status, do validator tính. |
+| data_mode | `live|fixture`; snapshots benchmark có fixture và SourceRef.provenance_mode=snapshot. |
+| resolved_locations | `{origin:ResolvedPlace,destination:ResolvedPlace,relation:same_province|cross_province}` |
+| transport | `{intercity:ModeSelection,local:ModeSelection}` |
+| days | ItineraryDay[]; day_number 1..request.days, no_data=[] |
+| budget | BudgetSummary; đủ manifest mới có tổng. |
+| sources, assumptions, rag_citations, explanations | SourceRef[], Assumption[], ChunkRef[], Explanation[] |
+| validation | ValidationReport; feasibility phải khớp outer field. |
+| warnings | `{code,message,affected_refs:string[]}[]` |
+| resource_usage | `{external_http_calls,model_calls,total_tokens,elapsed_ms,repair_rounds,termination_reason}` |
+
+ResolvedPlace=`{place_id,name,province,country_code:"VN",coordinates,source_ids}`. ModeSelection=`{requested_mode,selected_mode,route_support,reason}`; selected_mode cụ thể; route_support=`supported|unavailable|not_applicable` (intercity không cần chặng có thể not_applicable). Không đổi requested_mode cụ thể.
+
+ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,opening_hours:null|string,source_ids,assumption_ids}`. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
+
+Leg=`{leg_id,from_stop_id,to_stop_id,scope:intercity|local,mode,route_support:supported|unavailable,distance_meters:null|integer,duration_minutes_range:null|{lower,upper},buffer_minutes,departure_time:null|HH:mm,arrival_time:null|HH:mm,source_ids,assumption_ids}`. Range phút integer≥0. Khi unavailable, duration bắt buộc null; tham khảo ô tô được ghi riêng trong Explanation, không đưa vào duration của mode khác. Trường mode không nhận suggest.
+
+Duration upper+buffer tạo clock và travel cap. Chặng thiếu thời gian khiến clock phụ thuộc null, feasibility không feasible. date null cho lịch tương đối vẫn có thể feasible nếu không có kiểm tra phụ thuộc ngày bị thiếu. Danh sách ID, mối nối, ngày/điểm neo và nguồn phải đạt validator, không chấp nhận “partial” để hợp thức hóa lỗi dữ liệu nội bộ.
+
+SourceRef=`{id,provider,kind,url:null|string,retrieved_at,source_updated_at:null|ISO datetime,attribution,provenance_mode}`; kind=`geocoding|poi|route|price|rag|policy`, mode=`live|snapshot|catalog|user`. Attribution bắt buộc; nguồn công khai có URL khi biết; source_updated_at null được giải thích khi kiểm freshness, không lấy retrieved_at thay ngày cập nhật.
+
+Assumption=`{assumption_id,kind,text,source_ids}`; kind=`timing|access|stay_area|price|quantity|not_applicable`. Text là tiếng Việt, công khai cho UI. Source IDs có thể rỗng với giả định người dùng/policy rõ, không biến giả định thành nguồn xác thực.
+
+ChunkRef=`{citation_id,document_id,chunk_id,corpus_version,title,source_url,license,source_updated_at:null|ISO datetime,excerpt}`. Explanation=`{explanation_id,text,source_ids,citation_ids,assumption_ids}`. Citation chỉ từ chunk đã retrieve, excerpt chỉ phần được phép; claim được link cụ thể, không dùng một bibliography để bảo chứng mọi text.
+
+## 4. BudgetSummary
+
+BudgetSummary=`{items,quantity_basis,manifest_complete,missing_cost_ids,known_subtotal_range_vnd,total_range_vnd:null|MoneyRange,within_budget:null|boolean}`. MoneyRange=`{lower:integer≥0,upper:integer≥lower}`. QuantityBasis=`{room_count,nights,person_meals}`; room_count=ceil(travelers/room_people), nights=days−1, person_meals=travelers×days×meals_per_person_per_day; room_count là giả định công thức, không phải phòng đã đặt. Manifest stay.quantity=room_count×nights, food.quantity=person_meals.
+
+CostItem=`{cost_id,category,basis_refs,required,quantity:null|number,unit,unit_price_range_vnd:null|MoneyRange,amount_range_vnd:null|MoneyRange,evidence_level,source_ids,assumption_ids}`. Category=`transport|stay|food|activity|other`; quantity hữu hạn ≥0, tối đa 3 chữ số thập phân; units và sinh manifest theo domain. `required=true` cho mọi item manifest, kể cả item đã xét là không áp dụng.
+
+- `verified`: source phù hợp dịch vụ/thời điểm/đơn vị, cận giá bằng nhau; `estimate`: assumption và căn cứ; `unavailable`: quantity/giá thiếu, amount=null; `not_applicable`: quantity=0, price=null, amount={0,0}, assumption lý do.
+- Tổng tính bằng decimal, ceil(quantity×unit_price) từng cận/item rồi cộng; không tin amount do model đưa ra. Giá 0 với quantity>0 phải có nguồn/giả định miễn phí.
+- `manifest_complete` kiểm **tập nghĩa vụ từ lịch**, không chỉ all(items đã gửi có giá). Missing không được bỏ khỏi items; `missing_cost_ids` và totals phải khớp.
+- Total=null khi manifest thiếu. Subtotal lower>budget → within_budget=false; thiếu khoản và lower≤budget → null. Manifest đủ → chỉ true khi total.upper≤budget, ngược lại false theo policy bảo thủ.
+- `within_budget=false` tạo hard violation. Nếu lower≤budget<upper, thông báo “không đạt theo cận trên”, không khẳng định chi phí thực chắc chắn vượt.
+
+## 5. Ví dụ response đầy đủ và nhất quán
+
+Tương ứng request mục 2: một POI synthetic, hai leg walk upper 30+buffer15, tham quan90, break60. Kết thúc 12:00; travel=90 phút; food=6×{80k,100k}, activity=2×{50k,70k}; total={580k,740k}. Giả định tiếp cận POI công khai, không xác nhận giờ mở cửa live.
+
+```json
+{
+  "request_id": "fixture-plan-001",
+  "generated_at": "2026-10-07T09:00:00+07:00",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "complete", "feasibility": "feasible", "data_mode": "fixture",
+  "resolved_locations": {
+    "origin": {"place_id":"P-A","name":"Khu vực A (fixture)","province":"Đà Nẵng","country_code":"VN","coordinates":[108.2,16.05],"source_ids":["S-GEO"]},
+    "destination": {"place_id":"P-A","name":"Khu vực A (fixture)","province":"Đà Nẵng","country_code":"VN","coordinates":[108.2,16.05],"source_ids":["S-GEO"]},
+    "relation": "same_province"
+  },
+  "transport": {
+    "intercity":{"requested_mode":"car","selected_mode":"car","route_support":"not_applicable","reason":"Cùng địa danh chuẩn; không có chặng liên vùng."},
+    "local":{"requested_mode":"walk","selected_mode":"walk","route_support":"supported","reason":"Thời gian đi bộ từ fixture có nhãn."}
+  },
+  "days": [{
+    "day_number":1, "date":null,
+    "stops": [
+      {"stop_id":"D1-S1","kind":"origin_anchor","place_id":"P-A","poi_id":null,"location_ref_stop_id":null,"name":"Khu vực A (fixture)","coordinates":[108.2,16.05],"arrival_time":"08:00","departure_time":"08:00","visit_minutes":0,"opening_hours":null,"source_ids":["S-GEO"],"assumption_ids":[]},
+      {"stop_id":"D1-S2","kind":"poi","place_id":null,"poi_id":"POI-1","location_ref_stop_id":null,"name":"POI văn hóa mẫu (fixture)","coordinates":[108.21,16.06],"arrival_time":"08:45","departure_time":"10:15","visit_minutes":90,"opening_hours":null,"source_ids":["S-POI"],"assumption_ids":["A-ACCESS"]},
+      {"stop_id":"D1-S3","kind":"break","place_id":null,"poi_id":null,"location_ref_stop_id":"D1-S2","name":"Nghỉ và ăn uống tại cùng khu vực POI","coordinates":null,"arrival_time":"10:15","departure_time":"11:15","visit_minutes":60,"opening_hours":null,"source_ids":[],"assumption_ids":["A-BREAK"]},
+      {"stop_id":"D1-S4","kind":"origin_anchor","place_id":"P-A","poi_id":null,"location_ref_stop_id":null,"name":"Khu vực A (fixture)","coordinates":[108.2,16.05],"arrival_time":"12:00","departure_time":"12:00","visit_minutes":0,"opening_hours":null,"source_ids":["S-GEO"],"assumption_ids":[]}
+    ],
+    "legs": [
+      {"leg_id":"L1","from_stop_id":"D1-S1","to_stop_id":"D1-S2","scope":"local","mode":"walk","route_support":"supported","distance_meters":1500,"duration_minutes_range":{"lower":20,"upper":30},"buffer_minutes":15,"departure_time":"08:00","arrival_time":"08:45","source_ids":["S-ROUTE"],"assumption_ids":["A-BUFFER"]},
+      {"leg_id":"L2","from_stop_id":"D1-S2","to_stop_id":"D1-S3","scope":"local","mode":"walk","route_support":"supported","distance_meters":0,"duration_minutes_range":{"lower":0,"upper":0},"buffer_minutes":0,"departure_time":"10:15","arrival_time":"10:15","source_ids":[],"assumption_ids":["A-BREAK"]},
+      {"leg_id":"L3","from_stop_id":"D1-S3","to_stop_id":"D1-S4","scope":"local","mode":"walk","route_support":"supported","distance_meters":1500,"duration_minutes_range":{"lower":20,"upper":30},"buffer_minutes":15,"departure_time":"11:15","arrival_time":"12:00","source_ids":["S-ROUTE"],"assumption_ids":["A-BUFFER","A-BREAK"]}
+    ]
+  }],
+  "budget": {
+    "items": [
+      {"cost_id":"C-OUT","category":"transport","basis_refs":["D1-S1"],"required":true,"quantity":0,"unit":"group_leg","unit_price_range_vnd":null,"amount_range_vnd":{"lower":0,"upper":0},"evidence_level":"not_applicable","source_ids":[],"assumption_ids":["A-NO-INTERCITY"]},
+      {"cost_id":"C-RETURN","category":"transport","basis_refs":["D1-S4"],"required":true,"quantity":0,"unit":"group_leg","unit_price_range_vnd":null,"amount_range_vnd":{"lower":0,"upper":0},"evidence_level":"not_applicable","source_ids":[],"assumption_ids":["A-NO-INTERCITY"]},
+      {"cost_id":"C-LOCAL","category":"transport","basis_refs":["L1","L2","L3"],"required":true,"quantity":0,"unit":"group_trip","unit_price_range_vnd":null,"amount_range_vnd":{"lower":0,"upper":0},"evidence_level":"not_applicable","source_ids":[],"assumption_ids":["A-WALK"]},
+      {"cost_id":"C-STAY","category":"stay","basis_refs":[],"required":true,"quantity":0,"unit":"room_night","unit_price_range_vnd":null,"amount_range_vnd":{"lower":0,"upper":0},"evidence_level":"not_applicable","source_ids":[],"assumption_ids":["A-NO-NIGHT"]},
+      {"cost_id":"C-FOOD","category":"food","basis_refs":["D1-S3"],"required":true,"quantity":6,"unit":"person_meal","unit_price_range_vnd":{"lower":80000,"upper":100000},"amount_range_vnd":{"lower":480000,"upper":600000},"evidence_level":"estimate","source_ids":["S-PRICE"],"assumption_ids":["A-FOOD"]},
+      {"cost_id":"C-ACTIVITY","category":"activity","basis_refs":["D1-S2"],"required":true,"quantity":2,"unit":"person_visit","unit_price_range_vnd":{"lower":50000,"upper":70000},"amount_range_vnd":{"lower":100000,"upper":140000},"evidence_level":"estimate","source_ids":["S-PRICE"],"assumption_ids":["A-ACTIVITY"]},
+      {"cost_id":"C-OTHER","category":"other","basis_refs":[],"required":true,"quantity":0,"unit":"group_trip","unit_price_range_vnd":null,"amount_range_vnd":{"lower":0,"upper":0},"evidence_level":"not_applicable","source_ids":[],"assumption_ids":["A-NO-OTHER"]}
+    ],
+    "quantity_basis":{"room_count":1,"nights":0,"person_meals":6},
+    "manifest_complete":true, "missing_cost_ids":[],
+    "known_subtotal_range_vnd":{"lower":580000,"upper":740000},
+    "total_range_vnd":{"lower":580000,"upper":740000}, "within_budget":true
+  },
+  "sources": [
+    {"id":"S-GEO","provider":"benchmark-fixture","kind":"geocoding","url":null,"retrieved_at":"2026-10-07T08:59:00+07:00","source_updated_at":null,"attribution":"Dữ liệu synthetic dùng thiết kế; không phải geocode live.","provenance_mode":"snapshot"},
+    {"id":"S-POI","provider":"benchmark-fixture","kind":"poi","url":null,"retrieved_at":"2026-10-07T08:59:00+07:00","source_updated_at":null,"attribution":"POI synthetic; không phải địa điểm thực được xác nhận.","provenance_mode":"snapshot"},
+    {"id":"S-ROUTE","provider":"benchmark-fixture","kind":"route","url":null,"retrieved_at":"2026-10-07T08:59:00+07:00","source_updated_at":null,"attribution":"Thời gian/quãng đường synthetic có nhãn fixture.","provenance_mode":"snapshot"},
+    {"id":"S-PRICE","provider":"benchmark-fixture","kind":"price","url":null,"retrieved_at":"2026-10-07T08:59:00+07:00","source_updated_at":null,"attribution":"Giả định giá fixture, không phải báo giá thị trường.","provenance_mode":"snapshot"}
+  ],
+  "assumptions": [
+    {"assumption_id":"A-ACCESS","kind":"access","text":"Fixture giả định có thể tiếp cận POI trong giờ đặt lịch; không xác nhận giờ mở cửa live.","source_ids":["S-POI"]},
+    {"assumption_id":"A-BUFFER","kind":"timing","text":"Dành thêm 15 phút mỗi chặng có di chuyển; dùng cận trên thời gian tuyến.","source_ids":[]},
+    {"assumption_id":"A-BREAK","kind":"timing","text":"Nghỉ tại cùng vị trí POI, không phát sinh di chuyển; L2 là same_location. L3 bắt đầu từ vị trí POI.","source_ids":["S-POI"]},
+    {"assumption_id":"A-NO-INTERCITY","kind":"not_applicable","text":"Origin và destination cùng địa danh chuẩn, không có chi phí liên vùng.","source_ids":["S-GEO"]},
+    {"assumption_id":"A-WALK","kind":"not_applicable","text":"Đi bộ không có chi phí vận tải trực tiếp trong fixture.","source_ids":[]},
+    {"assumption_id":"A-NO-NIGHT","kind":"not_applicable","text":"Một ngày có 0 đêm lưu trú.","source_ids":[]},
+    {"assumption_id":"A-FOOD","kind":"price","text":"2 người × 1 ngày × 3 bữa; 80–100 nghìn VND/người/bữa theo fixture, kể cả ngoài giờ hoạt động.","source_ids":["S-PRICE"]},
+    {"assumption_id":"A-ACTIVITY","kind":"price","text":"Hai lượt tham quan theo fixture 50–70 nghìn VND/người.","source_ids":["S-PRICE"]},
+    {"assumption_id":"A-NO-OTHER","kind":"not_applicable","text":"Fixture không có phí khác; không áp kết luận này cho chuyến live bất kỳ.","source_ids":[]}
+  ],
+  "rag_citations": [],
+  "explanations": [{"explanation_id":"E1","text":"Lịch tương đối kết thúc 12:00; dự toán nhóm 580–740 nghìn VND, trong ngân sách theo cận trên của fixture.","source_ids":["S-ROUTE","S-PRICE"],"citation_ids":[],"assumption_ids":["A-BUFFER","A-FOOD","A-ACTIVITY"]}],
+  "validation": {"candidate_id":"CP-1","feasibility":"feasible","violations":[],"unknowns":[],"soft_score":{"interest_match":1.0,"travel_minutes_upper":90,"budget_upper_vnd":740000}},
+  "warnings": [{"code":"FIXTURE_DATA","message":"Ví dụ thiết kế dùng dữ liệu synthetic; không phải kết quả live.","affected_refs":[]}],
+  "resource_usage": {"external_http_calls":0,"model_calls":0,"total_tokens":0,"elapsed_ms":20,"repair_rounds":0,"termination_reason":"accepted"}
+}
+```
+
+## 6. Hợp đồng nội bộ và giới hạn
+
+`CandidatePlan={candidate_id,days,transport,cost_manifest,assumptions,source_ids}`. POI shortlist chỉ có ID/thuộc tính từ context; Planner sinh candidate; Budget sinh manifest/repair; Validator là code độc lập. Không gửi raw provider schema hoặc raw query người dùng tới model.
+
+`ValidationReport={candidate_id,feasibility,violations,unknowns,soft_score}`. Violation=`{code,affected_refs,observed,limit,message}`; observed/limit là object JSON nhỏ không PII. Unknown=`{code,affected_refs,requirement,message}`. soft_score có interest_match 0..1, travel_minutes_upper/budget_upper_vnd nullable khi thiếu dữ liệu; không dùng soft score vượt hard.
+
+`RepairRequest={candidate_id,reason_codes,violations,missing_cost_ids,allowed_changes,remaining_budget}`. Allowed changes=`remove_optional_poi|replace_poi|reorder_stops|change_stay_area|change_suggested_mode`; không đổi request hard. Remaining budget=`{external_http_calls,model_calls,total_tokens,remaining_ms,repair_rounds}` là mức còn, không phải counters đã dùng.
+
+Coordinator chỉ 1 lượt đầu + 2 lượt sửa, giữ phương án hợp lệ tốt nhất; dừng khi fingerprint lặp/không tiến bộ/hết resource. Termination reason=`accepted|no_progress|repair_limit|resource_limit|no_data`; repair_rounds 0–2.
+
+Trần **external_http_calls=32** tính mọi outbound HTTP: geocoding/POI/route, model generation, token-count từ xa, kể cả từng retry attempt. **model_calls=5** chỉ là subset generation attempts; **total_tokens=16.000** tổng input+output generation cả retries. Admission tối đa **2 plan đang chạy/instance**, **warm deadline 90 giây** tính từ nhận admission đến sẵn sàng response; cold start đo riêng.
+
+Ước tính token locally trước call và giới hạn output để không vượt phần còn; nếu không đảm bảo được thì bỏ optional call. Khi failed attempt không có usage, ledger giữ phần token đã reserve theo cận để không đánh giá thiếu retries. Retry tối đa 1 lần/call khi còn deadline/quota; reuse dữ liệu không đổi trong request. Client bỏ kết nối: hủy task, không mở call mới; counters không được reset giữa vòng sửa. Đạt cap không bỏ validator để trả JSON chưa kiểm.
+
+## 7. Lỗi, kiểm thử và migration
+
+Envelope=`{request_id,error:{code,message,retryable,details}}`; details chỉ field/ref/hướng sửa an toàn. `X-Request-ID` ở mọi response; không gửi exception/provider payload/key. Nếu biết chờ bao lâu thì `Retry-After` cho 429/503.
+
+| HTTP/code | Chính sách |
+| --- | --- |
+| 422 INVALID_INPUT / OUTSIDE_VIETNAM / LOCATION_AMBIGUOUS | Không retry tự động; người dùng sửa/làm rõ, details có field. |
+| 429 REQUEST_LIMIT_REACHED | Admission/rate ứng dụng; không tạo hàng đợi plan vô hạn. |
+| 503 PROVIDER_QUOTA_EXHAUSTED / PROVIDER_UNAVAILABLE | Không lấy fixture thay live; quota biết hết không retry. Map cả upstream daily-quota403 và minute429 khi phù hợp. |
+| 504 PROVIDER_TIMEOUT / REQUEST_DEADLINE_EXCEEDED | Không đủ dữ liệu nền để trả proposal đáng tin; retry từ client là lượt mới có admission. |
+| 503 RESOURCE_BUDGET_EXHAUSTED | Hết cap trước khi có candidate đủ nguồn/tham chiếu; không tăng trần âm thầm. |
+| 500 INTERNAL_ERROR | Log an toàn; không lộ stack trace/PII. |
+
+Optional Gemini lỗi/quota không tự làm toàn lượt 503: dùng lời giải thích mẫu trên dữ liệu đã kiểm, warning MODEL_UNAVAILABLE; RAG rỗng cũng không chặn domain. Có proposal thiếu một phần thì 200 partial/unverified kèm warning cụ thể; infeasible với chứng cứ là 200, không 422. Empty POI hợp lệ là 200 no_data/unverified, unknown NO_POI_EVIDENCE; lỗi provider không giả thành empty list.
+
+Kiểm đích: tham chiếu IDs/clock/day anchors; upper-bound timing; manifest đủ/missing/free/not_applicable; quantities 4 người/2 phòng/4 đêm; sửa không nới hard; model bịa source/citation; cap tính retries/model/token-count HTTP; admission/deadline; thiếu RAG/model vẫn có nghiệp vụ. [12 ca](../evaluation/cases-v1.md) và [traceability](../srs/traceability-v1.md) là checklist, không phải test v1 đã chạy.
+
+Migration: review/chốt domain và API → triển khai schema/validator v2 song song v1 → test contracts/provider fakes → frontend chuyển endpoint có cấu hình → live smoke có nguồn. V0 không được đổi response shape ngầm; xóa/deprecate chỉ bằng quyết định riêng sau khi không còn consumer. [Thiết kế hệ thống](system-design-v1.md) và [chính sách nguồn](../data/provider-policy-v1.md) dùng các type/counters trên.

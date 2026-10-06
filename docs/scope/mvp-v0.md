@@ -1,5 +1,7 @@
 # Phạm vi MVP đồ án du lịch Multi-Agent — v0
 
+> **Bản nền spike:** ngày 07/10/2026 có [Scope v1](mvp-v1.md) để review hướng sản phẩm, cùng domain/evaluation và API đích `/api/v2`. Giữ tài liệu v0 để đối chiếu spike hiện có; v1 chưa được merge hoặc chứng minh thực thi.
+
 > Ngày lập: 04/10/2026. Đây là **đặc tả để triển khai và chia việc**, chưa phải kết quả kiểm thử hay cam kết dữ liệu phủ đều toàn Việt Nam. Trưởng nhóm đã chốt nhóm 6 người, phạm vi điểm đến trong nước, LangGraph và mục tiêu 0 đồng thực trả. Hạn nộp và rubric hiện hành của giảng viên vẫn cần xác minh. Phần thực hành chưa rõ đầu bài nên **không nằm trong tài liệu này**.
 
 ## 1. Người dùng và giá trị cần chứng minh

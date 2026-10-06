@@ -4,6 +4,12 @@
 
 **Bắt đầu ngay tối 06/10:** xem [Sprint 1 — 06–18/10](SPRINT_01.md) để biết đầu ra đầu tiên của từng người và tiêu chí review; [tin nhắn phổ biến nhóm](SPRINT_01_KICKOFF.md) để Hướng gửi sau khi kiểm. Kế hoạch giữ nguyên Owner/ID bên dưới, không tự đổi trạng thái nhận việc hoặc hoàn thành. Ngày 19/10 là bước kiểm seminar sẵn sàng sau sprint.
 
+## Bản thiết kế v1 đề xuất ngày 07/10
+
+Theo yêu cầu Quốc Hướng, AI đã tự chọn phương án sửa tài liệu để review trên branch riêng. [DESIGN_V1_REVIEW](DESIGN_V1_REVIEW.md) là điểm bắt đầu; [Scope v1](../scope/mvp-v1.md), [domain/API](../srs/trip-domain-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md) và [evaluation](../evaluation/protocol-v1.md) là thiết kế đích **chờ Hướng duyệt**. Code spike vẫn theo `/api/v1`; contract mới dùng `/api/v2`. Không đổi Owner, trạng thái nhận việc, phân công 4 seminar/2 đồ án, lịch nội bộ hoặc quy tắc Hướng kiểm duyệt duy nhất.
+
+Sau khi bản sửa được duyệt, khép đầu ra trong các task hiện có: P0-01 scope/truy vết; P0-02 timeline/hard-soft; P0-04 manifest/công thức chi phí; P0-05 nguồn/capability; P1-01 ADR/DI/contract v2; P1-02 cơ chế phối hợp/repair; P1-03 provider policy; P1-04 validator tests; P1-05 FTS5/RAG; P1-06 UI hai chiều status/feasibility. Bản nháp spike 17/10 tiếp tục dùng v0; không ép hoàn thiện v1 trước seminar. Những đầu ra bổ sung phải được Hướng cân tải trong task hiện có trước khi owner cam kết; tài liệu mới không tự tăng tải hoặc đóng task.
+
 ## Quyết định nền không mở lại nếu không có blocker
 
 - Nhóm **6 người** đã được giảng viên chấp nhận; Trần Hữu Quốc Hướng là trưởng nhóm **và người kiểm duyệt duy nhất của toàn nhóm**.
@@ -98,6 +104,8 @@ Sau seminar, **cả 6 người cùng làm đồ án**. P2–P5 dưới đây là
 | P5, 02–10/12: báo cáo/vấn đáp | Quốc Hướng | Mỗi người viết phần mình và gửi Hướng duyệt. Quang Huy bàn giao hướng dẫn chạy/deploy; Thu An tài liệu dữ liệu/agent; Khánh Hưng biên tập; cả 6 luyện nói và xử lý demo lỗi. Ngày 10/12 là **mốc đóng băng nội bộ**, trước mục tiêu đồ án khoảng 15/12 vẫn chưa được giảng viên xác nhận. |
 
 ## Quy tắc nghiệm thu và bàn giao
+
+Với v1 sau review, P2 tích hợp theo domain/contract v2 và PlanValidator; P3 bổ sung UI hiển thị giả định, tính khả thi và dữ liệu thiếu; P4 dùng [12 ca v1](../evaluation/cases-v1.md), baseline cùng dữ liệu và ablation RAG theo [protocol](../evaluation/protocol-v1.md). Đây là cập nhật tiêu chí đích, không phải bằng chứng đã đạt và không đổi Owner hay hạn nội bộ của P2–P5.
 
 1. Với **đầu ra chính** cần chốt, owner gửi file/link hoặc cách chạy và kết quả thực tế thẳng cho Hướng; bản nháp trao đổi tự nhiên. Với code: test phù hợp và hướng dẫn chạy; với tài liệu: nguồn/giả định phân biệt rõ.
 2. **Quốc Hướng là người kiểm duyệt duy nhất và chốt `Xong` cho mọi task**, kể cả phần Hướng tự làm sau khi tự kiểm tra bằng chứng. Nếu chưa có account, thông báo GV hoặc repo remote, ghi `Chặn` đúng nguyên nhân, không ghi `Xong` giả.

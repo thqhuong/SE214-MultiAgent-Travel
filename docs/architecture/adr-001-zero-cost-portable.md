@@ -1,5 +1,7 @@
 # ADR-001: Kiến trúc demo 0 đồng và backend có thể đổi host
 
+> **Liên quan v1:** [ADR-002](adr-002-planning-and-agent-design.md) đề xuất làm rõ agent/validator, semantics chuyến đi và chọn SQLite FTS5 + BM25. ADR-001 tiếp tục là căn cứ chi phí/host; các mở rộng v1 đang chờ Quốc Hướng review và chưa chứng minh đã triển khai.
+
 | Thuộc tính | Giá trị |
 | --- | --- |
 | Ngày | 04/10/2026 |

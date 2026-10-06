@@ -4,6 +4,16 @@
 
 > Trạng thái 05/10/2026: đã có đặc tả v0 và backend spike chạy local với dữ liệu thử. Chưa có dữ liệu du lịch live, giao diện, deploy hoặc CI online được xác nhận. Hạn nộp chính thức chưa được thông báo.
 
+## Thiết kế v1 đang đề xuất để review
+
+[Bản sửa ngày 07/10/2026](docs/planning/DESIGN_V1_REVIEW.md) giữ stack cốt lõi, chọn SQLite FTS5 + BM25 cho RAG và bổ sung timeline đi/về, chi phí theo số lượng, validator độc lập, cơ chế phản hồi giữa agent và đánh giá có baseline. Đây là **thiết kế đích trên branch riêng**, chờ Quốc Hướng review; việc có tài liệu không đồng nghĩa đã triển khai hoặc task đã `Xong`.
+
+- Đọc [Scope v1](docs/scope/mvp-v1.md) → [Domain chuyến đi](docs/srs/trip-domain-v1.md) → [API contract v1](docs/architecture/api-contract-v1.md).
+- Kiến trúc: [ADR-002](docs/architecture/adr-002-planning-and-agent-design.md), [thiết kế agent/DI/validator](docs/architecture/system-design-v1.md), [chính sách provider và RAG](docs/data/provider-policy-v1.md).
+- Kiểm chất lượng: [giao thức đánh giá](docs/evaluation/protocol-v1.md), [12 ca](docs/evaluation/cases-v1.md), [truy vết yêu cầu](docs/srs/traceability-v1.md).
+
+API đích là `/api/v2`; `/api/v1` vẫn theo [contract v0](docs/architecture/api-contract-v0.md) của spike. Backend README bên dưới mô tả khả năng đang có; chưa có endpoint v2 để gọi thử. Chuyến v1 mặc định khứ hồi, gồm ngày di chuyển, tách phương tiện liên tỉnh/tại chỗ và công khai giả định khi nguồn không đủ.
+
 ## Bắt đầu từ việc của bạn
 
 **Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. Từng bạn vẫn cần xác nhận nhận việc. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết Owner, đầu ra và mốc nội bộ; Quốc Hướng là người kiểm duyệt duy nhất.
@@ -31,7 +41,7 @@ Hãy xác nhận khả năng nhận việc, thời gian có thể dành và vư�
 
 ## Tài liệu và chạy thử
 
-- [Phạm vi MVP](docs/scope/mvp-v0.md) · [ADR kiến trúc/0 đồng](docs/architecture/adr-001-zero-cost-portable.md) · [API contract v0](docs/architecture/api-contract-v0.md)
+- Nền spike: [Scope v0](docs/scope/mvp-v0.md) · [ADR kiến trúc/0 đồng](docs/architecture/adr-001-zero-cost-portable.md) · [API contract v0](docs/architecture/api-contract-v0.md). Thiết kế đích xem bộ v1 phía trên.
 - [Backend spike: cài, chạy và test local](backend/README.md). Frontend chưa có ứng dụng chạy.
 - [WORKBOARD — nguồn phân công/trạng thái duy nhất](docs/planning/WORKBOARD.md) · [Nhịp làm việc nhóm](docs/planning/TEAM_RHYTHM.md)
 
