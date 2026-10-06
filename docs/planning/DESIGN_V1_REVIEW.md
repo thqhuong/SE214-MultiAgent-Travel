@@ -40,8 +40,10 @@ Hợp đồng thiết kế mới dùng `/api/v2`. `/api/v1` và [contract v0](..
 - [x] Viết ADR, mô hình agent và chính sách dữ liệu, đồng bộ tên/type với contract.
 - [x] Viết giao thức đánh giá, 12 ca và ma trận truy vết; target chờ Hướng review, manifest/gold chưa được khóa thực tế và không điền kết quả chưa đo.
 - [x] Đồng bộ README/backend README/WORKBOARD, giữ Owner/trạng thái/split seminar hiện có.
-- [ ] Kiểm local links, JSON minh họa, bảng yêu cầu, consistency, Mermaid và diff; review độc lập toàn bộ đề xuất.
-- [ ] Commit/push branch và mở draft PR về `develop` để Quốc Hướng review; không merge.
+- [x] Kiểm local links, JSON minh họa, bảng yêu cầu, consistency, Mermaid và diff; review độc lập toàn bộ đề xuất.
+- [x] Commit/push branch `docs/se214-design-v1` và mở [draft PR #2](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/2) về `develop` để Quốc Hướng review; chưa merge.
+
+Kiểm tra tài liệu: 19 file, 144 liên kết local, 4 ví dụ JSON, 5 sơ đồ Mermaid và 23 US/FR/NFR; ví dụ API v2 đã kiểm clock, visit range, ID/nguồn và tổng 580.000–740.000 VND. Review độc lập tại `b83cd65` đã khép lỗi minimum thời lượng POI và cách diễn đạt sở thích mềm; không còn finding chưa xử lý. Các kiểm tra này xác minh đề xuất, không phải test app hoặc benchmark. Runtime code không đổi; 5 file đang sửa ở checkout gốc giữ nguyên hash.
 
 ## Thứ tự review
 
