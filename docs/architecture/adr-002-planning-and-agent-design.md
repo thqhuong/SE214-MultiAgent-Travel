@@ -49,13 +49,15 @@ Agent có thể quyết định bằng rule/heuristic; không bắt buộc mỗi
 POIAgent giữ sở thích và dữ liệu; PlanningAgent giữ feasibility; BudgetAgent giữ độ đủ chi phí.
 Budget phản hồi Planning bằng nguyên nhân và thay đổi cho phép, thay vì một câu “giảm chi phí”.
 Ví dụ repair yêu cầu thay activity bằng candidate rẻ hơn đã có, với mức giảm theo cận trên.
-Planning có thể từ chối nếu việc thay làm vi phạm giờ di chuyển hoặc sở thích bắt buộc.
+Planning có thể từ chối nếu việc thay làm vi phạm hard constraints về timeline/phương tiện.
+Sở thích là mục tiêu mềm; thay đổi mức đáp ứng phải nêu như đánh đổi, không tự tạo sở thích bắt buộc.
 Coordinator ghi trace quyết định và lý do từ chối, không tạo vòng agent tự gọi nhau vô hạn.
 
 ## 4. Planner, validator và ngân sách
 
 Planning tạo candidate bằng heuristic có thứ tự ổn định trên cùng dữ liệu.
 Heuristic ưu tiên thời gian đi/về bắt buộc, điểm neo, cận trên thời lượng rồi mới sở thích mềm.
+Mỗi POI có visit_minutes_range khóa trước planning theo nguồn hoặc giả định timing; repair không rút visit dưới minimum hoặc tự sửa range để đạt khung ngày.
 LLM có thể đề xuất ranking hoặc patch candidate theo schema và allowed IDs, không xác nhận tính khả thi.
 PlanValidator là code độc lập, nhận CandidatePlan và request/data context để trả ValidationReport.
 Validator kiểm IDs, legs, timeline, dữ liệu thời gian, chi phí bắt buộc, số học và provenance.

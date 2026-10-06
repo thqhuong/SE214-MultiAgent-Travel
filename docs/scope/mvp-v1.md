@@ -31,7 +31,7 @@ Khứ hồi là mặc định; người dùng có thể chọn một chiều. `d
 | FR-01 | Validate địa danh Việt Nam, 1–5 ngày, 1–10 người, ngân sách tổng nguyên VND > 0. | Tên mơ hồ yêu cầu chọn/làm rõ; không chọn geocode đầu tiên hoặc whitelist nơi thử. |
 | FR-02 | Tách loại chuyến và mode liên tỉnh/tại chỗ. | Khứ hồi/một chiều và bảng mode capability hiển thị trước lập lịch; không tự đổi preference đã chọn. |
 | FR-03 | Lấy/chuẩn hóa POI và tuyến có provenance. | Không lộ raw provider schema; tìm theo khu vực với trần truy vấn, khử trùng và báo giới hạn tìm. |
-| FR-04 | Lập timeline có điểm neo xuất phát/lưu trú/quay về. | Giờ đến/rời + thời lượng di chuyển/tham quan/nghỉ nằm trong khung ngày; không trùng POI du lịch ngoài trường hợp có giải thích. |
+| FR-04 | Lập timeline có điểm neo xuất phát/lưu trú/quay về. | Giờ đến/rời + thời lượng di chuyển/tham quan/nghỉ nằm trong khung ngày; mỗi POI có thời lượng dương trong range có căn cứ đã khóa trước planning, repair không rút dưới minimum; không trùng POI du lịch ngoài trường hợp có giải thích. |
 | FR-05 | Kiểm tính khả thi độc lập với LLM. | Validator kiểm hard constraints, ID/legs, nguồn, số học và dữ liệu thời gian; trả vi phạm có cấu trúc. |
 | FR-06 | Sinh tập hạng mục chi phí cần thiết từ chuyến đi. | Có người/phòng/đêm/bữa/lượt/km và quy tắc khoản 0; khoảng tổng chỉ có khi mọi khoản cần thiết có căn cứ. |
 | FR-07 | Phối hợp POI, Planning và Budget qua Coordinator. | Mỗi vai trò có mục tiêu/quyền quyết định; repair có nguyên nhân và thay đổi cho phép; tối đa 2 lượt sửa, dừng không tiến bộ. |

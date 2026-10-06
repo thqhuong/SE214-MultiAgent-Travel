@@ -52,6 +52,7 @@ Không có stable ID thì dùng tên Unicode-normalized, category và khoảng c
 30 m là giả định thiết kế cần thử; không gộp hai dịch vụ khác category chỉ vì cùng tòa nhà.
 Nếu chưa đủ chứng cứ trùng thì giữ riêng có cờ cần kiểm; không merge bằng phán đoán LLM.
 Dùng POI ID nội bộ ổn định trong request; keep source IDs của các thuộc tính đã chọn.
+Trước planning, registry khóa visit_minutes_range của từng POI theo nguồn/catalog hoặc timing assumption. Thiếu thời lượng có nguồn dùng policy 30–120 phút được công khai là estimate; đây là giả định lập lịch, không là thời lượng tham quan thực đã xác minh. Fixture dwell n khóa range {n,n}. Range theo domain không bị model/repair tự thay.
 RetrievalRecord nội bộ ghi queries_used, search_regions, candidate counts, truncated và missing_fields.
 Không thêm trường API cạnh tranh với contract; mapper xuất warnings/provenance đúng [contract](../architecture/api-contract-v1.md).
 

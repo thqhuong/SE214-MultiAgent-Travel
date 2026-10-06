@@ -89,7 +89,9 @@ PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, kh�
 
 ResolvedPlace=`{place_id,name,province,country_code:"VN",coordinates,source_ids}`. ModeSelection=`{requested_mode,selected_mode,route_support,reason}`; selected_mode cụ thể; route_support=`supported|unavailable|not_applicable` (intercity không cần chặng có thể not_applicable). Không đổi requested_mode cụ thể.
 
-ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,opening_hours:null|string,source_ids,assumption_ids}`. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
+ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,visit_minutes_range:null|{lower,upper},opening_hours:null|string,source_ids,assumption_ids}`. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
+
+POI stop bắt buộc có visit_minutes_range integer 1–480/lower≤upper, bằng range trong registry PoiCandidate và có source/timing assumption. visit_minutes phải thuộc range; non-POI range=null. Chọn dwell trong range được phép, đổi minimum/range không được. Thiếu căn cứ thì preparation khóa policy estimate 30–120 phút trước planning, không model tự chọn cận. Vi phạm sinh POI_VISIT_DURATION_OUT_OF_RANGE/POI_VISIT_RANGE_CHANGED và reject candidate, không trả partial/unverified để hợp thức hóa POI 0 phút. Fixture dwell n có range {n,n}; cận mặc định không xác nhận thời lượng thực ngoài đời.
 
 Leg=`{leg_id,from_stop_id,to_stop_id,scope:intercity|local,mode,route_support:supported|unavailable,distance_meters:null|integer,duration_minutes_range:null|{lower,upper},buffer_minutes,departure_time:null|HH:mm,arrival_time:null|HH:mm,source_ids,assumption_ids}`. Range phút integer≥0. Khi unavailable, duration bắt buộc null; tham khảo ô tô được ghi riêng trong Explanation, không đưa vào duration của mode khác. Trường mode không nhận suggest.
 
@@ -115,7 +117,7 @@ CostItem=`{cost_id,category,basis_refs,required,quantity:null|number,unit,unit_p
 
 ## 5. Ví dụ response đầy đủ và nhất quán
 
-Tương ứng request mục 2: một POI synthetic, hai leg walk upper 30+buffer15, tham quan90, break60. Kết thúc 12:00; travel=90 phút; food=6×{80k,100k}, activity=2×{50k,70k}; total={580k,740k}. Giả định tiếp cận POI công khai, không xác nhận giờ mở cửa live.
+Tương ứng request mục 2: một POI synthetic, hai leg walk upper 30 phút + buffer 15 phút, tham quan 90 phút với range fixture {90,90}, break 60 phút. Kết thúc 12:00; travel=90 phút; food=6×{80k,100k}, activity=2×{50k,70k}; total={580k,740k}. Giả định tiếp cận/dwell POI công khai, không xác nhận giờ mở cửa/thời lượng thực live.
 
 ```json
 {
@@ -135,10 +137,10 @@ Tương ứng request mục 2: một POI synthetic, hai leg walk upper 30+buffer
   "days": [{
     "day_number":1, "date":null,
     "stops": [
-      {"stop_id":"D1-S1","kind":"origin_anchor","place_id":"P-A","poi_id":null,"location_ref_stop_id":null,"name":"Khu vực A (fixture)","coordinates":[108.2,16.05],"arrival_time":"08:00","departure_time":"08:00","visit_minutes":0,"opening_hours":null,"source_ids":["S-GEO"],"assumption_ids":[]},
-      {"stop_id":"D1-S2","kind":"poi","place_id":null,"poi_id":"POI-1","location_ref_stop_id":null,"name":"POI văn hóa mẫu (fixture)","coordinates":[108.21,16.06],"arrival_time":"08:45","departure_time":"10:15","visit_minutes":90,"opening_hours":null,"source_ids":["S-POI"],"assumption_ids":["A-ACCESS"]},
-      {"stop_id":"D1-S3","kind":"break","place_id":null,"poi_id":null,"location_ref_stop_id":"D1-S2","name":"Nghỉ và ăn uống tại cùng khu vực POI","coordinates":null,"arrival_time":"10:15","departure_time":"11:15","visit_minutes":60,"opening_hours":null,"source_ids":[],"assumption_ids":["A-BREAK"]},
-      {"stop_id":"D1-S4","kind":"origin_anchor","place_id":"P-A","poi_id":null,"location_ref_stop_id":null,"name":"Khu vực A (fixture)","coordinates":[108.2,16.05],"arrival_time":"12:00","departure_time":"12:00","visit_minutes":0,"opening_hours":null,"source_ids":["S-GEO"],"assumption_ids":[]}
+      {"stop_id":"D1-S1","kind":"origin_anchor","place_id":"P-A","poi_id":null,"location_ref_stop_id":null,"name":"Khu vực A (fixture)","coordinates":[108.2,16.05],"arrival_time":"08:00","departure_time":"08:00","visit_minutes":0,"visit_minutes_range":null,"opening_hours":null,"source_ids":["S-GEO"],"assumption_ids":[]},
+      {"stop_id":"D1-S2","kind":"poi","place_id":null,"poi_id":"POI-1","location_ref_stop_id":null,"name":"POI văn hóa mẫu (fixture)","coordinates":[108.21,16.06],"arrival_time":"08:45","departure_time":"10:15","visit_minutes":90,"visit_minutes_range":{"lower":90,"upper":90},"opening_hours":null,"source_ids":["S-POI"],"assumption_ids":["A-ACCESS","A-DWELL"]},
+      {"stop_id":"D1-S3","kind":"break","place_id":null,"poi_id":null,"location_ref_stop_id":"D1-S2","name":"Nghỉ và ăn uống tại cùng khu vực POI","coordinates":null,"arrival_time":"10:15","departure_time":"11:15","visit_minutes":60,"visit_minutes_range":null,"opening_hours":null,"source_ids":[],"assumption_ids":["A-BREAK"]},
+      {"stop_id":"D1-S4","kind":"origin_anchor","place_id":"P-A","poi_id":null,"location_ref_stop_id":null,"name":"Khu vực A (fixture)","coordinates":[108.2,16.05],"arrival_time":"12:00","departure_time":"12:00","visit_minutes":0,"visit_minutes_range":null,"opening_hours":null,"source_ids":["S-GEO"],"assumption_ids":[]}
     ],
     "legs": [
       {"leg_id":"L1","from_stop_id":"D1-S1","to_stop_id":"D1-S2","scope":"local","mode":"walk","route_support":"supported","distance_meters":1500,"duration_minutes_range":{"lower":20,"upper":30},"buffer_minutes":15,"departure_time":"08:00","arrival_time":"08:45","source_ids":["S-ROUTE"],"assumption_ids":["A-BUFFER"]},
@@ -169,6 +171,7 @@ Tương ứng request mục 2: một POI synthetic, hai leg walk upper 30+buffer
   ],
   "assumptions": [
     {"assumption_id":"A-ACCESS","kind":"access","text":"Fixture giả định có thể tiếp cận POI trong giờ đặt lịch; không xác nhận giờ mở cửa live.","source_ids":["S-POI"]},
+    {"assumption_id":"A-DWELL","kind":"timing","text":"POI-1 của fixture khóa thời lượng tham quan 90–90 phút trước planning; không xác nhận thời lượng thực ngoài đời.","source_ids":["S-POI"]},
     {"assumption_id":"A-BUFFER","kind":"timing","text":"Dành thêm 15 phút mỗi chặng có di chuyển; dùng cận trên thời gian tuyến.","source_ids":[]},
     {"assumption_id":"A-BREAK","kind":"timing","text":"Nghỉ tại cùng vị trí POI, không phát sinh di chuyển; L2 là same_location. L3 bắt đầu từ vị trí POI.","source_ids":["S-POI"]},
     {"assumption_id":"A-NO-INTERCITY","kind":"not_applicable","text":"Origin và destination cùng địa danh chuẩn, không có chi phí liên vùng.","source_ids":["S-GEO"]},
@@ -188,11 +191,13 @@ Tương ứng request mục 2: một POI synthetic, hai leg walk upper 30+buffer
 
 ## 6. Hợp đồng nội bộ và giới hạn
 
-`CandidatePlan={candidate_id,days,transport,cost_manifest,assumptions,source_ids}`. POI shortlist chỉ có ID/thuộc tính từ context; Planner sinh candidate; Budget sinh manifest/repair; Validator là code độc lập. Không gửi raw provider schema hoặc raw query người dùng tới model.
+`PoiCandidate={poi_id,name,coordinates:null|[lon,lat],categories,opening_hours:null|string,source_ids,visit_minutes_range,visit_minutes_source_ids,visit_minutes_assumption_ids}`. Categories dùng enum interests; range hai cận integer 1–480/lower≤upper; ít nhất một visit_minutes_source_ids hoặc timing assumption ID hợp lệ. Preparation lấy căn cứ, hoặc tạo policy estimate 30–120 phút có assumption công khai; registry theo poi_id khóa range/basis trước Planning và cả vòng repair. Fixture dwell n khóa {n,n}. Stop range và timing refs phải giữ đúng registry, không tin range model trả.
+
+`CandidatePlan={candidate_id,days,transport,cost_manifest,assumptions,source_ids}`. POI shortlist chỉ có ID/thuộc tính/range từ registry context; Planner sinh candidate; Budget sinh manifest/repair; Validator là code độc lập. Không gửi raw provider schema hoặc raw query người dùng tới model. Registry là context nội bộ request, không phải mutable field do Planner tự tạo trong candidate/response.
 
 `ValidationReport={candidate_id,feasibility,violations,unknowns,soft_score}`. Violation=`{code,affected_refs,observed,limit,message}`; observed/limit là object JSON nhỏ không PII. Unknown=`{code,affected_refs,requirement,message}`. soft_score có interest_match 0..1, travel_minutes_upper/budget_upper_vnd nullable khi thiếu dữ liệu; không dùng soft score vượt hard.
 
-`RepairRequest={candidate_id,reason_codes,violations,missing_cost_ids,allowed_changes,remaining_budget}`. Allowed changes=`remove_optional_poi|replace_poi|reorder_stops|change_stay_area|change_suggested_mode`; không đổi request hard. Remaining budget=`{external_http_calls,model_calls,total_tokens,remaining_ms,repair_rounds}` là mức còn, không phải counters đã dùng.
+`RepairRequest={candidate_id,reason_codes,violations,missing_cost_ids,allowed_changes,remaining_budget}`. Allowed changes=`remove_optional_poi|replace_poi|adjust_visit_within_range|reorder_stops|change_stay_area|change_suggested_mode`; không đổi request hard/registry dwell minimum. Remaining budget=`{external_http_calls,model_calls,total_tokens,remaining_ms,repair_rounds}` là mức còn, không phải counters đã dùng.
 
 Coordinator chỉ 1 lượt đầu + 2 lượt sửa, giữ phương án hợp lệ tốt nhất; dừng khi fingerprint lặp/không tiến bộ/hết resource. Termination reason=`accepted|no_progress|repair_limit|resource_limit|no_data`; repair_rounds 0–2.
 
@@ -215,6 +220,6 @@ Envelope=`{request_id,error:{code,message,retryable,details}}`; details chỉ fi
 
 Optional Gemini lỗi/quota không tự làm toàn lượt 503: dùng lời giải thích mẫu trên dữ liệu đã kiểm, warning MODEL_UNAVAILABLE; RAG rỗng cũng không chặn domain. Có proposal thiếu một phần thì 200 partial/unverified kèm warning cụ thể; infeasible với chứng cứ là 200, không 422. Empty POI hợp lệ là 200 no_data/unverified, unknown NO_POI_EVIDENCE; lỗi provider không giả thành empty list.
 
-Kiểm đích: tham chiếu IDs/clock/day anchors; upper-bound timing; manifest đủ/missing/free/not_applicable; quantities 4 người/2 phòng/4 đêm; sửa không nới hard; model bịa source/citation; cap tính retries/model/token-count HTTP; admission/deadline; thiếu RAG/model vẫn có nghiệp vụ. [12 ca](../evaluation/cases-v1.md) và [traceability](../srs/traceability-v1.md) là checklist, không phải test v1 đã chạy.
+Kiểm đích: tham chiếu IDs/clock/day anchors; POI dwell0/dưới lower/trên upper/tự đổi range bị reject, fixture range{n,n} và fallback30..120 có timing assumption; upper-bound timing; manifest đủ/missing/free/not_applicable; quantities 4 người/2 phòng/4 đêm; sửa không nới hard/minimum dwell; model bịa source/citation; cap tính retries/model/token-count HTTP; admission/deadline; thiếu RAG/model vẫn có nghiệp vụ. [12 ca](../evaluation/cases-v1.md) và [traceability](../srs/traceability-v1.md) là checklist, không phải test v1 đã chạy.
 
 Migration: review/chốt domain và API → triển khai schema/validator v2 song song v1 → test contracts/provider fakes → frontend chuyển endpoint có cấu hình → live smoke có nguồn. V0 không được đổi response shape ngầm; xóa/deprecate chỉ bằng quyết định riêng sau khi không còn consumer. [Thiết kế hệ thống](system-design-v1.md) và [chính sách nguồn](../data/provider-policy-v1.md) dùng các type/counters trên.

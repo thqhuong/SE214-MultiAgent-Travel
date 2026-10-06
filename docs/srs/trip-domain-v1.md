@@ -44,9 +44,19 @@ Trước mỗi đêm có `stay_area_anchor` cuối ngày và đầu ngày tiếp
 
 Khu vực lưu trú cần source và `assumption_id` nói rõ tọa độ đại diện khu vực, chưa chọn chỗ nghỉ thực. Không hứa chính xác thời gian hotel-to-POI; buffer/cận thời gian phải bao quát ước tính này. Nếu không có căn cứ đủ để đặt cận, đánh dấu `unverified`.
 
+### Khoảng thời gian tham quan đã khóa
+
+Mỗi `PoiCandidate` có `visit_minutes_range={lower,upper}` với hai cận integer 1–480 và lower ≤ upper. Provider/POI preparation lấy căn cứ nguồn hoặc timing assumption rõ trước khi Planner chạy, rồi khóa registry theo `poi_id` trong request context. Đầu ra POI Agent phải giữ range và tham chiếu nguồn/giả định này; model không được tự đặt lại cận.
+
+Nếu nguồn không có thời lượng tham quan phù hợp, preparation dùng **policy mặc định 30–120 phút/POI**, evidence là estimate và thêm timing assumption nói rõ đây là giả định lập lịch v1, không phải thời lượng thực ngoài đời. Giá trị mặc định không giả thành thuộc tính provider; thay policy cần phiên bản/quyết định review, không do vòng repair.
+
+Stop kind=poi bắt buộc có `visit_minutes_range` bằng đúng range registry; `visit_minutes` được chọn trong range. Non-POI có range=null; điểm neo 0 phút và break có duration riêng. Planner có thể chọn thời lượng khác **trong khoảng đã khóa**, nhưng không giảm minimum để nhét thêm POI/đạt cửa sổ hoặc vẫn tính POI đã tham quan ở 0 phút.
+
+Fixture benchmark với dwell n có range `{n,n}` (1–480), nguồn/giả định synthetic có nhãn; ví dụ API hiện dùng 90 phút nên range `{90,90}`. Validator đối chiếu registry trước khi kiểm clock/soft score: range bị sửa sinh `POI_VISIT_RANGE_CHANGED`, visit ngoài range sinh `POI_VISIT_DURATION_OUT_OF_RANGE`; **reject candidate**, không chuyển thành unverified hoặc tính POI/interest là đạt. Repair chỉ đổi thời lượng trong range gốc, đổi/bỏ POI được phép hoặc đổi thứ tự; minimum bất biến qua mọi lượt.
+
 ### Quy tắc timeline
 
-1. `arrival_time`/`departure_time` dùng `HH:mm`, cùng ngày, hoặc null khi chưa đủ dữ liệu để xác định. `visit_minutes` là số nguyên không âm; điểm neo có thể 0.
+1. `arrival_time`/`departure_time` dùng `HH:mm`, cùng ngày, hoặc null khi chưa đủ dữ liệu để xác định. `visit_minutes` là số nguyên không âm; POI phải đạt range đã khóa với minimum≥1, điểm neo có thể 0.
 2. Departure của stop bằng arrival cộng visit; khoảng chờ/ăn/nghỉ được biểu diễn bằng stop `break`, không giấu trong giờ rỗng không giải thích.
 3. Mỗi cặp stops liên tiếp có đúng một leg, nối `from_stop_id → to_stop_id`. Không có leg mồ côi; thứ tự legs phải đúng thứ tự stops.
 4. Leg có `duration_minutes_range={lower,upper}` hoặc null; cận không âm, lower ≤ upper. `buffer_minutes` không âm và nằm ngoài duration để tránh cộng hai lần.
@@ -65,7 +75,7 @@ Ràng buộc theo ngày/giờ thực chưa thể xác minh vì `start_date=null`
 
 | Mức | Các điều kiện | Khi không đạt |
 | --- | --- | --- |
-| Hard | Việt Nam, số ngày/người, loại chuyến, mode cụ thể, điểm đầu/cuối, khung giờ, travel cap, break minimum, không qua đêm, nguồn/ID hợp lệ, ngân sách theo cận trên. | Không tự nới; sửa phương án trong lựa chọn được phép hoặc trả infeasible/unverified. |
+| Hard | Việt Nam, số ngày/người, loại chuyến, mode cụ thể, điểm đầu/cuối, khung giờ, travel cap, POI dwell range đã khóa, break minimum, không qua đêm, nguồn/ID hợp lệ, ngân sách theo cận trên. | Không tự nới; sửa phương án trong lựa chọn được phép hoặc trả infeasible/unverified. |
 | Soft | Độ phù hợp sở thích, đa dạng POI, giảm đi lại, tăng số phút tham quan, ít giả định/chuyển chỗ nghỉ. | Dùng để xếp hạng phương án hợp lệ, không lấn hard constraints. |
 
 Tối ưu v1 là heuristic hữu hạn. Thứ tự chọn: ít vi phạm hard nhất → ít unknown bắt buộc nhất → đáp ứng sở thích tốt hơn → ít thời gian di chuyển hơn → cận chi phí thấp hơn. Không gọi đây là tối ưu toàn cục.
@@ -155,13 +165,14 @@ Nếu thời gian của một leg không biết, không thực hiện phép tín
 
 - Địa danh/nguồn có thật trong context, source IDs/citation IDs tồn tại; không nhận model tạo entity mới.
 - ID duy nhất, nối legs đúng, điểm neo liên tục qua ngày, đủ hành trình đi/về; đúng số ngày và mode cụ thể.
+- Registry POI dwell/range bất biến, visit nằm trong khoảng; reject candidate dưới/trên khoảng hoặc đổi cận, không chấm POI/interest ở visit=0.
 - Clock/duration upper/buffer/break, day windows, travel cap, giờ đóng có nguồn; ghi unknown thay vì bịa.
 - Sinh/đối chiếu manifest, quantity/unit, đơn giá/cận, phép cộng, thiếu-vs-zero và ngân sách tổng nhóm.
 - Ranh giới lời giải thích: từng claim factual chỉ tham chiếu dữ liệu/chunk được cung cấp.
 
 `ValidationReport` gồm feasibility, violations, unknowns và soft score. Mỗi violation có code, affected_refs, observed/limit và thông điệp Việt; unknown có code/ref/lý do và requirement cần xác minh.
 
-`RepairRequest` từ Budget/validator gồm candidate_id, reason_codes, violations, missing_cost_ids, allowed_changes và remaining resource budget. Planning chỉ chọn/bỏ/thay POI được cung cấp, đổi thứ tự, thay khu vực lưu trú có nguồn, hoặc đổi mode **đang suggest**. Không đổi hard request/room_people/meal count.
+`RepairRequest` từ Budget/validator gồm candidate_id, reason_codes, violations, missing_cost_ids, allowed_changes và remaining resource budget. Planning chỉ chọn/bỏ/thay POI được cung cấp, chọn dwell trong range đã khóa, đổi thứ tự, thay khu vực lưu trú có nguồn, hoặc đổi mode **đang suggest**. Không đổi hard request/room_people/meal count hoặc registry dwell minimum.
 
 Coordinator cho 1 lượt đầu + tối đa 2 lượt sửa. Fingerprint theo POI/order/anchors/modes/manifest để ngăn cùng phương án lặp. Không tiến bộ theo thứ tự mục 3 thì dừng; giữ phương án hợp lệ tốt nhất, không lấy lượt cuối chỉ vì được sinh sau.
 
@@ -193,7 +204,7 @@ Hết resource budget: nếu nghiệp vụ đã đủ và được kiểm thì v
 | Không còn tài nguyên sau khi có candidate sạch ID/nguồn | Giữ phương án tốt nhất, warning phần thiếu; không bắt đầu vòng mới. |
 | Lỗi khi người dùng lập lại | UI giữ kết quả cũ và báo đó là kết quả lượt trước, không gắn nó với input mới. |
 
-Validator nên có bất biến được kiểm tái lập: đổi số travelers phải đổi quantity meal/ticket; đổi days phải đổi nights và vị trí return; one_way phải bỏ nghĩa vụ return; đổi room_people chỉ đổi phòng/chi phí liên quan; thêm một leg unknown không được giữ feasible. Dùng [12 ca](../evaluation/cases-v1.md) cho kiểm miền, không tạo kết quả đo giả.
+Validator nên có bất biến được kiểm tái lập: đổi số travelers phải đổi quantity meal/ticket; đổi days phải đổi nights và vị trí return; one_way phải bỏ nghĩa vụ return; đổi room_people chỉ đổi phòng/chi phí liên quan; thêm một leg unknown không được giữ feasible; POI dwell 0/dưới minimum/trên maximum hoặc stop tự đổi range bị reject kể cả JSON/clock đúng. Dùng [12 ca](../evaluation/cases-v1.md) cho kiểm miền, không tạo kết quả đo giả.
 
 ## 8. Điều kiện bảo vệ thiết kế
 

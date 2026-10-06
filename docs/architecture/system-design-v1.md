@@ -94,7 +94,8 @@ Deadline/quota/cancel có transition kết thúc từ mọi state; không chỉ 
 ## 5. Quyền quyết định và repair
 
 POIAgent quyết định ranking/shortlist theo public POI evidence và sở thích.
-PlanningAgent chọn candidate IDs, thứ tự, điểm neo và thời lượng tham quan trong miền cho phép.
+PlanningAgent chọn candidate IDs, thứ tự, điểm neo và thời lượng tham quan trong visit_minutes_range đã khóa ở registry trước planning.
+Range có căn cứ nguồn/giả định timing theo domain; repair không sửa range hoặc rút visit dưới minimum để đạt khung ngày. Anchor có thể visit0, POI phải có thời gian tham quan dương trong range.
 BudgetAgent sinh manifest từ trip_type, legs, travelers, rooms/nights/meals/visits.
 quantity/unit/basis_refs giữ căn cứ đếm; arithmetic ranges và rounding dùng code theo domain.
 Budget có thể đề nghị thay activity, bớt stop tùy chọn hoặc đổi khu vực lưu trú ước tính.
@@ -106,7 +107,7 @@ Tối đa 2 repair; số model calls không tự tăng theo số agent hoặc s�
 
 PlanValidator kiểm:
 - stop_id duy nhất, kind/anchors hợp loại chuyến, legs nối đúng from/to ID và thứ tự;
-- arrival_time/departure_time/visit_minutes nhất quán, ngày đi/về và điểm neo đủ;
+- arrival_time/departure_time/visit_minutes nhất quán, ngày đi/về và điểm neo đủ; visit_minutes của POI nằm trong range đúng registry, non-POI có range=null;
 - cận trên duration range + visit/rest nằm trong day_start/day_end và travel limit;
 - không tự gán clocks khi thiếu duration bắt buộc; không nâng unverified thành feasible;
 - source_ids/assumption_ids tồn tại, mode được hỗ trợ, road reference không là mode evidence;

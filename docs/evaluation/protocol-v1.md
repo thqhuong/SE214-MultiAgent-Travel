@@ -47,7 +47,7 @@ Manifest không chứa key, raw query riêng tư hoặc prompt có PII. Công b�
 
 PlanValidator độc lập được chạy trên mọi CandidatePlan của H/L/M0/M1 trước khi kết quả được chấp nhận. Dùng cùng validator là điều kiện công bằng, nhưng oracle benchmark phải kiểm lại các bất biến trực tiếp từ snapshot/domain, tránh coi validator tự báo pass là bằng chứng duy nhất.
 
-- Kiểm toàn bộ ngày đi/về, thứ tự thời gian, tổng travel upper bound + visit + break, điểm neo, ID/leg references, POI không trùng vô lý, mode đã chọn và số ngày. Không đổi hard constraints để sửa.
+- Kiểm toàn bộ ngày đi/về, thứ tự thời gian, tổng travel upper bound + visit + break, điểm neo, ID/leg references, POI không trùng vô lý, mode đã chọn và số ngày. POI visit phải dương và nằm trong visit_minutes_range đúng registry đã khóa; không rút dwell dưới minimum hoặc đổi range để sửa. Không đổi hard constraints để sửa.
 - Thiếu clock ở chặng bắt buộc hoặc nguồn thời gian không phù hợp với mode ⇒ không được feasible. Vi phạm hard constraint đã biết ⇒ infeasible; warning không hợp thức hóa vi phạm. Clock ước tính có nguồn/giả định hợp lệ dùng cận trên bảo thủ, không gọi là giờ vận tải thực.
 - Sinh required cost manifest độc lập từ trip_type/days/travelers/modes và chính sách cost_preferences. Kiểm phòng/đêm/người/bữa/lượt; hạng mục quantity=0 là not_applicable. Không bỏ item để đạt ngân sách, không biến unknown thành 0.
 - total_range_vnd chỉ có khi manifest đủ căn cứ; dùng cận trên để kết luận trong ngân sách. Thiếu giá giữ total null; known subtotal cận dưới đã vượt vẫn within_budget=false. Giá fixture/assumption không được verified như giá live.
