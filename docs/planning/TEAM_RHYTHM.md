@@ -15,7 +15,7 @@ Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên
 
 | Chặng 2 tuần | Google Meet dự kiến | Trọng tâm; mốc kiểm tra nội bộ |
 | --- | --- | --- |
-| **05–18/10** | **Chủ nhật 18/10** | Hướng, Đức Huy, Nguyễn Huy, Khánh Hưng tập trung nội dung/demo/slide và diễn tập seminar trong Meet. Quang Huy làm nền backend/DevOps; Thu An làm dữ liệu/RAG/LangGraph, báo ngắn tiến triển và blocker ở cùng buổi Meet. Ngày 19/10 kiểm bản seminar sẵn sàng; 20/10 là mục tiêu giả định. |
+| **06–18/10 — Sprint 1** | **Chủ nhật 18/10** | Giao việc bắt đầu tối 06/10 theo [Sprint 1](SPRINT_01.md), điều chỉnh ngày mở từ khung 05/10 trước đó. Hướng, Đức Huy, Nguyễn Huy, Khánh Hưng chuẩn bị và diễn tập seminar 30 phút; Quang Huy tiếp nhận backend/DevOps, Thu An nguồn/graph, báo kết quả và blocker. Ngày 19/10 kiểm bản seminar sẵn sàng; 20/10 là mục tiêu giả định. |
 | **19/10–01/11** | **Chủ nhật 01/11** | Hoàn tất/nộp seminar **theo thông báo thật**, sau đó cả 6 chuyển trọng tâm sang đồ án. Khép scope/contract, Budget, Planning tests, RAG và Figma còn thiếu trong 23–29/10 rồi tích hợp luồng đầu tiên. Xem bản thử ở Meet, hướng tới nghiệm thu P2 khoảng 03/11. Nếu seminar thật diễn ra muộn hơn, Hướng điều chỉnh các mốc chuyển việc trên WORKBOARD. |
 | **02–15/11** | **Chủ nhật 15/11** | Kiểm luồng P2 và tích hợp giao diện, API, agent thành MVP; mục tiêu nội bộ P3 khoảng 17/11. |
 | **16–29/11** | **Chủ nhật 29/11** | Ổn định MVP, chạy bộ ca đánh giá cố định, ghi cả ca lỗi và giới hạn; mục tiêu nội bộ P4 khoảng 01/12. |

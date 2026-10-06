@@ -8,6 +8,8 @@
 
 **Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. Từng bạn vẫn cần xác nhận nhận việc. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết Owner, đầu ra và mốc nội bộ; Quốc Hướng là người kiểm duyệt duy nhất.
 
+**Việc bắt đầu tối 06/10:** [Sprint 1 — 06–18/10](docs/planning/SPRINT_01.md) có đầu ra cụ thể của cả sáu người; [tin nhắn phổ biến nhóm](docs/planning/SPRINT_01_KICKOFF.md) để Hướng gửi. Các mốc là lịch nội bộ, chưa phải hạn của giảng viên.
+
 | Thành viên | Việc khởi động |
 | --- | --- |
 | **Quốc Hướng** (trưởng nhóm) | Seminar: outline, điều phối/diễn tập; G-01–G-03 và kiểm duyệt toàn nhóm. |

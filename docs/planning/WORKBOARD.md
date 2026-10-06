@@ -2,6 +2,8 @@
 
 > Khởi tạo 04/10/2026; **Quốc Hướng chốt phân công 4 người seminar / 2 người đồ án ngày 06/10/2026**. Phân công đã được trưởng nhóm quyết định; trạng thái nhận việc vẫn chờ từng thành viên phản hồi. Bảng trong repo `project/` là nguồn phân công/trạng thái chung cho cả đồ án và seminar; các bản nháp do AI dựng chưa phải bằng chứng nhóm đã hoàn thành. Mốc 20/10 (seminar) và khoảng 15/12 (đồ án) chỉ là giả định nội bộ cho đến khi có thông báo hiện hành của giảng viên.
 
+**Bắt đầu ngay tối 06/10:** xem [Sprint 1 — 06–18/10](SPRINT_01.md) để biết đầu ra đầu tiên của từng người và tiêu chí review; [tin nhắn phổ biến nhóm](SPRINT_01_KICKOFF.md) để Hướng gửi sau khi kiểm. Kế hoạch giữ nguyên Owner/ID bên dưới, không tự đổi trạng thái nhận việc hoặc hoàn thành. Ngày 19/10 là bước kiểm seminar sẵn sàng sau sprint.
+
 ## Quyết định nền không mở lại nếu không có blocker
 
 - Nhóm **6 người** đã được giảng viên chấp nhận; Trần Hữu Quốc Hướng là trưởng nhóm **và người kiểm duyệt duy nhất của toàn nhóm**.
@@ -52,15 +54,15 @@ Mỗi người chỉ cần nhắn trên Zalo rằng mình nhận được việc
 
 | ID | Owner | Hạn nội bộ | Đầu ra và tiêu chí qua mốc | Phụ thuộc | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| S-01 | Quốc Hướng | 06/10 | Outline 5 phần, thời lượng **tạm tính**, phần nói cho 4 người seminar, danh sách nguồn; khớp phạm vi “Testing and Maintenance”. | G-01 để chốt quy định; draft không chờ thông báo | Chưa nhận |
+| S-01 | Quốc Hướng | 06/10 | Outline 5 phần, **30 phút trình bày theo yêu cầu Quốc Hướng ngày 06/10** (9+8+7+5+1; hỏi đáp riêng, chưa là thời lượng chính thức), phần nói cho 4 người và ghi chú lý thuyết/nguồn; khớp phạm vi “Testing and Maintenance”. Bản nội dung cập nhật chưa thay bằng chứng duyệt/nhận việc. | G-01 để chốt quy định; draft không chờ thông báo | Chưa nhận |
 | S-02 | Nguyễn Huy | 07/10 | Tiếp nhận demo độc lập với đồ án: lệnh cài/chạy, test pass, ca fail→fix có thể tái hiện, workflow CI và hướng dẫn để Hướng kiểm lại. Link run Actions chỉ yêu cầu sau khi G-03 xác minh cổng 0 đồng. | G-03 cho Actions online; demo local không chờ G-03 | Chưa nhận |
-| S-03 | Đức Huy | 10/10 | Nội dung unit/integration/E2E/regression gắn với rủi ro cụ thể; ít nhất 2 ví dụ chạy được và 1 đoạn giải thích test nào bảo vệ lỗi gì; nguồn trích dẫn. | S-02 | Chưa nhận |
-| S-04 | Nguyễn Huy | 10/10 | Bốn loại bảo trì, ca refactor trước/sau có test bảo vệ, hình/đoạn code và giới hạn ví dụ; không gọi đổi tên đơn thuần là cải thiện chất lượng nếu không có lý do. | S-02 | Chưa nhận |
-| S-05 | Đức Huy | 10/10 | Nội dung automation/CI gắn cùng demo: pipeline chạy gì, khi nào fail, bằng chứng local; link CI chỉ khi có run thật sau G-03. Mô tả rõ CI khác deploy. | S-02; G-03 chỉ cho Actions online | Chưa nhận |
-| S-06 | Khánh Hưng | 11/10 | Danh mục nguồn có link, ngày truy cập, thuật ngữ/code smell/technical debt/coverage được diễn giải đúng; đối chiếu phát biểu trên slide với nguồn hoặc demo. | S-01, S-03 đến S-05 | Chưa nhận |
+| S-03 | Đức Huy | 10/10 | Nền tảng/verification/validation, nguyên tắc kiểm thử, unit/integration/E2E và mục đích regression; phân vùng tương đương/giá trị biên gắn rủi ro cụ thể. Ít nhất 2 ví dụ chạy được và giải thích test bảo vệ lỗi gì; nguồn trích dẫn; tách rõ minh họa và test đã có. | S-02 | Chưa nhận |
+| S-04 | Nguyễn Huy | 10/10 | Bốn loại bảo trì trọng tâm và ghi chú phân loại theo nguồn hiện hành; phân tích tác động/quy trình thay đổi; ca refactor trước/sau có test bảo vệ, hình/đoạn code và giới hạn ví dụ. Không gọi đổi tên đơn thuần là cải thiện chất lượng nếu không có lý do. | S-02 | Chưa nhận |
+| S-05 | Đức Huy | 10/10 | Automation/AAA, test doubles/test pyramid, flaky test và CI/CD gắn cùng demo; pipeline chạy gì/khi nào fail, bằng chứng local; link CI chỉ khi có run thật sau G-03. Phân biệt CI, continuous delivery và continuous deployment. | S-02; G-03 chỉ cho Actions online | Chưa nhận |
+| S-06 | Khánh Hưng | 11/10 | Danh mục nguồn có link/ngày truy cập/tác giả đúng; Clean Code, code smell, technical debt, statement/branch coverage và độ ổn định/thời gian test được diễn giải đúng. Đối chiếu phát biểu với nguồn/demo; không ghi số đo chưa chạy là kết quả thật. | S-01, S-03 đến S-05 | Chưa nhận |
 | S-07 | Khánh Hưng | 12/10 | Ghép slide nháp thống nhất, credit nguồn; phân vai nói cho 4 người seminar; báo cáo chỉ tạo theo định dạng khi G-01 xác nhận có yêu cầu. | S-03 đến S-06 | Chưa nhận |
 | S-08 | Nguyễn Huy | 16/10 | Bổ sung vào hướng dẫn của S-02: script fail→fix→pass và phương án chạy local khi mạng/GitHub lỗi, có thể tái chạy theo hướng dẫn. Không dựng demo thứ hai cho task này. | S-02, S-05 | Chưa nhận |
-| S-09 | Quốc Hướng | 18/10 | Dùng buổi Google Meet đầu tiên để 4 người seminar diễn tập, đo thời lượng và ghi điều cần sửa; mỗi người hiểu phần mình và luồng nội dung cả buổi. Hai người đồ án báo ngắn tiến triển/blocker, không cần chuẩn bị lượt nói seminar. Hạn chế thêm nội dung mới sau 18/10. | S-07, S-08; G-01 để cân thời lượng thật | Chưa nhận |
+| S-09 | Quốc Hướng | 18/10 | Dùng buổi Google Meet đầu tiên để 4 người seminar diễn tập kịch bản 30 phút, tính cả thao tác/chuyển người trong từng phần; hỏi đáp riêng, điều chỉnh khi có thời lượng chính thức. Ghi điều cần sửa; mỗi người hiểu phần mình và cả buổi. Hai người đồ án báo ngắn tiến triển/blocker, không cần lượt nói seminar. Hạn chế thêm nội dung mới sau 18/10. | S-07, S-08; G-01 để cân thời lượng thật | Chưa nhận |
 | S-10 | Quốc Hướng | 19/10 — mốc sẵn sàng nội bộ | Kiểm file mở được, đúng tên/định dạng **nếu đã có thông báo thật**. Chỉ nộp theo hạn/yêu cầu giảng viên đã xác nhận và lưu bằng chứng sau khi nộp; nếu chưa có thông báo thì giữ bản sẵn sàng, không ghi đã nộp. | S-09; G-01 cho việc nộp chính thức | Chưa nhận |
 
 ## Đồ án — nền tảng trước seminar, hoàn thiện P0/P1 sau seminar
