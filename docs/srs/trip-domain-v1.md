@@ -1,6 +1,6 @@
 # Domain chuyến đi v1 — Timeline, ngân sách và ràng buộc
 
-> Đề xuất thiết kế ngày 07/10/2026, chờ Quốc Hướng review. Đây là semantics đích cho [scope v1](../scope/mvp-v1.md) và [API `/api/v2`](../architecture/api-contract-v1.md), **chưa phải tính năng đã triển khai**. Scope/contract v0 và backend `/api/v1` giữ nguyên vai trò nền spike; không suy tài liệu v1 thành kết quả nghiệm thu.
+> Thiết kế đã được thống nhất ngày 07/10/2026. Đây là semantics đích cho [scope v1](../scope/mvp-v1.md) và [API `/api/v2`](../architecture/api-contract-v1.md), **chưa phải tính năng đã triển khai**. Scope/contract v0 và backend `/api/v1` giữ nguyên vai trò nền spike; không suy tài liệu v1 thành kết quả nghiệm thu.
 
 ## 1. Đơn vị chuyến đi
 
@@ -210,4 +210,4 @@ Validator nên có bất biến được kiểm tái lập: đổi số traveler
 
 Một lịch đúng JSON chưa chứng minh khả thi; một nguồn hiện diện chưa chứng minh claim được nguồn hỗ trợ; một subtotal đẹp chưa chứng minh đủ ngân sách. Phải bảo vệ bằng bất biến và scenario tính tay, rồi [giao thức đánh giá](../evaluation/protocol-v1.md) so cùng dữ liệu giữa các cấu hình.
 
-Mọi bổ sung sau review phải đồng bộ domain/API/evaluation, giữ migration v0 và trạng thái chưa triển khai. [Thiết kế hệ thống](../architecture/system-design-v1.md) quyết định ports/DI/state machine; tài liệu này là nguồn semantics chuyến đi và tiền.
+Mọi thay đổi thiết kế phải đồng bộ domain/API/evaluation, giữ migration v0 và ghi trạng thái thực thi theo bằng chứng. [Thiết kế hệ thống](../architecture/system-design-v1.md) quyết định ports/DI/state machine; tài liệu này là nguồn semantics chuyến đi và tiền.

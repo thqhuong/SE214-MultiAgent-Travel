@@ -1,12 +1,12 @@
 # Ma trận truy vết v1 — Yêu cầu, thiết kế và scenario
 
-> Đề xuất ngày 07/10/2026, chờ Quốc Hướng review. Bảng này mô tả **coverage dự kiến của phương án**, không phải test đã viết/chạy hoặc bằng chứng requirements đã đạt. Giữ Owner và trạng thái trong [WORKBOARD](../planning/WORKBOARD.md); không tạo người duyệt hay bảng trạng thái thứ hai. ID/nội dung yêu cầu lấy từ [scope v1](../scope/mvp-v1.md).
+> Thiết kế đã được thống nhất ngày 07/10/2026. Bảng này mô tả **coverage dự kiến của phương án**, không phải test đã viết/chạy hoặc bằng chứng requirements đã đạt. Giữ Owner và trạng thái trong [WORKBOARD](../planning/WORKBOARD.md); không tạo người duyệt hay bảng trạng thái thứ hai. ID/nội dung yêu cầu lấy từ [scope v1](../scope/mvp-v1.md).
 
 ## 1. Cách đọc
 
-Một requirement có scenario đối chiếu không có nghĩa scenario tự chứng minh mọi chiều của requirement. C-01..C-12 dùng fixture benchmark có nhãn; các NFR vận hành cần thêm kiểm tra có ID ở mục 4. US nối FR/NFR; FR/NFR nối module và contract/domain; implementation sau này phải nối thêm test path/run evidence vào cùng ID khi có, không ghi trước file test tưởng tượng.
+Một requirement có scenario đối chiếu không có nghĩa scenario tự chứng minh mọi chiều của requirement. C-01..C-12 được thiết kế dùng fixture benchmark có nhãn; các NFR vận hành cần thêm kiểm tra có ID ở mục 4. US nối FR/NFR; FR/NFR nối module và contract/domain; khi triển khai, nhóm nối thêm test path/run evidence vào cùng ID khi có, không ghi trước file test tưởng tượng.
 
-Các link thiết kế là đích proposal: [Domain](trip-domain-v1.md), [API v2](../architecture/api-contract-v1.md), [system design](../architecture/system-design-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md), [provider/RAG policy](../data/provider-policy-v1.md), [protocol](../evaluation/protocol-v1.md), [cases](../evaluation/cases-v1.md). API v1/spike không bị gán ngầm các semantics v2.
+Các tài liệu thiết kế đích đã được thống nhất: [Domain](trip-domain-v1.md), [API v2](../architecture/api-contract-v1.md), [system design](../architecture/system-design-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md), [provider/RAG policy](../data/provider-policy-v1.md), [protocol](../evaluation/protocol-v1.md), [cases](../evaluation/cases-v1.md). API v1/spike không bị gán ngầm các semantics v2.
 
 ## 2. User stories → requirements → hành trình nghiệm thu
 
@@ -54,8 +54,8 @@ Các link thiết kế là đích proposal: [Domain](trip-domain-v1.md), [API v2
 | V-05 | Dependency directions/DI, model-off fallback, state/retry/call/token caps và stop-no-progress; cùng validator cho configurations. | FR-05/07/09, NFR-03/06 | Import/dependency review, contract/state tests, fake counters và trace; pattern gắn vấn đề/thay provider. |
 | V-06 | Manifest hash/config/gold không đổi, rerun deterministic H và đủ3LLMruns; ratings/metrics giữ cả lỗi và mẫu số đúng. | NFR-05 | Manifest/artifact diff, run records, rubric ratings và báo cáo protocol deviations. |
 
-## 5. Tiêu chí closure sau khi proposal được duyệt
+## 5. Coverage tài liệu và nghiệm thu triển khai
 
-Proposal đạt coverage tài liệu khi đủ 5 US, 11 FR, 7 NFR đều có design link/module và scenario hoặc check ID; yêu cầu rộng không bị giả chứng minh chỉ bằng scenario tiện lợi. C-01..C-12 đều phải có oracle trong cases và được ít nhất một requirement tham chiếu.
+Thiết kế đạt coverage tài liệu khi đủ 5 US, 11 FR, 7 NFR đều có design link/module và scenario hoặc check ID; yêu cầu rộng không bị giả chứng minh chỉ bằng scenario tiện lợi. C-01..C-12 đều phải có oracle trong cases và được ít nhất một requirement tham chiếu.
 
-Khi triển khai, thêm test path/run/log hoặc tài liệu account/host vào đúng requirement/check; ghi date/commit/version và kết quả thật. Requirement chỉ đạt nghiệm thu sau review bằng chứng theo WORKBOARD. Bảng hiện tại không chốt Xong, không xác nhận owner nhận việc và không đổi deadline nội bộ thành hạn giảng viên.
+Khi triển khai, nhóm thêm test path/run/log hoặc tài liệu account/host vào đúng requirement/check; ghi date/commit/version và kết quả thật. Requirement chỉ đạt nghiệm thu sau review bằng chứng theo WORKBOARD. Bảng hiện tại không chốt Xong; các xác nhận vận hành được theo dõi tại [Đầu mối xác nhận](../planning/CONFIRMATIONS.md).

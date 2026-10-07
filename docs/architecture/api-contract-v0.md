@@ -1,8 +1,8 @@
 # Hợp đồng API và dữ liệu nội bộ v0
 
-> **Bản nền `/api/v1`:** [Contract v1](api-contract-v1.md) đề xuất API đích `/api/v2` với timeline, cost manifest và tính khả thi tách biệt. Đây là thay đổi thiết kế chờ Quốc Hướng review; không gán schema mới vào spike `/api/v1` hoặc tuyên bố backend đã phục vụ v2.
+> **Bản nền `/api/v1`:** [Contract v1](api-contract-v1.md) xác định API đích `/api/v2` với timeline, cost manifest và tính khả thi tách biệt. Thiết kế v1 đã thống nhất ngày **07/10/2026**; backend hiện có vẫn là spike `/api/v1`, chưa triển khai v2. Không gán schema mới vào spike v0.
 
-> Trạng thái: **đặc tả thiết kế ngày 04/10/2026; đã có backend spike và test local nhưng chưa có frontend hoặc provider adapter live để xác thực luồng sản phẩm**. Tài liệu này là ngôn ngữ trao đổi v0 giữa các phần việc, chưa phải hợp đồng đã được cả nhóm duyệt. Tên endpoint/trường có thể chỉnh bằng PR sau spike, nhưng mọi thay đổi phải đồng bộ frontend, backend, test và README. Dữ liệu trong ví dụ JSON là input minh họa, **không phải kết quả API live**.
+> Trạng thái: **đặc tả nền ngày 04/10/2026; đã có backend spike và test local nhưng chưa có frontend hoặc provider adapter live để xác thực luồng sản phẩm**. Tài liệu giữ hợp đồng v0 giữa các phần việc và lịch sử của spike; thiết kế đích dùng contract v1 đã thống nhất. Tên endpoint/trường có thể chỉnh bằng PR sau spike, nhưng mọi thay đổi phải đồng bộ frontend, backend, test và README. Dữ liệu trong ví dụ JSON là input minh họa, **không phải kết quả API live**.
 
 ## 1. Nguyên tắc chung
 

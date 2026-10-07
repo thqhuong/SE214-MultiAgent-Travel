@@ -1,12 +1,12 @@
 # Phạm vi MVP v1 — Lập kế hoạch có ràng buộc và nguồn
 
-> Đề xuất thiết kế ngày 07/10/2026, chờ Quốc Hướng review trên branch riêng. Không phải thông báo/rubric hiện hành của giảng viên hoặc kết quả thực thi. [Scope v0](mvp-v0.md) và backend `/api/v1` là nền spike; thiết kế đích dùng [API `/api/v2`](../architecture/api-contract-v1.md).
+> Thiết kế đã được thống nhất ngày 07/10/2026 để cả nhóm triển khai. Đây chưa phải thông báo/rubric hiện hành của giảng viên hoặc kết quả thực thi. [Scope v0](mvp-v0.md) và backend `/api/v1` là nền spike; thiết kế đích dùng [API `/api/v2`](../architecture/api-contract-v1.md).
 
 ## 1. Giá trị và người dùng
 
 Người lập chuyến đi Việt Nam 1–5 ngày cần lịch theo ngày có thời gian hợp lý, dự toán đủ khoản và giải thích vì sao phương án phù hợp. Điểm khác biệt cần đánh giá là phối hợp lựa chọn địa điểm, lập lịch và điều chỉnh chi phí có ràng buộc, cùng khả năng truy nguồn và nêu giới hạn dữ liệu.
 
-Nhận địa danh bất kỳ tại Việt Nam, không whitelist tỉnh/thành. Chất lượng phụ thuộc dữ liệu/mode; địa phương thiếu nguồn được xử lý minh bạch, không biến bộ ca nghiệm thu thành phạm vi sản phẩm. Nhóm 6 người giữ phân công đã chốt; hạn và rubric chính thức vẫn chờ xác nhận.
+Nhận địa danh bất kỳ tại Việt Nam, không whitelist tỉnh/thành. Chất lượng phụ thuộc dữ liệu/mode; địa phương thiếu nguồn được xử lý minh bạch, không biến bộ ca nghiệm thu thành phạm vi sản phẩm. Nhóm 6 người giữ phân công đã chốt; các xác nhận vận hành được theo dõi tại [Đầu mối xác nhận](../planning/CONFIRMATIONS.md).
 
 | ID | User story | Chấp nhận khi |
 | --- | --- | --- |
@@ -56,10 +56,10 @@ Khứ hồi là mặc định; người dùng có thể chọn một chiều. `d
 
 Đúng schema và xử lý lỗi chỉ là điều kiện nền. Các ca có dữ liệu đủ phải tạo được lịch khả thi, đủ chi phí bắt buộc và đáp ứng hard constraints; các ca bất khả thi/thiếu dữ liệu phải được phân loại đúng. Không dùng tỷ lệ xử lý lỗi để thay cho tỷ lệ lịch hữu ích.
 
-Ngưỡng và cách đo nằm trong [giao thức đánh giá](../evaluation/protocol-v1.md); [12 ca](../evaluation/cases-v1.md) kiểm cả nội/liên tỉnh, đi/về, giá/giờ thiếu, địa danh mơ hồ, nguồn gây nhiễu và lỗi provider. [Ma trận truy vết](../srs/traceability-v1.md) nối từng US/FR/NFR với module và ca. Các ngưỡng thiết kế là mục tiêu để review, không phải số liệu đã đạt.
+Ngưỡng và cách đo nằm trong [giao thức đánh giá](../evaluation/protocol-v1.md); [12 ca](../evaluation/cases-v1.md) kiểm cả nội/liên tỉnh, đi/về, giá/giờ thiếu, địa danh mơ hồ, nguồn gây nhiễu và lỗi provider. [Ma trận truy vết](../srs/traceability-v1.md) nối từng US/FR/NFR với module và ca. Các ngưỡng đã được thống nhất là mục tiêu thiết kế, chưa phải số liệu đã đạt.
 
 Giữ các hành trình live dự kiến Hải Châu–Sơn Trà, Hà Nội–Ninh Bình, TP.HCM–Cần Thơ, đồng thời thêm địa phương ít dữ liệu/ngoài bộ mẫu. Tên ca không phải lời khẳng định provider đang có đủ dữ liệu; khóa input và capability theo tài khoản trước khi đo, không chọn lại ca sau khi thấy kết quả xấu.
 
 ## 6. Liên quan
 
-[Bản sửa để review](../planning/DESIGN_V1_REVIEW.md) · [ADR-002](../architecture/adr-002-planning-and-agent-design.md) · [Thiết kế hệ thống](../architecture/system-design-v1.md) · [Chính sách nguồn](../data/provider-policy-v1.md) · [WORKBOARD](../planning/WORKBOARD.md).
+[Tổng quan thiết kế v1](../planning/DESIGN_V1.md) · [ADR-002](../architecture/adr-002-planning-and-agent-design.md) · [Thiết kế hệ thống](../architecture/system-design-v1.md) · [Chính sách nguồn](../data/provider-policy-v1.md) · [WORKBOARD](../planning/WORKBOARD.md).

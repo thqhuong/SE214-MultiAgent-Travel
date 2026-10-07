@@ -1,14 +1,14 @@
 # SE214 — Bảng triển khai và giao việc (project + seminar)
 
-> Khởi tạo 04/10/2026; **Quốc Hướng chốt phân công 4 người seminar / 2 người đồ án ngày 06/10/2026**. Phân công đã được trưởng nhóm quyết định; trạng thái nhận việc vẫn chờ từng thành viên phản hồi. Bảng trong repo `project/` là nguồn phân công/trạng thái chung cho cả đồ án và seminar; các bản nháp do AI dựng chưa phải bằng chứng nhóm đã hoàn thành. Mốc 20/10 (seminar) và khoảng 15/12 (đồ án) chỉ là giả định nội bộ cho đến khi có thông báo hiện hành của giảng viên.
+> Khởi tạo 04/10/2026; phân công 4 người seminar / 2 người đồ án thống nhất ngày 06/10, thiết kế v1 thống nhất ngày 07/10. Bảng quản lý Owner, đầu ra và trạng thái task seminar/đồ án; trạng thái chỉ cập nhật theo phản hồi và bằng chứng thực tế. Các mốc là lịch nội bộ. Thông tin còn mở và điều kiện G-01–G-04 được quản lý tại [CONFIRMATIONS](CONFIRMATIONS.md).
 
-**Bắt đầu ngay tối 06/10:** xem [Sprint 1 — 06–18/10](SPRINT_01.md) để biết đầu ra đầu tiên của từng người và tiêu chí review; [tin nhắn phổ biến nhóm](SPRINT_01_KICKOFF.md) để Hướng gửi sau khi kiểm. Kế hoạch giữ nguyên Owner/ID bên dưới, không tự đổi trạng thái nhận việc hoặc hoàn thành. Ngày 19/10 là bước kiểm seminar sẵn sàng sau sprint.
+**Sprint 1 — 06–18/10:** [Kế hoạch sprint](SPRINT_01.md) quy định đầu ra đầu tiên và tiêu chí nghiệm thu; [thông báo sprint](SPRINT_01_KICKOFF.md) tóm tắt việc chung. Ngày 19/10 là bước kiểm seminar sẵn sàng sau sprint.
 
-## Bản thiết kế v1 đề xuất ngày 07/10
+## Áp dụng thiết kế v1
 
-Theo yêu cầu Quốc Hướng, AI đã tự chọn phương án sửa tài liệu để review trên branch riêng. [DESIGN_V1_REVIEW](DESIGN_V1_REVIEW.md) là điểm bắt đầu; [Scope v1](../scope/mvp-v1.md), [domain/API](../srs/trip-domain-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md) và [evaluation](../evaluation/protocol-v1.md) là thiết kế đích **chờ Hướng duyệt**. Code spike vẫn theo `/api/v1`; contract mới dùng `/api/v2`. Không đổi Owner, trạng thái nhận việc, phân công 4 seminar/2 đồ án, lịch nội bộ hoặc quy tắc Hướng kiểm duyệt duy nhất.
+[DESIGN_V1](DESIGN_V1.md) là điểm bắt đầu; [Scope v1](../scope/mvp-v1.md), [domain/API](../srs/trip-domain-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md) và [evaluation](../evaluation/protocol-v1.md) là cơ sở triển khai đã thống nhất. Code spike vẫn theo `/api/v1`; contract đích dùng `/api/v2`. Owner, trạng thái task, phân công 4 seminar/2 đồ án và lịch nội bộ được giữ như bên dưới.
 
-Sau khi bản sửa được duyệt, khép đầu ra trong các task hiện có: P0-01 scope/truy vết; P0-02 timeline/hard-soft; P0-04 manifest/công thức chi phí; P0-05 nguồn/capability; P1-01 ADR/DI/contract v2; P1-02 cơ chế phối hợp/repair; P1-03 provider policy; P1-04 validator tests; P1-05 FTS5/RAG; P1-06 UI hai chiều status/feasibility. Bản nháp spike 17/10 tiếp tục dùng v0; không ép hoàn thiện v1 trước seminar. Những đầu ra bổ sung phải được Hướng cân tải trong task hiện có trước khi owner cam kết; tài liệu mới không tự tăng tải hoặc đóng task.
+Khép đầu ra v1 trong các task hiện có: P0-01 scope/truy vết; P0-02 timeline/hard-soft; P0-04 manifest/công thức chi phí; P0-05 nguồn/capability; P1-01 ADR/DI/contract v2; P1-02 cơ chế phối hợp/repair; P1-03 provider policy; P1-04 validator tests; P1-05 FTS5/RAG; P1-06 UI hai chiều status/feasibility. Bản nháp spike 17/10 tiếp tục dùng v0; không ép hoàn thiện v1 trước seminar. Trưởng nhóm cân tải theo G-02 trước khi owner cam kết đầu ra bổ sung; tài liệu mới không tự tăng tải hoặc đóng task.
 
 ## Quyết định nền không mở lại nếu không có blocker
 
@@ -20,7 +20,7 @@ Sau khi bản sửa được duyệt, khép đầu ra trong các task hiện có
 
 ## Cách đọc và cập nhật board
 
-`Chưa nhận` = owner chưa xác nhận; `Đang làm` = có người nhận và đang thực hiện; `Chờ duyệt` = đầu ra chính đã sẵn sàng gửi Hướng; `Xong` = Hướng đã xác nhận tiêu chí; `Chặn` = cần thông tin/quyền truy cập bên ngoài. Đây là **nhãn theo dõi đầu ra chính**, không phải quy trình bắt buộc cho từng bản nháp hoặc tin Zalo. Trong bảng bên dưới, **task mặc định Chưa nhận** cho đến khi thành viên trả lời; G-01 và G-03 ngoại lệ vì đang chờ thông báo/quyền truy cập. Bản nháp AI không tự động đổi trạng thái.
+`Chưa nhận` = owner chưa xác nhận; `Đang làm` = có người nhận và đang thực hiện; `Chờ duyệt` = đầu ra chính đã sẵn sàng gửi trưởng nhóm; `Xong` = trưởng nhóm đã xác nhận tiêu chí; `Chặn` = cần thông tin/quyền truy cập bên ngoài. Đây là **nhãn theo dõi đầu ra chính**, không phải quy trình bắt buộc cho từng bản nháp hoặc tin Zalo. Trong bảng bên dưới, **task mặc định Chưa nhận** cho đến khi có phản hồi; trạng thái các điều kiện G được giữ tại CONFIRMATIONS. Tài liệu hoặc bản nháp mới không tự động đổi trạng thái.
 
 **Quy tắc duyệt chốt ngày 06/10:** bảng chỉ ghi **Owner**; mặc định **Quốc Hướng là người kiểm duyệt duy nhất**. Owner gửi thẳng đầu ra và cách kiểm tra cho Hướng; Hướng yêu cầu sửa hoặc xác nhận `Xong`. Với task Hướng tự làm, Hướng tự kiểm tra tiêu chí và lưu bằng chứng trước khi chốt. Các thành viên vẫn có thể trao đổi/góp ý khi cần; việc này không phải một bước duyệt bắt buộc.
 
@@ -45,22 +45,17 @@ Chưa dùng GitHub Issues/Projects làm bảng chính; bảng này là nguồn t
 
 Mỗi người chỉ cần nhắn trên Zalo rằng mình nhận được việc nào, có đủ thời gian làm không và đang vướng gì; **không có mẫu phản hồi bắt buộc**. Hướng ghi `Đang làm` khi owner xác nhận đã bắt đầu. Quang Huy và Thu An không có task hoặc lượt nói seminar trong phân công này. **P0-01–P0-04, P1-01 và P1-03–P1-06 chuyển sang sau seminar**; trước 19/10 chỉ ưu tiên nền backend/agent và bảng nguồn ngắn. Mốc 17/10 của hai spike là để xem bản nháp, chưa phải nghiệm thu toàn bộ P1. Nếu hạn seminar thật thay đổi, Hướng điều chỉnh các mốc sau seminar cùng nhau.
 
-**Điểm bàn giao giữa hai người làm đồ án:** Quang Huy giữ FastAPI, schema, provider adapter, health/error và môi trường chạy; Thu An giữ state/node LangGraph, xử lý dữ liệu/nguồn và RAG. Dùng [API contract v0](../architecture/api-contract-v0.md) và [ADR-001](../architecture/adr-001-zero-cost-portable.md) hiện có để làm spike; thay đổi contract phải trao đổi và gửi Hướng review. Thu An gọi provider qua interface và điều phối logic ở tầng agent/domain; route handler của Quang Huy chuyển input/output theo schema. Test dùng fake; chạy live/deploy theo G-03/G-04. Bản contract đầy đủ sẽ được duyệt ở P1-01 sau seminar.
+**Điểm bàn giao giữa hai người làm đồ án:** Quang Huy giữ FastAPI, schema, provider adapter, health/error và môi trường chạy; Thu An giữ state/node LangGraph, xử lý dữ liệu/nguồn và RAG. Dùng [API contract v0](../architecture/api-contract-v0.md) và [ADR-001](../architecture/adr-001-zero-cost-portable.md) để làm spike; thay đổi contract phải được trao đổi và nghiệm thu theo quy trình nhóm. Thu An gọi provider qua interface và điều phối logic ở tầng agent/domain; route handler của Quang Huy chuyển input/output theo schema. Test dùng fake; chạy live/deploy theo G-03/G-04. P1-01 sau seminar đối chiếu hai spike với [contract v1](../architecture/api-contract-v1.md) đã thống nhất và khép ranh giới triển khai.
 
-## Việc cần xác nhận trước khi gọi đây là lịch cam kết
+## Điều kiện đầu vào
 
-| ID | Owner | Hạn nhắc nội bộ | Đầu ra/điều kiện xong | Trạng thái |
-| --- | --- | --- | --- | --- |
-| G-01 | Quốc Hướng | Theo dõi hằng tuần từ 06/10 | Quốc Hướng xác nhận ngày 04/10 **chưa có thông báo chính thức** về hạn/thời lượng/định dạng. Khi có, lưu link/ảnh thông báo mới nhất về hạn, rubric, thời lượng và định dạng seminar/đồ án; trước đó tuyệt đối không ghi mốc nội bộ thành hạn của giảng viên. | Chặn — chờ thông báo |
-| G-02 | Quốc Hướng | 06/10 | Mỗi người phản hồi giờ SE214/tuần, kỹ năng muốn nhận, hạn môn khác, repo/Figma/API có truy cập hay không; Hướng chốt hoặc điều chỉnh bảng giao việc. | Chưa nhận |
-| G-03 | Quốc Hướng | 06/10, điều chỉnh theo lúc nhận đủ username | Hai repo GitHub đã có `main`/`develop` và hiện **PRIVATE**. Cần đủ 6 người nhận lời mời, kiểm lại quy ước PR/branch, quota và spending limit GitHub Actions để giữ 0đ. Kiểm lại 06/10: mới có Hướng hoạt động, lời mời Đức Huy vẫn chờ chấp nhận; bốn username khác chưa có. Không chạy Actions private trước khi xác minh cổng chi phí; workflow có file hoặc được push chưa có nghĩa CI đã chạy. | Chặn — chờ quyền truy cập và kiểm Actions |
-| G-04 | Quang Huy | 10/10 — kiểm bước đầu | Checklist **trên tài khoản thật**, đã che thông tin nhạy cảm: Render Free không thêm phương thức thanh toán, Cloudflare Pages Free, HeiGIT Standard key, Gemini Free/no paid billing; nếu không đáp ứng thì ghi rõ Chặn và dùng local/fake cho phát triển. Có thể kiểm từng dịch vụ khi cần, không phải tạo mọi tài khoản ngay; không đưa key vào repo. | Chưa nhận |
+[CONFIRMATIONS](CONFIRMATIONS.md) giữ ID, Owner, trạng thái và căn cứ khép G-01–G-04. Các cột phụ thuộc bên dưới tham chiếu trực tiếp các ID đó; danh sách thông tin cần xác nhận không được lặp lại trong board.
 
 ## Seminar — chuẩn bị 04–19/10, mục tiêu giả định 20/10
 
 | ID | Owner | Hạn nội bộ | Đầu ra và tiêu chí qua mốc | Phụ thuộc | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| S-01 | Quốc Hướng | 06/10 | Outline 5 phần, **30 phút trình bày theo yêu cầu Quốc Hướng ngày 06/10** (9+8+7+5+1; hỏi đáp riêng, chưa là thời lượng chính thức), phần nói cho 4 người và ghi chú lý thuyết/nguồn; khớp phạm vi “Testing and Maintenance”. Bản nội dung cập nhật chưa thay bằng chứng duyệt/nhận việc. | G-01 để chốt quy định; draft không chờ thông báo | Chưa nhận |
+| S-01 | Quốc Hướng | 06/10 | Outline 5 phần, **30 phút trình bày theo kế hoạch nội bộ ngày 06/10** (9+8+7+5+1; hỏi đáp riêng), phần nói cho 4 người và ghi chú lý thuyết/nguồn; khớp phạm vi “Testing and Maintenance”. Đối chiếu G-01 khi có quy định hiện hành; nội dung cập nhật chưa thay bằng chứng nghiệm thu. | G-01 để chốt quy định; draft không chờ thông báo | Chưa nhận |
 | S-02 | Nguyễn Huy | 07/10 | Tiếp nhận demo độc lập với đồ án: lệnh cài/chạy, test pass, ca fail→fix có thể tái hiện, workflow CI và hướng dẫn để Hướng kiểm lại. Link run Actions chỉ yêu cầu sau khi G-03 xác minh cổng 0 đồng. | G-03 cho Actions online; demo local không chờ G-03 | Chưa nhận |
 | S-03 | Đức Huy | 10/10 | Nền tảng/verification/validation, nguyên tắc kiểm thử, unit/integration/E2E và mục đích regression; phân vùng tương đương/giá trị biên gắn rủi ro cụ thể. Ít nhất 2 ví dụ chạy được và giải thích test bảo vệ lỗi gì; nguồn trích dẫn; tách rõ minh họa và test đã có. | S-02 | Chưa nhận |
 | S-04 | Nguyễn Huy | 10/10 | Bốn loại bảo trì trọng tâm và ghi chú phân loại theo nguồn hiện hành; phân tích tác động/quy trình thay đổi; ca refactor trước/sau có test bảo vệ, hình/đoạn code và giới hạn ví dụ. Không gọi đổi tên đơn thuần là cải thiện chất lượng nếu không có lý do. | S-02 | Chưa nhận |
@@ -79,7 +74,7 @@ Với Thu An, ưu tiên nguồn hợp lệ và luồng graph chạy được tr�
 
 | ID | Owner | Hạn nội bộ | Đầu ra và tiêu chí qua mốc | Phụ thuộc | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| P0-01 | Quốc Hướng | 23/10, sau seminar | Chốt scope v1, 3–5 user stories, in/out MVP, 2–3 hành trình nội/liên tỉnh và điều kiện chấp nhận. Bản nháp AI không thay việc Hướng kiểm tra và chốt. | G-02; scope v0 hiện có | Chưa nhận |
+| P0-01 | Quốc Hướng | 23/10, sau seminar | Hoàn thiện scope v1, 3–5 user stories, in/out MVP, 2–3 hành trình nội/liên tỉnh và điều kiện chấp nhận từ thiết kế đã thống nhất; đối chiếu yêu cầu môn và bằng chứng nghiệm thu. | G-02; scope v0 hiện có | Chưa nhận |
 | P0-02 | Đức Huy | 24/10, sau seminar | Quy tắc lập lịch 1–5 ngày, ràng buộc cứng/mềm, ca thiếu POI/không đủ ngân sách; ít nhất 3 ví dụ input→kết quả mong đợi cho test. | P0-01 nháp | Chưa nhận |
 | P0-03 | Nguyễn Huy | 24/10, sau seminar | User flow nhập→xem→đổi điều kiện; wireframe Figma mobile/desktop; trạng thái chờ cold start, thiếu POI, quota, giá chưa xác minh. Link Figma và quyền xem. | P0-01 nháp | Chưa nhận |
 | P0-04 | Khánh Hưng | 24/10, sau seminar | Bảng chi phí: hạng mục nào có nguồn giá thật, hạng mục nào chỉ ước tính/chưa có; đơn vị VND, công thức không ra số âm, ví dụ ngân sách thấp. Đây là nền cho Budget Agent, tách khỏi việc backend/DevOps của Quang Huy. | P0-01 nháp | Chưa nhận |
@@ -105,7 +100,7 @@ Sau seminar, **cả 6 người cùng làm đồ án**. P2–P5 dưới đây là
 
 ## Quy tắc nghiệm thu và bàn giao
 
-Với v1 sau review, P2 tích hợp theo domain/contract v2 và PlanValidator; P3 bổ sung UI hiển thị giả định, tính khả thi và dữ liệu thiếu; P4 dùng [12 ca v1](../evaluation/cases-v1.md), baseline cùng dữ liệu và ablation RAG theo [protocol](../evaluation/protocol-v1.md). Đây là cập nhật tiêu chí đích, không phải bằng chứng đã đạt và không đổi Owner hay hạn nội bộ của P2–P5.
+Với v1, P2 tích hợp theo domain/contract v2 và PlanValidator; P3 bổ sung UI hiển thị giả định, tính khả thi và dữ liệu thiếu; P4 dùng [12 ca v1](../evaluation/cases-v1.md), baseline cùng dữ liệu và ablation RAG theo [protocol](../evaluation/protocol-v1.md). Đây là tiêu chí đích, không phải bằng chứng đã đạt và không đổi Owner hay hạn nội bộ của P2–P5.
 
 1. Với **đầu ra chính** cần chốt, owner gửi file/link hoặc cách chạy và kết quả thực tế thẳng cho Hướng; bản nháp trao đổi tự nhiên. Với code: test phù hợp và hướng dẫn chạy; với tài liệu: nguồn/giả định phân biệt rõ.
 2. **Quốc Hướng là người kiểm duyệt duy nhất và chốt `Xong` cho mọi task**, kể cả phần Hướng tự làm sau khi tự kiểm tra bằng chứng. Nếu chưa có account, thông báo GV hoặc repo remote, ghi `Chặn` đúng nguyên nhân, không ghi `Xong` giả.

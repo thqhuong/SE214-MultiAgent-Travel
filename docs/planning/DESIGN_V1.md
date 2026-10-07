@@ -1,6 +1,6 @@
-# Thiết kế v1 — Bản sửa để Quốc Hướng review
+# Thiết kế v1 — Tổng quan quyết định và tài liệu
 
-> Ngày 07/10/2026 (Asia/Saigon). Người dùng đã giao AI tự chọn phương án sửa sau phản biện tech stack và tài liệu. Đây là **đề xuất trên branch riêng**, chưa được merge, chưa xác nhận owner nhận việc và không chứng minh sản phẩm đã triển khai v1. Quốc Hướng là người kiểm duyệt duy nhất. Hạn và rubric hiện hành của giảng viên vẫn chờ xác nhận.
+> Thiết kế thống nhất ngày 07/10/2026 (Asia/Saigon), làm cơ sở triển khai chung cho nhóm. Bộ v1 mô tả sản phẩm đích; backend hiện tại vẫn là spike v0. [WORKBOARD](WORKBOARD.md) quản lý task; [CONFIRMATIONS](CONFIRMATIONS.md) tập trung các thông tin và điều kiện còn mở.
 
 ## Mục tiêu và lựa chọn
 
@@ -34,17 +34,8 @@ Hợp đồng thiết kế mới dùng `/api/v2`. `/api/v1` và [contract v0](..
 | [12 ca đánh giá](../evaluation/cases-v1.md) | Input/điều kiện dữ liệu/kết quả mong đợi có thể kiểm. |
 | [Truy vết](../srs/traceability-v1.md) | US → FR/NFR → module/contract → ca nghiệm thu. |
 
-## Kế hoạch sửa và kiểm tra tài liệu
+## Áp dụng và kiểm tra
 
-- [x] Viết scope/domain/API v1 với các quyết định trên; giữ contract v0 là nền spike.
-- [x] Viết ADR, mô hình agent và chính sách dữ liệu, đồng bộ tên/type với contract.
-- [x] Viết giao thức đánh giá, 12 ca và ma trận truy vết; target chờ Hướng review, manifest/gold chưa được khóa thực tế và không điền kết quả chưa đo.
-- [x] Đồng bộ README/backend README/WORKBOARD, giữ Owner/trạng thái/split seminar hiện có.
-- [x] Kiểm local links, JSON minh họa, bảng yêu cầu, consistency, Mermaid và diff; review độc lập toàn bộ đề xuất.
-- [x] Commit/push branch `docs/se214-design-v1` và mở [draft PR #2](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/2) về `develop` để Quốc Hướng review; chưa merge.
+Đọc scope → domain/API → ADR/system/provider → evaluation/traceability. Khi triển khai, kiểm thời gian đi/về nằm trong số ngày, mode thiếu nguồn không bị tự đổi, chi phí nhóm/phòng/đêm không bỏ sót, repair giữ hard constraints và baseline dùng cùng dữ liệu. Tên/type và semantics phải đồng bộ với contract; v0 được giữ làm nền migration.
 
-Kiểm tra tài liệu: 19 file, 144 liên kết local, 4 ví dụ JSON, 5 sơ đồ Mermaid và 23 US/FR/NFR; ví dụ API v2 đã kiểm clock, visit range, ID/nguồn và tổng 580.000–740.000 VND. Review độc lập tại `b83cd65` đã khép lỗi minimum thời lượng POI và cách diễn đạt sở thích mềm; không còn finding chưa xử lý. Các kiểm tra này xác minh đề xuất, không phải test app hoặc benchmark. Runtime code không đổi; 5 file đang sửa ở checkout gốc giữ nguyên hash.
-
-## Thứ tự review
-
-Đọc scope → domain/API → ADR/system/provider → evaluation/traceability. Review đặc biệt: thời gian đi/về có tính trong số ngày; mode thiếu dữ liệu không bị tự đổi; chi phí nhóm/phòng/đêm không bỏ sót; vòng sửa không nới hard constraints; baseline dùng dữ liệu giống nhau. Phần thực thi được migration dần sau khi đề xuất được duyệt; workboard không tự đổi task thành `Xong`.
+Các ví dụ JSON, timeline, visit ranges, nguồn/tham chiếu và phép tính ngân sách là minh họa thiết kế có thể kiểm độc lập. Mermaid và ma trận 5 US + 11 FR + 7 NFR hỗ trợ đối chiếu module/ca nghiệm thu. Kiểm tài liệu không thay cho test app hoặc kết quả benchmark. Mỗi owner bàn giao cách kiểm và bằng chứng thực tế theo WORKBOARD; tài liệu mới không tự đóng task.

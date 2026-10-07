@@ -1,6 +1,6 @@
 # Hợp đồng API và agent v1 — Đích `/api/v2`
 
-> Đề xuất ngày 07/10/2026, chờ Quốc Hướng review. **Backend hiện có không được tuyên bố phục vụ `/api/v2` từ tài liệu này.** [Contract v0](api-contract-v0.md) và `/api/v1` giữ nguyên; ví dụ dưới đây là fixture thiết kế, không phải kết quả live. Semantics thời gian/tiền lấy từ [domain v1](../srs/trip-domain-v1.md), phạm vi từ [scope v1](../scope/mvp-v1.md).
+> Thiết kế đã thống nhất ngày **07/10/2026**; **backend hiện có vẫn là spike `/api/v1`, chưa triển khai `/api/v2`**. [Contract v0](api-contract-v0.md) giữ hợp đồng nền; ví dụ dưới đây là fixture thiết kế, không phải kết quả live. Semantics thời gian/tiền lấy từ [domain v1](../srs/trip-domain-v1.md), phạm vi từ [scope v1](../scope/mvp-v1.md).
 
 ## 1. Quy ước và endpoints đích
 
@@ -222,4 +222,4 @@ Optional Gemini lỗi/quota không tự làm toàn lượt 503: dùng lời gi�
 
 Kiểm đích: tham chiếu IDs/clock/day anchors; POI dwell0/dưới lower/trên upper/tự đổi range bị reject, fixture range{n,n} và fallback30..120 có timing assumption; upper-bound timing; manifest đủ/missing/free/not_applicable; quantities 4 người/2 phòng/4 đêm; sửa không nới hard/minimum dwell; model bịa source/citation; cap tính retries/model/token-count HTTP; admission/deadline; thiếu RAG/model vẫn có nghiệp vụ. [12 ca](../evaluation/cases-v1.md) và [traceability](../srs/traceability-v1.md) là checklist, không phải test v1 đã chạy.
 
-Migration: review/chốt domain và API → triển khai schema/validator v2 song song v1 → test contracts/provider fakes → frontend chuyển endpoint có cấu hình → live smoke có nguồn. V0 không được đổi response shape ngầm; xóa/deprecate chỉ bằng quyết định riêng sau khi không còn consumer. [Thiết kế hệ thống](system-design-v1.md) và [chính sách nguồn](../data/provider-policy-v1.md) dùng các type/counters trên.
+Migration theo domain và API đã thống nhất: triển khai schema/validator v2 song song v1 → test contracts/provider fakes → frontend chuyển endpoint có cấu hình → live smoke có nguồn. V0 không được đổi response shape ngầm; xóa/deprecate chỉ bằng quyết định riêng sau khi không còn consumer. [Thiết kế hệ thống](system-design-v1.md) và [chính sách nguồn](../data/provider-policy-v1.md) dùng các type/counters trên.

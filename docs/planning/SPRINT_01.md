@@ -1,6 +1,6 @@
 # Sprint 1 SE214 — Bắt đầu tối 06/10, review ngày 18/10/2026
 
-> Kế hoạch để Quốc Hướng phổ biến nhóm ngày 06/10/2026 (Asia/Saigon). Đây là lịch nội bộ, chưa phải hạn của giảng viên hay cam kết giờ rảnh của thành viên. Sprint bắt đầu giao việc tối 06/10, kết thúc tại Meet Chủ nhật 18/10; ngày 19/10 kiểm bản seminar sẵn sàng. Chặng đầu được điều chỉnh từ khung 05–18/10 trong TEAM_RHYTHM; không ghi nhận nhóm đã làm việc từ 05/10.
+> Kế hoạch nhóm ngày 06/10/2026 (Asia/Saigon). Sprint bắt đầu giao việc tối 06/10, kết thúc tại Meet Chủ nhật 18/10; ngày 19/10 kiểm bản seminar sẵn sàng. Các mốc là lịch nội bộ; điều kiện về lịch môn, tải và quyền truy cập được quản lý tại [CONFIRMATIONS](CONFIRMATIONS.md). Chặng đầu điều chỉnh từ khung 05–18/10 trong TEAM_RHYTHM.
 
 **Mục tiêu:** có bộ seminar Testing and Maintenance 30 phút đã diễn tập và hai owner đồ án tự tiếp nhận nền backend/graph, kèm bảng nguồn ngắn và bằng chứng kiểm tra.
 
@@ -10,12 +10,11 @@
 
 - Seminar có outline **30 phút**, ghi chú lý thuyết, nguồn và demo pytest. Dùng các bản này để viết nội dung/slide, không dựng lại demo từ đầu. Slide và diễn tập vẫn cần nhóm thực hiện.
 - Đồ án có [scope v0](../scope/mvp-v0.md), [ADR](../architecture/adr-001-zero-cost-portable.md), [contract](../architecture/api-contract-v0.md) và [backend spike](../../backend/README.md). Graph bốn node và provider fixture là nền tích hợp, chưa có live API, RAG hoặc lập lịch/giá hoàn chỉnh.
-- Kiểm quyền ngày 06/10: hai repo private chỉ có Hướng hoạt động; lời mời `dhuyy-06` còn chờ. Hướng cần username của bốn người còn lại và kiểm mọi người nhận được đúng bản tài liệu.
-- Bản outline 30 phút, `theory.md` và kế hoạch sprint đang được sửa local; **không mặc định link GitHub đã có các bản mới này**. Trước khi phổ biến, Hướng gửi file cập nhật qua kênh nhóm hoặc đưa lên repo theo quy ước sau khi kiểm nội dung. Nếu chưa có quyền GitHub, dùng bản bàn giao không chứa secret để bắt đầu.
+- Quyền repo và bản tài liệu được bàn giao theo G-03 tại CONFIRMATIONS. Nhóm dùng đúng version tài liệu đã bàn giao; khi thiếu quyền GitHub, dùng file không chứa secret để bắt đầu.
 
 ## 2. Việc làm ngay tối 06/10
 
-Mỗi người dành một phiên **30–60 phút nếu sắp xếp được**. Đây là gợi ý để bắt đầu, không phải giờ báo cáo cố định hoặc yêu cầu hoàn thành toàn bộ sprint trong tối nay. Mọi người xác nhận nhận việc, khả năng dành thời gian và điều đang vướng bằng lời tự nhiên trên Zalo; Hướng cập nhật trạng thái khi có phản hồi thực tế.
+Mỗi người dành một phiên **30–60 phút nếu sắp xếp được** để tiếp nhận phần việc. Đây là gợi ý khởi động, không phải giờ báo cáo cố định hoặc yêu cầu hoàn thành toàn bộ sprint trong một phiên. Phản hồi nhận việc/tải được tổng hợp theo G-02; trạng thái board cập nhật từ phản hồi thực tế.
 
 | Owner | Task liên quan | Đọc trước | Làm ngay và đầu ra đầu tiên |
 | --- | --- | --- | --- |
@@ -26,11 +25,11 @@ Mỗi người dành một phiên **30–60 phút nếu sắp xếp được**. 
 | **Nguyễn Ngọc Thu An** | P0-05/P1-02 — bản nháp | Contract; `app/core/providers.py`; `app/agents/planning_graph.py` | Lập bảng **bốn node**: đầu vào, đầu ra, phần giả lập và phần còn thiếu. Tạo khung nguồn POI/tuyến/RAG từ ADR, chưa tải corpus. **Đầu ra:** bảng node và danh sách nguồn ứng viên/câu hỏi về quyền dùng. |
 | **Trần Lê Khánh Hưng** | S-06/S-07 | Outline; `theory.md` phần 4; `references/sources.md` | Dựng khung slide theo năm phần; phác ba ý quality và nguồn/ví dụ tương ứng. Chọn một định dạng slide dễ mở để ghép nội dung sau. **Đầu ra:** file/link khung slide có nhãn phần chờ nội dung. |
 
-**Nếu chưa vào repo:** gửi username và báo Hướng; đọc file bàn giao để vẫn làm nháp. **Nếu thiếu Python hoặc cài quá lâu:** ghi phiên bản/lệnh/lỗi cụ thể và tiếp tục đọc mã; không ghi đã chạy test. **Nếu bận tối nay:** báo phần có thể nhận và phiên làm gần nhất để Hướng cân lịch.
+**Nếu thiếu quyền hoặc lịch làm:** dùng đầu mối G-02/G-03 tại CONFIRMATIONS và đọc file bàn giao để tiếp tục làm nháp. **Nếu thiếu Python hoặc cài quá lâu:** ghi phiên bản/lệnh/lỗi cụ thể và tiếp tục đọc mã; không ghi đã chạy test.
 
 ## 3. Backlog và đầu ra trong sprint
 
-| Owner | Đầu ra chính | Mốc nội bộ | Hướng kiểm khi nhận |
+| Owner | Đầu ra chính | Mốc nội bộ | Tiêu chí nghiệm thu |
 | --- | --- | --- | --- |
 | **Quốc Hướng** | Outline/phân vai 30 phút; tháo quyền/capacity; kiểm các đầu ra và điều phối diễn tập | Bắt đầu 06/10; review theo mốc 10–12–16–18/10 | Tổng 30 phút, hỏi đáp riêng; đúng bản tài liệu; có bằng chứng tự review phần Hướng làm; mỗi người biết phần mình. Thông tin GV chưa có được giữ là đang chờ. |
 | **Đức Huy** | Nội dung testing 8 phút và automation/CI 4 phút, ví dụ test và nguồn | **10/10** gửi bản nội dung | Phân loại đúng, chọn test theo rủi ro; ít nhất hai ví dụ chạy được từ demo và giải thích kết quả. Nội dung CI/CD khớp workflow thực tế; không tự nhận CI online đã đạt. |
@@ -105,12 +104,12 @@ Thu An bắt đầu bằng đọc/trace graph nếu chưa cài được; dùng i
 
 ## 6. Điều kiện review và giới hạn sprint
 
-Sprint đạt mục tiêu khi Hướng có đủ bằng chứng để xác nhận:
+Sprint đạt mục tiêu khi các đầu ra có đủ bằng chứng nghiệm thu:
 
 - Bộ slide mở được, nguồn/thuật ngữ đã kiểm, bốn người diễn tập đủ 30 phút theo outline hoặc đã ghi điều chỉnh rõ; có ghi nhận thời gian, lỗi và việc sửa.
 - Demo được tái chạy trên máy người trình bày, phân biệt test đỏ cố ý với suite xanh và có bản dự phòng đã kiểm.
 - Quang Huy và Thu An có bằng chứng runtime cho phần nền mình tiếp nhận, giải thích được ranh giới và phần còn giả lập; bảng nguồn ngắn được review. Thiếu môi trường thì chỉ nghiệm thu phần đọc/tài liệu, **phần runtime còn chặn**, không gọi cả đầu ra đã xong.
-- G-01/G-03/G-04 được ghi theo bằng chứng thật. Không có thông báo GV hoặc account chưa xác minh thì giữ trạng thái phù hợp; kế hoạch không tự đóng các task này.
+- Các điều kiện G-01/G-03/G-04 được cập nhật theo bằng chứng tại CONFIRMATIONS; kế hoạch không tự đóng các mục này.
 
 Provider live P1-03, UI/Figma, Planning/Budget hoàn chỉnh và corpus RAG thuộc chặng sau seminar theo WORKBOARD. Sprint 1 không thêm booking, lab chưa được giao hoặc báo cáo seminar riêng khi chưa có yêu cầu. Đồ án chỉ nghiệm thu **bản nháp spike** ngày 17–18/10; các mốc khép P0/P1 sau seminar được giữ nguyên.
 
@@ -118,7 +117,7 @@ Provider live P1-03, UI/Figma, Planning/Budget hoàn chỉnh và corpus RAG thu�
 
 ## 7. Tài liệu cần bàn giao và thông báo nhóm
 
-- [Tin nhắn để Hướng gửi nhóm](SPRINT_01_KICKOFF.md) là bản có thể chép vào Zalo; chưa được AI gửi tới thành viên.
+- [Thông báo Sprint 1](SPRINT_01_KICKOFF.md) tóm tắt việc chung và mốc bàn giao.
 - Đồ án: [README backend](../../backend/README.md), [contract](../architecture/api-contract-v0.md), [ADR](../architecture/adr-001-zero-cost-portable.md), [WORKBOARD](WORKBOARD.md).
 - Seminar: Hướng bàn giao bản hiện tại của `outline.md`, `theory.md`, `references/sources.md` cùng demo. [Repo seminar](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance/tree/develop) và [repo đồ án](https://github.com/thqhuong/SE214-MultiAgent-Travel/tree/develop) yêu cầu quyền tương ứng; kiểm bản local đã lên remote trước khi chỉ gửi link.
 

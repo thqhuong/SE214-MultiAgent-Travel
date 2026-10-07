@@ -2,7 +2,7 @@
 
 > Nhịp phối hợp thống nhất ngày 04/10/2026; phân công 4 người seminar / 2 người đồ án chốt ngày 06/10/2026. Đây là **lịch phối hợp nội bộ của nhóm sinh viên**, không phải quy định của giảng viên hay cam kết mỗi task sẽ xong đúng ngày. Xem [WORKBOARD.md](WORKBOARD.md) để biết người phụ trách, đầu ra và trạng thái thực tế.
 
-Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên xem lại sản phẩm và chọn việc tiếp theo. Đây là cách áp dụng **tinh thần Scrum**, không phải Scrum nguyên bản: nhóm **không tổ chức Daily Scrum hằng ngày** như trong [Scrum Guide](https://scrumguides.org/scrum-guide.html). Seminar và đồ án dùng chung nhịp phối hợp nhưng vẫn có đầu ra, repo và các mốc riêng. Phần thực hành chưa rõ yêu cầu nên chưa xếp vào lịch.
+Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên xem lại sản phẩm và chọn việc tiếp theo. Đây là cách áp dụng **tinh thần Scrum**, không phải Scrum nguyên bản: nhóm **không tổ chức Daily Scrum hằng ngày** như trong [Scrum Guide](https://scrumguides.org/scrum-guide.html). Seminar và đồ án dùng chung nhịp phối hợp nhưng vẫn có đầu ra, repo và các mốc riêng. G-01 tại [CONFIRMATIONS](CONFIRMATIONS.md) là căn cứ bổ sung thực hành vào lịch.
 
 ## Vài quy ước đủ dùng
 
@@ -21,4 +21,4 @@ Nhóm làm việc theo các chặng khoảng **2 tuần** để thường xuyên
 | **16–29/11** | **Chủ nhật 29/11** | Ổn định MVP, chạy bộ ca đánh giá cố định, ghi cả ca lỗi và giới hạn; mục tiêu nội bộ P4 khoảng 01/12. |
 | **30/11–13/12** | **Chủ nhật 13/12** | Hoàn thiện báo cáo/tài liệu, luyện demo và vấn đáp; đóng băng tính năng mới khoảng 10/12. Ngày 14–15/12 là khoảng dự phòng/kiểm file và nộp nếu hạn thật phù hợp. |
 
-Các ngày trên là **đề xuất nội bộ** dựa trên giả định seminar khoảng **20/10** và đồ án khoảng **15/12**; Quốc Hướng đã xác nhận **chưa có thông báo chính thức** về hạn, thời lượng, định dạng nộp hay rubric hiện hành. Khi có thông tin từ giảng viên hoặc tải các môn khác thay đổi, Quốc Hướng trao đổi với nhóm rồi điều chỉnh thứ tự, người phụ trách và mốc trên board. Không coi ngày đã qua hoặc file nháp đã có là bằng chứng task hoàn thành.
+Các ngày trên là **lịch nội bộ**; nguồn lịch môn học và phản hồi tải thực tế được tập trung ở G-01/G-02 trong CONFIRMATIONS. Khi các điều kiện thay đổi, trưởng nhóm trao đổi với nhóm rồi điều chỉnh thứ tự, Owner và mốc trên board. Ngày đã qua hoặc file nháp đã có không là bằng chứng task hoàn thành.

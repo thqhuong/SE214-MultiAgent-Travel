@@ -1,6 +1,6 @@
 # Thiết kế hệ thống v1 — Ports, agent và validator
 
-> Đề xuất ngày 07/10/2026, chờ Quốc Hướng review. Các tên dưới đây là module/type đích, **không khẳng định đã có class, endpoint hoặc test triển khai**. Backend v0 và /api/v1 giữ nguyên; thiết kế đích /api/v2 theo [contract v1](api-contract-v1.md).
+> Thiết kế đã thống nhất ngày **07/10/2026**. Các tên dưới đây là module/type đích, **chưa triển khai thành class, endpoint hoặc test v1**. Backend hiện có là spike v0 và /api/v1; thiết kế đích /api/v2 theo [contract v1](api-contract-v1.md).
 
 ## 1. Ranh giới và chiều phụ thuộc
 

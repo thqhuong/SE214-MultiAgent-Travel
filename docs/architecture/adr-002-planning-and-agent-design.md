@@ -3,7 +3,7 @@
 | Thuộc tính | Giá trị |
 | --- | --- |
 | Ngày | 07/10/2026, Asia/Saigon |
-| Trạng thái | **Đề xuất để Quốc Hướng review; chưa merge hoặc triển khai** |
+| Trạng thái | **Đã thống nhất thiết kế ngày 07/10/2026; chưa triển khai thiết kế v1** |
 | Người kiểm duyệt | Trần Hữu Quốc Hướng, người kiểm duyệt duy nhất |
 | Thay đổi | Bổ sung thiết kế đích v1, không sửa lịch sử ADR-001 hoặc contract v0 |
 | Phạm vi | Đồ án SE214, nhóm 6 người, mục tiêu 0 đồng thực trả |
@@ -14,7 +14,7 @@
 [Scope v1](../scope/mvp-v1.md) bổ sung chuyến khứ hồi/một chiều, timeline, chi phí đủ khoản và đo đóng góp kiến trúc.
 Schema đúng chưa chứng minh lịch khả thi, chi phí đủ hoặc các agent tạo thêm giá trị.
 Cần quyết định cách lập lịch, quyền quyết định từng agent, kiểm ràng buộc và dừng sửa.
-Hạn/rubric hiện hành vẫn chờ giảng viên; ADR không tự thay phạm vi môn hoặc lịch nhóm.
+Thông tin cần xác nhận được theo dõi tại [CONFIRMATIONS](../planning/CONFIRMATIONS.md); ADR không tự thay phạm vi môn hoặc lịch nhóm.
 Split seminar/đồ án và Owner hiện có giữ theo [WORKBOARD](../planning/WORKBOARD.md).
 
 ## 2. Quyết định về stack và domain
@@ -131,6 +131,6 @@ Các nguồn chính thức được đọc ngày **07/10/2026**; là căn cứ t
 Xem lại ADR nếu benchmark không cho thấy lợi ích phối hợp hoặc call/latency vượt trần.
 Có thể đơn giản hóa một vai trò hoặc giữ heuristic làm đường chạy chính, phải ghi kết quả và lý do.
 Nếu giảng viên yêu cầu autonomy/lịch sử khác scope, đề xuất ADR mới trước khi đổi kiến trúc.
-Quota/giấy phép/provider đổi hoặc model Free không phù hợp phải đi qua policy và review Quốc Hướng.
-Không thay stack, đánh dấu task Xong hoặc merge chỉ vì tài liệu v1 đã tồn tại.
+Quota/giấy phép/provider đổi hoặc model Free không phù hợp phải đi qua policy và được trưởng nhóm duyệt.
+Việc thống nhất thiết kế không thay thế bằng chứng triển khai; trạng thái task và merge mã phải dựa trên kiểm tra tương ứng.
 

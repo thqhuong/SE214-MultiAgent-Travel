@@ -1,6 +1,6 @@
 # Giao thức đánh giá v1 — Chất lượng và đóng góp của phương án
 
-> Đề xuất ngày 07/10/2026, chờ Quốc Hướng review. Đây là giao thức và ngưỡng đích để triển khai; chưa có benchmark, corpus, kết quả chạy hay số liệu đạt ngưỡng. [Scope v1](../scope/mvp-v1.md) quy định FR/NFR; [12 scenario](cases-v1.md) quy định đầu vào và oracle. Snapshot benchmark không phải dữ liệu du lịch live.
+> Giao thức và ngưỡng thiết kế đã được thống nhất ngày 07/10/2026 để cả nhóm triển khai; chưa có benchmark, corpus, kết quả chạy hay số liệu đạt ngưỡng. [Scope v1](../scope/mvp-v1.md) quy định FR/NFR; [12 scenario](cases-v1.md) quy định đầu vào và oracle. Snapshot benchmark không phải dữ liệu du lịch live.
 
 ## 1. Câu hỏi và đơn vị đánh giá
 
@@ -55,11 +55,11 @@ PlanValidator độc lập được chạy trên mọi CandidatePlan của H/L/M
 
 Ghi riêng tỷ lệ raw proposals bị validator chặn và loại vi phạm. Một đầu ra xấu bị chặn không phải vi phạm đã hiển thị, nhưng số proposal bị chặn phản ánh độ tin cậy planner. Khi hết lượt sửa, không trả best candidate chưa an toàn như feasible; có thể trả infeasible/unverified hoặc lỗi rõ theo contract.
 
-## 5. Độ đo và ngưỡng đề xuất
+## 5. Độ đo và ngưỡng thiết kế đã thống nhất
 
-Các số dưới đây là **mục tiêu thiết kế bảo thủ để Quốc Hướng review**, không phải kết quả đo hoặc chuẩn của giảng viên. Chốt trước đợt benchmark chính; nếu đổi phải version giao thức và chạy lại toàn bộ cấu hình liên quan, ghi lý do.
+Các số dưới đây là **mục tiêu thiết kế bảo thủ đã được thống nhất ngày 07/10/2026**, chưa phải kết quả đo hoặc chuẩn của giảng viên. Nhóm dùng các ngưỡng này cho đợt benchmark chính; nếu đổi phải version giao thức và chạy lại toàn bộ cấu hình liên quan, ghi lý do.
 
-| Độ đo | Cách tính / mẫu số | Target cho cấu hình đề xuất triển khai |
+| Độ đo | Cách tính / mẫu số | Target cho cấu hình triển khai |
 | --- | --- | --- |
 | Hard-constraint và fact safety gate | Vi phạm hard constraints ở lịch được xác nhận feasible; sai ID/số học/nguồn, đổi input âm thầm hoặc factual claim không có căn cứ ở mọi response. | **0 vi phạm**; một vi phạm là không đạt gate, dù điểm trung bình cao. Báo infeasible với violation report đúng oracle không tự là gate failure. |
 | Useful success | Chỉ C-01/C-02/C-03/C-12: feasible, đủ required costs, không vi phạm, rubric ≥3. L/M0/M1 có 12 lượt; H có 4 lượt. | Ít nhất **10/12** với cấu hình có LLM, mỗi scenario ít nhất 2/3; H được báo 0..4, không suy mẫu số 12. |
@@ -85,7 +85,7 @@ Các số dưới đây là **mục tiêu thiết kế bảo thủ để Quốc 
 
 ## 6. Kết luận đóng góp và chi phí
 
-Không mặc định triển khai nhiều agent được điểm cao hơn. Đề xuất giữ M0 vì chất lượng chỉ khi đạt mọi gate/target và rubric trung bình cao hơn **ít nhất 0,5 điểm** so với baseline H hoặc L tốt nhất, trên cùng bốn scenario, đồng thời useful-success rate không giảm. Đây là tiêu chí ra quyết định thiết kế trên tập nhỏ, không phải kiểm định ý nghĩa thống kê. Nếu không đạt, ưu tiên phương án đơn giản H/L phù hợp nhất, hoặc giữ LangGraph như workflow có khả năng quan sát và nói đúng giới hạn, không tuyên bố lợi ích Multi-Agent đã được chứng minh.
+Không mặc định triển khai nhiều agent được điểm cao hơn. Chỉ ghi nhận lý do giữ M0 dựa trên chất lượng khi đạt mọi gate/target và rubric trung bình cao hơn **ít nhất 0,5 điểm** so với baseline H hoặc L tốt nhất, trên cùng bốn scenario, đồng thời useful-success rate không giảm. Đây là tiêu chí ra quyết định thiết kế trên tập nhỏ, không phải kiểm định ý nghĩa thống kê. Nếu không đạt, ưu tiên phương án đơn giản H/L phù hợp nhất, hoặc giữ LangGraph như workflow có khả năng quan sát và nói đúng giới hạn, không tuyên bố lợi ích Multi-Agent đã được chứng minh.
 
 RAG chỉ được ghi nhận có lợi khi so M1/M0: nguồn được hỗ trợ giữ gate, rubric tăng ≥0,25 điểm hoặc giải thích thông tin relevant đúng tăng mà không giảm useful success. Nếu không có cải thiện, tắt RAG ở ca đó hoặc hoãn corpus; thêm retrieval không tự có điểm. Báo từng scenario để người đọc thấy ích lợi tập trung ở đâu, không chỉ một số trung bình.
 
@@ -95,7 +95,7 @@ Cold start đo tách process mới, ghi host/ngày và trải nghiệm UI; khôn
 
 ## 7. Điều kiện mở benchmark và artifact đầu ra
 
-Trước khi chạy: Quốc Hướng kiểm cases/nhãn/gold/config và nguồn được phép; manifest đủ hash; heuristic và validator dùng cùng semantics; bí mật được che; tài khoản model/live đạt cổng chi phí. Chưa đáp ứng thì chỉ review giao thức hoặc chạy fake harness, không viết kết quả benchmark.
+Trước khi chạy, nhóm chuẩn bị cases/nhãn/gold/config và nguồn được phép để Quốc Hướng kiểm bằng chứng theo WORKBOARD; manifest phải đủ hash; heuristic và validator dùng cùng semantics; bí mật được che; tài khoản model/live đạt cổng chi phí. Chưa đáp ứng thì chỉ kiểm giao thức hoặc chạy fake harness, không viết kết quả benchmark. Tình trạng xác nhận vận hành được theo dõi tại [Đầu mối xác nhận](../planning/CONFIRMATIONS.md).
 
 Đầu ra dự kiến: manifest, input/facts versioned, mỗi lượt có run_id/config/case/time/result/validation/resource counters, bảng metric và lỗi, rubric ratings, so sánh H/L/M0/M1, giới hạn và quyết định. Đây là artifact cần tạo khi thực hiện P4; tài liệu này không xác nhận artifact tồn tại hoặc đổi trạng thái task.
 

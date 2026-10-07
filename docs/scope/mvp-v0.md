@@ -1,8 +1,8 @@
 # Phạm vi MVP đồ án du lịch Multi-Agent — v0
 
-> **Bản nền spike:** ngày 07/10/2026 có [Scope v1](mvp-v1.md) để review hướng sản phẩm, cùng domain/evaluation và API đích `/api/v2`. Giữ tài liệu v0 để đối chiếu spike hiện có; v1 chưa được merge hoặc chứng minh thực thi.
+> **Bản nền spike:** [Scope v1](mvp-v1.md), domain/evaluation và API đích `/api/v2` đã được thống nhất ngày 07/10/2026. Giữ tài liệu v0 để đối chiếu spike hiện có; việc thống nhất thiết kế v1 chưa chứng minh thực thi.
 
-> Ngày lập: 04/10/2026. Đây là **đặc tả để triển khai và chia việc**, chưa phải kết quả kiểm thử hay cam kết dữ liệu phủ đều toàn Việt Nam. Trưởng nhóm đã chốt nhóm 6 người, phạm vi điểm đến trong nước, LangGraph và mục tiêu 0 đồng thực trả. Hạn nộp và rubric hiện hành của giảng viên vẫn cần xác minh. Phần thực hành chưa rõ đầu bài nên **không nằm trong tài liệu này**.
+> Ngày lập: 04/10/2026. Đây là **đặc tả nền spike**, chưa phải kết quả kiểm thử hay cam kết dữ liệu phủ đều toàn Việt Nam. Nhóm đã thống nhất 6 thành viên, phạm vi điểm đến trong nước, LangGraph và mục tiêu 0 đồng thực trả. Các xác nhận vận hành được theo dõi tại [Đầu mối xác nhận](../planning/CONFIRMATIONS.md). Phần thực hành chưa rõ đầu bài nên **không nằm trong tài liệu này**.
 
 ## 1. Người dùng và giá trị cần chứng minh
 
@@ -12,7 +12,7 @@ Người dùng muốn lập chuyến du lịch 1–5 ngày từ một nơi xuấ
 
 ### User stories
 
-| ID | Với vai trò người dùng, tôi muốn… | Chấp nhận khi… |
+| ID | User story | Chấp nhận khi |
 | --- | --- | --- |
 | US-01 | nhập điểm xuất phát, điểm đến trong nước, 1–5 ngày, số người và ngân sách VND | hệ thống kiểm tra dữ liệu, phân biệt nội tỉnh/liên tỉnh và yêu cầu làm rõ địa danh mơ hồ thay vì đoán. |
 | US-02 | chọn phương tiện chính hoặc nhận gợi ý | kết quả tôn trọng lựa chọn; nếu nguồn tuyến không hỗ trợ phương tiện đó, hệ thống không gắn nhãn tuyến ô tô thành tuyến xe khách/tàu/máy bay. |
@@ -20,9 +20,9 @@ Người dùng muốn lập chuyến du lịch 1–5 ngày từ một nơi xuấ
 | US-04 | xem chi phí và sửa một điều kiện để nhận kế hoạch mới | hệ thống phân biệt giá đã kiểm chứng, ước tính và chưa có dữ liệu; cảnh báo khi ước tính vượt ngân sách; việc sửa tạo một lượt lập kế hoạch mới mà không cần lưu phiên trên server. |
 | US-05 | biết rõ lúc API hết quota, không có POI hoặc chờ server khởi động | giao diện hiển thị thông báo có thể hiểu và cách thử lại; không tráo dữ liệu giả lập thành kết quả live. |
 
-### Ba hành trình nghiệm thu đề xuất
+### Ba hành trình nghiệm thu của phạm vi v0
 
-Các địa danh dưới đây **chưa được chạy thử trên HeiGIT**. Nhóm sẽ xác nhận hoặc thay ca trước khi đóng băng tập đánh giá, và bổ sung các ca địa phương ít dữ liệu.
+Các địa danh dưới đây **chưa được chạy thử trên HeiGIT**. Khi đóng băng tập đánh giá, nhóm kiểm capability và bổ sung các ca địa phương ít dữ liệu theo [giao thức v1](../evaluation/protocol-v1.md); việc thay ca phải diễn ra trước khi đo.
 
 | Ca | Hành trình nhập | Điều cần kiểm |
 | --- | --- | --- |
@@ -56,17 +56,14 @@ Các địa danh dưới đây **chưa được chạy thử trên HeiGIT**. Nh�
 
 ## 4. Quy tắc nghiệm thu và đo chất lượng
 
-1. **P0 đạt** khi Quốc Hướng kiểm tra và chốt bản scope: 5 stories, bảng in/out, 3 hành trình trên hoặc bản thay thế tương đương. Hướng là người kiểm duyệt duy nhất; thành viên có thể góp ý trực tiếp. Đây là điều kiện để chia task, **không chứng minh ứng dụng đã chạy**.
+1. **P0 đạt** khi Quốc Hướng kiểm tra bằng chứng và chốt theo WORKBOARD: 5 stories, bảng in/out, 3 hành trình trên hoặc bản thay thế tương đương. Quốc Hướng là người kiểm duyệt duy nhất; thành viên có thể góp ý trực tiếp. Thiết kế đã được thống nhất ngày 07/10/2026; trạng thái task và bằng chứng thực thi được ghi riêng, **không suy ứng dụng đã chạy từ việc duyệt thiết kế**.
 2. **MVP kỹ thuật đạt** khi một luồng nhập → tra cứu live → POI → lịch → chi phí → hiển thị → sửa yêu cầu chạy được; đầu ra đúng [hợp đồng API v0](../architecture/api-contract-v0.md); không có giá âm hoặc vòng lặp vô hạn; lỗi nhà cung cấp được hiển thị minh bạch.
 3. **Độ rộng địa lý:** không whitelist địa điểm; thử live ít nhất Bắc–Trung–Nam và một địa phương ít dữ liệu. Báo cáo từng ca có dữ liệu/thiếu dữ liệu, không suy ra tỷ lệ phủ toàn quốc từ ba ca mẫu.
-4. **Đánh giá tái lập:** đóng băng bộ 12 ca gồm nội tỉnh, liên tỉnh, ngân sách thấp, địa danh mơ hồ, phương tiện không được hỗ trợ, POI rỗng và lỗi quota/timeout. Giữ cả ca thất bại trong báo cáo. Ngưỡng số call, latency và mức đạt chất lượng lịch trình sẽ chốt **sau spike P1**, không điền số tùy ý ở đây.
+4. **Đánh giá tái lập:** đóng băng bộ 12 ca gồm nội tỉnh, liên tỉnh, ngân sách thấp, địa danh mơ hồ, phương tiện không được hỗ trợ, POI rỗng và lỗi quota/timeout. Giữ cả ca thất bại trong báo cáo. Ngưỡng số call, latency và mức đạt chất lượng lịch trình đã được thống nhất trong [giao thức v1](../evaluation/protocol-v1.md); đây là mục tiêu thiết kế, chưa phải số đo đã đạt.
 5. **Chứng cứ:** test tự động dùng fake provider; demo gọi API thật phải có thời điểm và nguồn, không lấy replay/fake để tự nhận là live.
 
-## 5. Câu hỏi còn mở trước khi khóa P1
+## 5. Đối chiếu thiết kế và xác nhận vận hành
 
-- Giảng viên yêu cầu định dạng nộp, deadline, rubric và mức thể hiện Multi-Agent cụ thể ra sao? Chỉ chốt từ thông báo hiện hành.
-- Người dùng cần thêm trường nào ngoài số người, ngân sách tổng VND, sở thích, khung giờ và phương tiện? Phần dữ liệu tự do phải kiểm soát PII.
-- HeiGIT thực tế trả đủ geocoding, POI và route ở các ca/region nào? Những mode nào có tuyến hợp lệ? Ghi kết quả thử và quota trên tài khoản thật.
-- Nguồn giá nào đủ giấy phép/độ mới để gọi là `verified`? Nếu chưa có, để giá `estimate` hoặc `unavailable`.
+Nhóm dùng [Scope v1](mvp-v1.md) và [domain v1](../srs/trip-domain-v1.md) làm thiết kế đích, đối chiếu v0 khi triển khai migration. [Đầu mối xác nhận](../planning/CONFIRMATIONS.md) là nơi duy nhất theo dõi thông tin vận hành còn thiếu; capability và nguồn live phải có bằng chứng theo [chính sách provider](../data/provider-policy-v1.md), không suy từ fixture hoặc đặc tả.
 
 Xem thêm [ADR kiến trúc 0 đồng](../architecture/adr-001-zero-cost-portable.md) và [README đồ án](../../README.md).

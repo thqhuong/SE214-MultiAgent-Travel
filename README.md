@@ -2,11 +2,11 @@
 
 Đồ án Công nghệ phần mềm chuyên sâu: tư vấn và lập lịch du lịch 1–5 ngày cho điểm đến bất kỳ tại Việt Nam. Đây là repo **đồ án**; seminar ở [repo riêng](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance).
 
-> Trạng thái 05/10/2026: đã có đặc tả v0 và backend spike chạy local với dữ liệu thử. Chưa có dữ liệu du lịch live, giao diện, deploy hoặc CI online được xác nhận. Hạn nộp chính thức chưa được thông báo.
+> Trạng thái triển khai: đã có đặc tả v0 và backend spike chạy local với dữ liệu thử; thiết kế đích v1 được thống nhất ngày 07/10/2026. Dữ liệu live, giao diện, deploy và CI online chưa có kết quả nghiệm thu.
 
-## Thiết kế v1 đang đề xuất để review
+## Thiết kế v1
 
-[Bản sửa ngày 07/10/2026](docs/planning/DESIGN_V1_REVIEW.md) giữ stack cốt lõi, chọn SQLite FTS5 + BM25 cho RAG và bổ sung timeline đi/về, chi phí theo số lượng, validator độc lập, cơ chế phản hồi giữa agent và đánh giá có baseline. Đây là **thiết kế đích trên branch riêng**, chờ Quốc Hướng review; việc có tài liệu không đồng nghĩa đã triển khai hoặc task đã `Xong`.
+[Tổng quan thiết kế](docs/planning/DESIGN_V1.md) giữ stack cốt lõi, chọn SQLite FTS5 + BM25 cho RAG và bổ sung timeline đi/về, chi phí theo số lượng, validator độc lập, cơ chế phản hồi giữa agent và đánh giá có baseline. Các tài liệu này là cơ sở triển khai dùng chung cho nhóm; trạng thái task và kết quả thực tế được theo dõi riêng.
 
 - Đọc [Scope v1](docs/scope/mvp-v1.md) → [Domain chuyến đi](docs/srs/trip-domain-v1.md) → [API contract v1](docs/architecture/api-contract-v1.md).
 - Kiến trúc: [ADR-002](docs/architecture/adr-002-planning-and-agent-design.md), [thiết kế agent/DI/validator](docs/architecture/system-design-v1.md), [chính sách provider và RAG](docs/data/provider-policy-v1.md).
@@ -14,11 +14,11 @@
 
 API đích là `/api/v2`; `/api/v1` vẫn theo [contract v0](docs/architecture/api-contract-v0.md) của spike. Backend README bên dưới mô tả khả năng đang có; chưa có endpoint v2 để gọi thử. Chuyến v1 mặc định khứ hồi, gồm ngày di chuyển, tách phương tiện liên tỉnh/tại chỗ và công khai giả định khi nguồn không đủ.
 
-## Bắt đầu từ việc của bạn
+## Phân công và phối hợp
 
-**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. Từng bạn vẫn cần xác nhận nhận việc. Xem [WORKBOARD](docs/planning/WORKBOARD.md) để biết Owner, đầu ra và mốc nội bộ; Quốc Hướng là người kiểm duyệt duy nhất.
+**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. [WORKBOARD](docs/planning/WORKBOARD.md) quản lý Owner, đầu ra và mốc nội bộ; Quốc Hướng là trưởng nhóm và người kiểm duyệt duy nhất. [CONFIRMATIONS](docs/planning/CONFIRMATIONS.md) tập trung thông tin còn mở về lịch môn học, nhận việc, quyền truy cập, dịch vụ và artifact trước live/benchmark.
 
-**Việc bắt đầu tối 06/10:** [Sprint 1 — 06–18/10](docs/planning/SPRINT_01.md) có đầu ra cụ thể của cả sáu người; [tin nhắn phổ biến nhóm](docs/planning/SPRINT_01_KICKOFF.md) để Hướng gửi. Các mốc là lịch nội bộ, chưa phải hạn của giảng viên.
+**Sprint 1 — 06–18/10:** [Kế hoạch sprint](docs/planning/SPRINT_01.md) quy định đầu ra đầu tiên của cả sáu người; [thông báo sprint](docs/planning/SPRINT_01_KICKOFF.md) tóm tắt việc chung. Các mốc là lịch nội bộ.
 
 | Thành viên | Việc khởi động |
 | --- | --- |
@@ -31,7 +31,7 @@ API đích là `/api/v2`; `/api/v1` vẫn theo [contract v0](docs/architecture/a
 
 Figma, Planning tests và Budget của nhóm seminar chuyển sang sau seminar. Quang Huy giữ API/provider/môi trường chạy; Thu An giữ dữ liệu và luồng agent, phối hợp theo contract v0.
 
-Hãy xác nhận khả năng nhận việc, thời gian có thể dành và vướng mắc trên Zalo để Quốc Hướng cân lại bảng. Nhóm nhắn tiến độ tự nhiên khoảng 3 ngày/lần và [họp Google Meet 2 tuần/lần](docs/planning/TEAM_RHYTHM.md); blocker ảnh hưởng người khác thì báo ngay. Không có mẫu báo cáo hay Daily Scrum bắt buộc.
+Nhóm nhắn tiến độ tự nhiên khoảng 3 ngày/lần và [họp Google Meet 2 tuần/lần](docs/planning/TEAM_RHYTHM.md); blocker ảnh hưởng người khác được báo ngay. Phản hồi và bằng chứng thực tế là căn cứ cập nhật board. Không có mẫu báo cáo hay Daily Scrum bắt buộc.
 
 ## Làm việc trong repo
 
@@ -43,6 +43,6 @@ Hãy xác nhận khả năng nhận việc, thời gian có thể dành và vư�
 
 - Nền spike: [Scope v0](docs/scope/mvp-v0.md) · [ADR kiến trúc/0 đồng](docs/architecture/adr-001-zero-cost-portable.md) · [API contract v0](docs/architecture/api-contract-v0.md). Thiết kế đích xem bộ v1 phía trên.
 - [Backend spike: cài, chạy và test local](backend/README.md). Frontend chưa có ứng dụng chạy.
-- [WORKBOARD — nguồn phân công/trạng thái duy nhất](docs/planning/WORKBOARD.md) · [Nhịp làm việc nhóm](docs/planning/TEAM_RHYTHM.md)
+- [WORKBOARD — task seminar/đồ án](docs/planning/WORKBOARD.md) · [Các mục cần xác nhận](docs/planning/CONFIRMATIONS.md) · [Nhịp làm việc nhóm](docs/planning/TEAM_RHYTHM.md)
 
-Phần thực hành học kỳ này chưa có đầu bài chính thức; repo không lập hoặc phân công sáu lab từ đề cương cũ.
+Phần thực hành được lập kế hoạch theo đầu bài hiện hành tại G-01 trong CONFIRMATIONS; không suy danh sách lab từ đề cương cũ thành nhiệm vụ đã giao.

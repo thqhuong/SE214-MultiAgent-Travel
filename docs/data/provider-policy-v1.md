@@ -1,6 +1,6 @@
 # Chính sách provider, nguồn giá và RAG v1
 
-> Đề xuất ngày 07/10/2026, chờ Quốc Hướng review; **chưa xác minh tài khoản live hoặc triển khai policy**. Các limits là căn cứ đọc được từ nguồn chính thức, phải kiểm lại trước demo. Không suy giá/độ phủ/latency từ ví dụ hoặc snapshot benchmark.
+> Thiết kế đã thống nhất ngày **07/10/2026**; **policy v1 chưa được triển khai**. Các thông tin cần xác nhận trước live/benchmark được theo dõi tại [CONFIRMATIONS](../planning/CONFIRMATIONS.md). Các limits là căn cứ đọc được từ nguồn chính thức, phải kiểm lại trước demo. Không suy giá/độ phủ/latency từ ví dụ hoặc snapshot benchmark.
 
 ## 1. Mapping provider và cổng 0 đồng
 

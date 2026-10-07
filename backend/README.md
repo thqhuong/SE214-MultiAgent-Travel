@@ -4,9 +4,9 @@ Backend gồm FastAPI, Pydantic và graph hữu hạn `Coordinator → POI → P
 
 ## Ranh giới với thiết kế đích v1
 
-[API contract v1](../docs/architecture/api-contract-v1.md) là đề xuất `/api/v2`, bổ sung phương tiện liên tỉnh/tại chỗ, timeline, manifest chi phí và tính khả thi. [Thiết kế hệ thống](../docs/architecture/system-design-v1.md) mô tả ports/DI, PlanValidator và vòng repair cần triển khai sau review. **Các lệnh trong README này chạy spike v0; chưa có API v2 hoặc validator/agent/RAG v1 được triển khai.**
+[API contract v1](../docs/architecture/api-contract-v1.md) quy định thiết kế đích `/api/v2`, bổ sung phương tiện liên tỉnh/tại chỗ, timeline, manifest chi phí và tính khả thi. [Thiết kế hệ thống](../docs/architecture/system-design-v1.md) mô tả ports/DI, PlanValidator và vòng repair cần triển khai. **Các lệnh trong README này chạy spike v0; chưa có API v2 hoặc validator/agent/RAG v1 được triển khai.**
 
-Migration sau khi Quốc Hướng duyệt: giữ test và hành vi `/api/v1`; thêm domain/validators v1 độc lập trước; thêm ports/provider capability, graph repair và route `/api/v2`; tích hợp client v2 theo cùng contract; chạy [giao thức đánh giá](../docs/evaluation/protocol-v1.md) rồi mới công bố chất lượng. Không đổi schema `/api/v1` âm thầm hoặc lấy fixture để tự nhận live. Task/Owner vẫn ở [WORKBOARD](../docs/planning/WORKBOARD.md).
+Thứ tự migration: giữ test và hành vi `/api/v1`; thêm domain/validators v1 độc lập trước; thêm ports/provider capability, graph repair và route `/api/v2`; tích hợp client v2 theo cùng contract; chạy [giao thức đánh giá](../docs/evaluation/protocol-v1.md) rồi mới công bố chất lượng. Không đổi schema `/api/v1` âm thầm hoặc lấy fixture để tự nhận live. Task/Owner ở [WORKBOARD](../docs/planning/WORKBOARD.md); điều kiện dịch vụ và artifact trước live/benchmark ở [CONFIRMATIONS](../docs/planning/CONFIRMATIONS.md).
 
 ## Chạy local (PowerShell)
 
