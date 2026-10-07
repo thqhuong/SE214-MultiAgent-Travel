@@ -28,7 +28,7 @@ Chưa dùng GitHub Issues/Projects làm bảng chính; bảng này là nguồn t
 
 **Quy ước Git khởi động:** lấy `develop` làm nhánh tích hợp, tạo nhánh riêng cho task và mở PR về `develop` kèm ID, đầu ra và cách kiểm tra. `main` chỉ nhận bản đã review qua PR. Đây là quy ước nhóm, chưa được GitHub Free cưỡng chế trên các repo private; không coi việc mở PR là đã được duyệt. Có thể push tài liệu/mã khi workflow còn **chỉ `workflow_dispatch`**; không bấm chạy Actions, bật trigger tự động hoặc deploy trước khi kiểm cổng 0 đồng G-03/G-04.
 
-**Quyền repo kiểm lại ngày 06/10:** cả hai repo private hiện chỉ có `thqhuong` là collaborator đã hoạt động. Lời mời `dhuyy-06` (Đức Huy) gửi ngày 05/10 vào cả hai repo vẫn **chưa được chấp nhận**; bốn username còn lại Quốc Hướng sẽ bổ sung. Link repo/board chỉ xem được sau khi thành viên nhận quyền tương ứng. Không gọi G-03 hoàn thành trước khi đủ sáu người xác nhận truy cập.
+**Quyền repo:** trạng thái lời mời, username và bằng chứng truy cập được quản lý tại G-03 trong [CONFIRMATIONS](CONFIRMATIONS.md). Nhóm dùng quyền tương ứng để xem repo/board và bản bàn giao không chứa secret khi thiếu quyền.
 
 **Nhịp trao đổi đã chốt:** cập nhật tự nhiên trên **Zalo khoảng 3 ngày/lần**, **Google Meet 2 tuần/lần** vào các Chủ nhật **18/10, 01/11, 15/11, 29/11 và 13/12** (2026). Không yêu cầu mẫu tin nhắn, giờ báo cáo cố định hay Daily Scrum hằng ngày. Buổi Meet dùng để xem kết quả, tháo vướng và chọn ưu tiên tiếp theo; nếu hy hữu không họp được, Quốc Hướng báo nhóm rồi dời sang ngày gần nhất. Blocker gấp báo ngay. Xem [TEAM_RHYTHM.md](TEAM_RHYTHM.md) để biết trọng tâm từng chặng.
 
