@@ -1,108 +1,48 @@
-# SE214 — Multi-Agent System for Smart Travel Planning
+# SE214 — Multi-Agent Travel Planner
 
-> Đồ án môn **Công nghệ phần mềm chuyên sâu (SE214)**  
-> Trường Đại học Công nghệ Thông tin — ĐHQG-HCM | HK5 2026  
-> **Deadline vấn đáp**: ~15/12/2026
+Đồ án Công nghệ phần mềm chuyên sâu: tư vấn và lập lịch du lịch 1–5 ngày cho điểm đến bất kỳ tại Việt Nam. Đây là repo **đồ án**; seminar ở [repo riêng](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance).
 
----
+> Trạng thái triển khai: đã có đặc tả v0 và backend spike chạy local với dữ liệu thử; thiết kế đích v1 được thống nhất ngày 07/10/2026. Dữ liệu live, giao diện, deploy và CI online chưa có kết quả nghiệm thu.
 
-## 🎯 Mô tả đề tài
+## Thiết kế v1
 
-Xây dựng hệ thống **Multi-Agent hỗ trợ tư vấn và lập kế hoạch du lịch thông minh** sử dụng **LangGraph + Python FastAPI** (backend) và **React** (frontend).
+[Tổng quan thiết kế](docs/planning/DESIGN_V1.md) giữ stack cốt lõi, chọn SQLite FTS5 + BM25 cho RAG và bổ sung timeline đi/về, chi phí theo số lượng, validator độc lập, cơ chế phản hồi giữa agent và đánh giá có baseline. Các tài liệu này là cơ sở triển khai dùng chung cho nhóm; trạng thái task và kết quả thực tế được theo dõi riêng.
 
-Hệ thống gồm 4 Agent chuyên biệt phối hợp:
+- Đọc [Scope v1](docs/scope/mvp-v1.md) → [Domain chuyến đi](docs/srs/trip-domain-v1.md) → [API contract v1](docs/architecture/api-contract-v1.md).
+- Kiến trúc: [ADR-002](docs/architecture/adr-002-planning-and-agent-design.md), [thiết kế agent/DI/validator](docs/architecture/system-design-v1.md), [chính sách provider và RAG](docs/data/provider-policy-v1.md).
+- Kiểm chất lượng: [giao thức đánh giá](docs/evaluation/protocol-v1.md), [12 ca](docs/evaluation/cases-v1.md), [truy vết yêu cầu](docs/srs/traceability-v1.md).
 
-| Agent | Mô tả |
-| :--- | :--- |
-| **Coordinator Agent** | Tiếp nhận yêu cầu người dùng, phân tích và điều phối các Agent con |
-| **Itinerary Planning Agent** | Lên lịch trình chi tiết theo ngày, tối ưu lộ trình |
-| **Budget & Booking Agent** | Dự toán ngân sách, gợi ý khách sạn / vé máy bay / phương tiện |
-| **POI & Local Experience Agent** | Gợi ý địa điểm, ẩm thực đặc trưng, thời tiết và cảnh báo an toàn |
+API đích là `/api/v2`; `/api/v1` vẫn theo [contract v0](docs/architecture/api-contract-v0.md) của spike. Backend README bên dưới mô tả khả năng đang có; chưa có endpoint v2 để gọi thử. Chuyến v1 mặc định khứ hồi, gồm ngày di chuyển, tách phương tiện liên tỉnh/tại chỗ và công khai giả định khi nguồn không đủ.
 
----
+## Phân công và phối hợp
 
-## 👥 Nhóm thực hiện
+**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. [WORKBOARD](docs/planning/WORKBOARD.md) quản lý Owner, đầu ra và mốc nội bộ; Quốc Hướng là trưởng nhóm và người kiểm duyệt duy nhất. [CONFIRMATIONS](docs/planning/CONFIRMATIONS.md) tập trung thông tin còn mở về lịch môn học, nhận việc, quyền truy cập, dịch vụ và artifact trước live/benchmark.
 
-| STT | MSSV | Họ và tên | Phụ trách chính |
-| :---: | :---: | :--- | :--- |
-| 1 | 24520644 | Trần Hữu Quốc Hướng *(Trưởng nhóm)* | Kiến trúc, Coordinator Agent, review & tổng hợp |
-| 2 | 24520680 | Nguyễn Lê Đức Huy | Itinerary Planning Agent + Frontend |
-| 3 | 24520674 | Nguyễn Huy | Itinerary Planning Agent + Frontend |
-| 4 | 24520692 | Phạm Viết Quang Huy | Budget & Booking Agent + Integration Test |
-| 5 | 24520063 | Nguyễn Ngọc Thu An | POI & Local Experience Agent + Báo cáo |
-| 6 | 24520629 | Trần Lê Khánh Hưng | DevOps (CI/CD), Backend API |
+**Sprint 1 — 06–18/10:** [Kế hoạch sprint](docs/planning/SPRINT_01.md) quy định đầu ra đầu tiên của cả sáu người; [thông báo sprint](docs/planning/SPRINT_01_KICKOFF.md) tóm tắt việc chung. Các mốc là lịch nội bộ.
 
----
+| Thành viên | Việc khởi động |
+| --- | --- |
+| **Quốc Hướng** (trưởng nhóm) | Seminar: outline, điều phối/diễn tập; G-01–G-03 và kiểm duyệt toàn nhóm. |
+| **Đức Huy** | Seminar: S-03 testing, S-05 automation/CI. |
+| **Nguyễn Huy** | Seminar: S-02 demo, S-04 maintenance, S-08 dự phòng. |
+| **Quang Huy** | Đồ án — **backend/DevOps**: G-04 cổng 0đ; P1-07 FastAPI/provider ports, local/Docker và cấu hình CI/deploy. |
+| **Thu An** | Đồ án — **dữ liệu/RAG/LangGraph**: P0-05 nguồn/giấy phép; P1-02 spike agent nối contract v0. |
+| **Khánh Hưng** | Seminar: S-06 nguồn/chất lượng, S-07 slide. |
 
-## 🛠️ Tech Stack
+Figma, Planning tests và Budget của nhóm seminar chuyển sang sau seminar. Quang Huy giữ API/provider/môi trường chạy; Thu An giữ dữ liệu và luồng agent, phối hợp theo contract v0.
 
-| Layer | Công nghệ |
-| :--- | :--- |
-| **Multi-Agent Framework** | LangGraph + LangChain |
-| **LLM** | OpenAI GPT-4o / Gemini 1.5 Pro |
-| **Backend API** | Python + FastAPI |
-| **Frontend** | React + Vite |
-| **Database** | PostgreSQL + Redis |
-| **CI/CD** | GitHub Actions |
-| **Testing** | Pytest (unit/integration), Playwright (E2E) |
+Nhóm nhắn tiến độ tự nhiên khoảng 3 ngày/lần và [họp Google Meet 2 tuần/lần](docs/planning/TEAM_RHYTHM.md); blocker ảnh hưởng người khác được báo ngay. Phản hồi và bằng chứng thực tế là căn cứ cập nhật board. Không có mẫu báo cáo hay Daily Scrum bắt buộc.
 
----
+## Làm việc trong repo
 
-## 📁 Cấu trúc thư mục
+- `develop` giữ bản đang làm, `main` giữ bản đã review. Tạo nhánh riêng từ `develop`, mở PR về `develop` và ghi ID task cùng cách xem/chạy đầu ra. Đây là quy ước nhóm; repo private trên GitHub Free chưa có branch protection để cưỡng chế.
+- Owner gửi thẳng PR/đầu ra và cách kiểm tra cho Quốc Hướng. Hướng là người kiểm duyệt duy nhất và chốt `Xong`; phần Hướng làm cũng được Hướng tự kiểm tra bằng chứng trước khi chốt, theo [WORKBOARD](docs/planning/WORKBOARD.md).
+- Không commit API key, dữ liệu nhạy cảm hoặc xem fixture là dữ liệu du lịch thật. Chưa chạy GitHub Actions/deploy trước khi kiểm cổng chi phí 0 đồng G-03/G-04.
 
-```
-project/
-├── backend/          # FastAPI backend + Agent orchestration
-│   ├── app/
-│   │   ├── agents/   # 4 Agent implementations (LangGraph)
-│   │   ├── api/      # REST API routes
-│   │   ├── models/   # Data models (Pydantic)
-│   │   └── core/     # Config, DB, dependencies
-│   └── tests/        # Unit & Integration tests
-├── frontend/         # React + Vite frontend
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   └── services/ # API client
-│   └── ...
-├── docs/             # Tài liệu: SRS, Architecture, API docs
-│   ├── srs/
-│   └── architecture/
-└── .github/
-    └── workflows/    # CI/CD pipelines
-```
+## Tài liệu và chạy thử
 
----
+- Nền spike: [Scope v0](docs/scope/mvp-v0.md) · [ADR kiến trúc/0 đồng](docs/architecture/adr-001-zero-cost-portable.md) · [API contract v0](docs/architecture/api-contract-v0.md). Thiết kế đích xem bộ v1 phía trên.
+- [Backend spike: cài, chạy và test local](backend/README.md). Frontend chưa có ứng dụng chạy.
+- [WORKBOARD — task seminar/đồ án](docs/planning/WORKBOARD.md) · [Các mục cần xác nhận](docs/planning/CONFIRMATIONS.md) · [Nhịp làm việc nhóm](docs/planning/TEAM_RHYTHM.md)
 
-## 🚀 Hướng dẫn cài đặt & chạy
-
-### Backend
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env       # Điền API keys
-uvicorn app.main:app --reload
-```
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
----
-
-## 📅 Sprint Plan
-
-| Sprint | Thời gian | Mục tiêu |
-| :--- | :--- | :--- |
-| **P1** | 01/10 — 14/10 | Kick-off, thiết kế kiến trúc, SRS sơ bộ |
-| **P2** | 15/10 — 28/10 | Implement 4 Agent core |
-| **P3** | 29/10 — 11/11 | Frontend + Backend API + tích hợp |
-| **P4** | 12/11 — 25/11 | Testing, CI/CD, Refactoring |
-| **P5** | 26/11 — 09/12 | Tài liệu, slide vấn đáp, demo |
+Phần thực hành được lập kế hoạch theo đầu bài hiện hành tại G-01 trong CONFIRMATIONS; không suy danh sách lab từ đề cương cũ thành nhiệm vụ đã giao.

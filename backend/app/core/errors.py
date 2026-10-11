@@ -1,0 +1,71 @@
+"""Safe public error codes; do not expose upstream payloads or secrets."""
+
+from typing import Any
+
+
+class ApiError(Exception):
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        *,
+        retryable: bool = False,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.details = details or {}
+
+
+class ProviderNotConfigured(ApiError):
+    def __init__(self) -> None:
+        super().__init__(
+            503,
+            "PROVIDER_UNAVAILABLE",
+            "Nguồn dữ liệu thực chưa được cấu hình; không thể tạo lịch trình live.",
+            retryable=False,
+        )
+
+
+class ProviderQuotaExhausted(ApiError):
+    def __init__(self) -> None:
+        super().__init__(
+            503,
+            "PROVIDER_QUOTA_EXHAUSTED",
+            "Nguồn dữ liệu đã hết hạn mức miễn phí. Vui lòng thử lại sau.",
+            retryable=True,
+        )
+
+
+class ProviderTimeout(ApiError):
+    def __init__(self) -> None:
+        super().__init__(
+            504,
+            "PROVIDER_TIMEOUT",
+            "Nguồn dữ liệu phản hồi quá chậm. Vui lòng thử lại sau.",
+            retryable=True,
+        )
+
+
+class LocationAmbiguous(ApiError):
+    def __init__(self, field: str) -> None:
+        super().__init__(
+            422,
+            "LOCATION_AMBIGUOUS",
+            "Tên địa điểm chưa đủ rõ. Hãy thêm tỉnh hoặc quận/huyện.",
+            details={"field": field},
+        )
+
+
+class OutsideVietnam(ApiError):
+    def __init__(self, field: str) -> None:
+        super().__init__(
+            422,
+            "OUTSIDE_VIETNAM",
+            "Điểm xuất phát và điểm đến phải thuộc Việt Nam.",
+            details={"field": field},
+        )
