@@ -16,7 +16,7 @@ API đích là `/api/v2`; `/api/v1` vẫn theo [contract v0](docs/architecture/a
 
 ## Phân công và phối hợp
 
-**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. [WORKBOARD](docs/planning/WORKBOARD.md) quản lý Owner, đầu ra và mốc nội bộ; Quốc Hướng là trưởng nhóm và người kiểm duyệt duy nhất. [CONFIRMATIONS](docs/planning/CONFIRMATIONS.md) tập trung thông tin còn mở về lịch môn học, nhận việc, quyền truy cập, dịch vụ và artifact trước live/benchmark.
+**Phân công đã chốt ngày 06/10/2026:** 4 người tập trung seminar, 2 người tập trung đồ án; sau seminar cả nhóm cùng làm đồ án. [WORKBOARD](docs/planning/WORKBOARD.md) quản lý Owner, đầu ra và mốc nội bộ; [CONFIRMATIONS](docs/planning/CONFIRMATIONS.md) tập trung thông tin còn mở về lịch môn học, nhận việc, quyền truy cập, dịch vụ và artifact trước live/benchmark.
 
 **Sprint 1 — 06–18/10:** [Kế hoạch sprint](docs/planning/SPRINT_01.md) quy định đầu ra đầu tiên của cả sáu người; [thông báo sprint](docs/planning/SPRINT_01_KICKOFF.md) tóm tắt việc chung. Các mốc là lịch nội bộ.
 
