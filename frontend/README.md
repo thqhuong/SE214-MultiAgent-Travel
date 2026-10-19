@@ -95,18 +95,23 @@ File `src/styles/index.css` quản lý toàn bộ biến màu và layout khớp 
 
 ---
 
-## 4. Danh mục 9 Kịch bản thử nghiệm trên Navbar
+## 4. Danh mục Kịch bản thử nghiệm trên Navbar
 
 Agent kế tiếp hoặc giảng viên/người dùng có thể kiểm tra toàn bộ luồng hoạt động ngay trên thanh `Kịch bản thử nghiệm`:
-1. `1. Đầy đủ & Khả thi (Hà Nội → Ninh Bình)`: Khớp 100% Figma Screen `104:17673`, đầy đủ chặng xe ô tô, phòng khách sạn, bữa ăn, vé Tràng An, tổng 4.72M - 5.60M (trong ngân sách 6M).
-2. `2. Dữ liệu thiếu (Chưa xác minh)`: Điểm Làng gốm thiếu giá vé, tổng ngân sách để `null`.
-3. `3. Không khả thi (Vượt ngân sách)`: Chuyến Sa Pa 5.4M - 5.8M vượt ngân sách 3M, kích hoạt vi phạm `BUDGET_EXCEEDED`.
-4. `4. Không có dữ liệu (Địa danh hẻo lánh)`: Không tìm thấy POI có căn cứ, giải thích nguyên nhân rõ ràng.
-5. `5. Lỗi 422: Địa danh mơ hồ (LOCATION_AMBIGUOUS)`: Mở modal cho phép người dùng chọn Thành phố Hòa Bình (Hòa Bình) hoặc Huyện Hòa Bình (Bạc Liêu).
-6. `6. Lỗi 422: Dữ liệu nhập sai (INVALID_INPUT)`: Hiển thị danh sách các field vi phạm ràng buộc (số ngày > 5, ngân sách âm).
-7. `7. Lỗi 429: Vượt trần xử lý (REQUEST_LIMIT_REACHED)`: Đồng hồ đếm ngược 30 giây (Retry-After) tự động mở khóa nút thử lại.
-8. `8. Lỗi 503: Hết hạn ngạch OpenRouteService (PROVIDER_QUOTA_EXHAUSTED)`: Cảnh báo cạn quota daily, không tự bịa dữ liệu giả mạo.
-9. `9. Lỗi 504: Quá thời gian chờ 90s (REQUEST_DEADLINE_EXCEEDED)`: Cảnh báo vượt warm deadline 90 giây và cho phép gửi lại yêu cầu.
+1. `complete_feasible`: Khớp 100% Figma Screen `104:17673`, đầy đủ chặng xe ô tô, phòng khách sạn, bữa ăn, vé Tràng An, tổng 4.72M - 5.60M (trong ngân sách 6M).
+2. `partial_unverified`: Điểm Làng gốm thiếu giá vé, tổng ngân sách để `null`.
+3. `infeasible_budget`: Chuyến Sa Pa 5.4M - 5.8M vượt ngân sách 3M, kích hoạt vi phạm `BUDGET_EXCEEDED`.
+4. `infeasible_time`: Hà Nội ↔ Sa Pa 1 ngày bằng ô tô (345' × 2 = 690'), kích hoạt vi phạm `MAX_DAILY_TRAVEL_EXCEEDED` và `DAY_WINDOW_EXCEEDED` (về sau 18:00).
+5. `no_data`: Không tìm thấy POI có căn cứ, giải thích nguyên nhân rõ ràng.
+6. `error_422_ambiguous`: Modal làm rõ địa danh (Tân Phú / Hòa Bình) dạng radio, không tự chọn, có nút "Xác nhận chọn" và "Hủy".
+7. `error_422_invalid`: Hiển thị viền đỏ và thông báo lỗi tiếng Việt tại ô nhập sai.
+8. `error_429_ratelimit`: Đồng hồ đếm ngược (Retry-After) tự động mở khóa nút thử lại khi về 0.
+9. `error_503_quota`: Cảnh báo cạn quota daily, không tự bịa dữ liệu giả mạo, không có nút retry ngay.
+10. `error_503_unavailable`: Cảnh báo dịch vụ bản đồ tạm thời gián đoạn.
+11. `error_503_resource_budget`: Cảnh báo hết trần 2 vòng lặp sửa chữa.
+12. `error_504_timeout`: Quá warm deadline 90 giây; khi recalculation bị lỗi thì giữ nguyên kết quả cũ và hiện banner có nút "Thử lại".
+13. `error_500_internal`: Báo lỗi máy chủ ngoài dự kiến an toàn, không lộ stack trace.
+
 
 ---
 

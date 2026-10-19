@@ -26,7 +26,14 @@ Repo hiện có thiết kế v1 và mã backend spike. Giao diện, dữ liệu 
 
 ## Tài liệu
 
-- [Phân công và tiến độ](docs/planning/WORKBOARD.md)
+- [Đặc tả Frontend v1 & User Flow (P0-03)](docs/architecture/frontend-spec-v1.md)
+- [Hướng dẫn Frontend Prototype (React)](frontend/README.md)
+- [Phân công và tiến độ (WORKBOARD)](docs/planning/WORKBOARD.md)
 - [Phạm vi MVP v1](docs/scope/mvp-v1.md)
-- [Hướng dẫn chạy backend](backend/README.md)
+- [Thiết kế hệ thống v1](docs/architecture/system-design-v1.md)
+- [Hợp đồng API v1 (/api/v2)](docs/architecture/api-contract-v1.md)
+- [Danh mục nguồn dữ liệu du lịch v0 (P0-05)](docs/data/source-inventory-v0.md)
+- [Ghi chú đồ thị LangGraph v0 (P1-02)](docs/architecture/agent-handoff-v0.md)
+- [Hướng dẫn chạy backend spike](backend/README.md)
 - [Seminar Testing and Maintenance](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance)
+
