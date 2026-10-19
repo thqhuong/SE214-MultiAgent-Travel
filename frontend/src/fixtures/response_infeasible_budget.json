@@ -1,0 +1,172 @@
+{
+  "request_id": "plan-infeasible-budget-001",
+  "generated_at": "2026-10-18T16:00:00+07:00",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "complete",
+  "feasibility": "infeasible",
+  "data_mode": "fixture",
+  "resolved_locations": {
+    "origin": {
+      "place_id": "P-HN",
+      "name": "Hà Nội",
+      "province": "Hà Nội",
+      "country_code": "VN",
+      "coordinates": [105.8542, 21.0285],
+      "source_ids": ["S-GEO"]
+    },
+    "destination": {
+      "place_id": "P-SP",
+      "name": "Sa Pa",
+      "province": "Lào Cai",
+      "country_code": "VN",
+      "coordinates": [103.8438, 22.3364],
+      "source_ids": ["S-GEO"]
+    },
+    "relation": "cross_province"
+  },
+  "transport": {
+    "intercity": {
+      "requested_mode": "coach",
+      "selected_mode": "coach",
+      "route_support": "supported",
+      "reason": "Xe khách giường nằm Hà Nội – Sa Pa."
+    },
+    "local": {
+      "requested_mode": "motorbike",
+      "selected_mode": "motorbike",
+      "route_support": "supported",
+      "reason": "Thuê xe máy di chuyển bản làng Sa Pa."
+    }
+  },
+  "days": [
+    {
+      "day_number": 1,
+      "date": null,
+      "theme": "Chinh phục đỉnh Fansipan",
+      "stops": [
+        {
+          "stop_id": "D1-S1",
+          "kind": "poi",
+          "place_id": null,
+          "poi_id": "POI-FANSIPAN",
+          "location_ref_stop_id": null,
+          "name": "Khu du lịch Sun World Fansipan Legend",
+          "coordinates": [103.7753, 22.3033],
+          "arrival_time": "09:00",
+          "departure_time": "13:00",
+          "visit_minutes": 240,
+          "visit_minutes_range": {"lower": 180, "upper": 300},
+          "opening_hours": "08:00 - 17:30",
+          "source_ids": ["S-POI"],
+          "assumption_ids": []
+        }
+      ],
+      "legs": []
+    }
+  ],
+  "budget": {
+    "items": [
+      {
+        "cost_id": "C-INTERCITY-COACH",
+        "category": "transport",
+        "name": "Vé xe khách khứ hồi (4 người)",
+        "basis_refs": [],
+        "required": true,
+        "quantity": 4,
+        "unit": "vé khứ hồi",
+        "unit_price_range_vnd": {"lower": 500000, "upper": 600000},
+        "amount_range_vnd": {"lower": 2000000, "upper": 2400000},
+        "evidence_level": "estimate",
+        "source_ids": ["S-PRICE"],
+        "assumption_ids": []
+      },
+      {
+        "cost_id": "C-CABLE-CAR",
+        "category": "activity",
+        "name": "Vé cáp treo Fansipan (4 người)",
+        "basis_refs": ["D1-S1"],
+        "required": true,
+        "quantity": 4,
+        "unit": "vé",
+        "unit_price_range_vnd": {"lower": 850000, "upper": 850000},
+        "amount_range_vnd": {"lower": 3400000, "upper": 3400000},
+        "evidence_level": "verified",
+        "source_ids": ["S-PRICE-FANSIPAN"],
+        "assumption_ids": []
+      }
+    ],
+    "quantity_basis": {
+      "room_count": 2,
+      "nights": 1,
+      "person_meals": 12
+    },
+    "manifest_complete": true,
+    "missing_cost_ids": [],
+    "known_subtotal_range_vnd": {
+      "lower": 5400000,
+      "upper": 5800000
+    },
+    "total_range_vnd": {
+      "lower": 5400000,
+      "upper": 5800000
+    },
+    "within_budget": false
+  },
+  "sources": [
+    {
+      "id": "S-PRICE-FANSIPAN",
+      "provider": "sunworld-portal",
+      "kind": "price",
+      "url": "https://fansipanlegend.sunworld.vn",
+      "retrieved_at": "2026-10-18T15:00:00+07:00",
+      "source_updated_at": "2026-06-01T00:00:00+07:00",
+      "attribution": "Bảng giá vé niêm yết cáp treo Fansipan.",
+      "provenance_mode": "catalog"
+    }
+  ],
+  "assumptions": [],
+  "rag_citations": [],
+  "explanations": [
+    {
+      "explanation_id": "EXP-OVERBUDGET",
+      "text": "Lịch trình hoàn chỉnh nhưng tổng chi phí ước tính tối thiểu 5.400.000đ đã vượt ngân sách 3.000.000đ của nhóm (do chi phí cáp treo và vé xe khách liên tỉnh).",
+      "source_ids": ["S-PRICE-FANSIPAN"],
+      "citation_ids": [],
+      "assumption_ids": []
+    }
+  ],
+  "validation": {
+    "candidate_id": "CP-OVERBUDGET-001",
+    "feasibility": "infeasible",
+    "violations": [
+      {
+        "code": "BUDGET_EXCEEDED",
+        "affected_refs": ["budget.total_range_vnd"],
+        "observed": {"total_lower": 5400000, "total_upper": 5800000},
+        "limit": {"budget_vnd": 3000000},
+        "message": "Tổng chi phí tối thiểu 5.400.000 VND vượt ngân sách nhóm 3.000.000 VND."
+      }
+    ],
+    "unknowns": [],
+    "soft_score": {
+      "interest_match": 0.9,
+      "travel_minutes_upper": 300,
+      "budget_upper_vnd": 5800000
+    }
+  },
+  "warnings": [
+    {
+      "code": "HARD_CONSTRAINT_VIOLATION",
+      "message": "Kế hoạch được đánh giá là KHÔNG KHẢ THI (infeasible) do vi phạm ràng buộc ngân sách.",
+      "affected_refs": ["budget.total_range_vnd"]
+    }
+  ],
+  "resource_usage": {
+    "external_http_calls": 6,
+    "model_calls": 1,
+    "total_tokens": 2500,
+    "elapsed_ms": 2200,
+    "repair_rounds": 1,
+    "termination_reason": "accepted"
+  }
+}

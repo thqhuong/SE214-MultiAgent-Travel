@@ -1,0 +1,114 @@
+{
+  "request_id": "plan-no-data-001",
+  "generated_at": "2026-10-18T16:30:00+07:00",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "no_data",
+  "feasibility": "unverified",
+  "data_mode": "fixture",
+  "resolved_locations": {
+    "origin": {
+      "place_id": "P-REMOTE-A",
+      "name": "Khu vực hẻo lánh X",
+      "province": "Cao Bằng",
+      "country_code": "VN",
+      "coordinates": [106.25, 22.65],
+      "source_ids": ["S-GEO"]
+    },
+    "destination": {
+      "place_id": "P-REMOTE-B",
+      "name": "Khu vực hẻo lánh Y",
+      "province": "Cao Bằng",
+      "country_code": "VN",
+      "coordinates": [106.30, 22.70],
+      "source_ids": ["S-GEO"]
+    },
+    "relation": "same_province"
+  },
+  "transport": {
+    "intercity": {
+      "requested_mode": "suggest",
+      "selected_mode": "motorbike",
+      "route_support": "unavailable",
+      "reason": "Không tìm thấy dữ liệu định tuyến đường bộ phù hợp giữa hai khu vực này."
+    },
+    "local": {
+      "requested_mode": "walk",
+      "selected_mode": "walk",
+      "route_support": "unavailable",
+      "reason": "Chưa có thông tin mạng lưới đường đi bộ chi tiết."
+    }
+  },
+  "days": [],
+  "budget": {
+    "items": [],
+    "quantity_basis": {
+      "room_count": 0,
+      "nights": 0,
+      "person_meals": 0
+    },
+    "manifest_complete": false,
+    "missing_cost_ids": ["ALL"],
+    "known_subtotal_range_vnd": {
+      "lower": 0,
+      "upper": 0
+    },
+    "total_range_vnd": null,
+    "within_budget": null
+  },
+  "sources": [
+    {
+      "id": "S-GEO",
+      "provider": "openstreetmap",
+      "kind": "geocoding",
+      "url": "https://www.openstreetmap.org",
+      "retrieved_at": "2026-10-18T16:25:00+07:00",
+      "source_updated_at": null,
+      "attribution": "OpenStreetMap.",
+      "provenance_mode": "live"
+    }
+  ],
+  "assumptions": [],
+  "rag_citations": [],
+  "explanations": [
+    {
+      "explanation_id": "EXP-NODATA",
+      "text": "Hệ sinh thái Multi-Agent không tìm thấy đủ danh mục điểm tham quan (POI) có bằng chứng hợp lệ và tuyến đường hỗ trợ cho cặp địa danh này. Tránh tạo dữ liệu giả lập không căn cứ.",
+      "source_ids": ["S-GEO"],
+      "citation_ids": [],
+      "assumption_ids": []
+    }
+  ],
+  "validation": {
+    "candidate_id": "CP-EMPTY",
+    "feasibility": "unverified",
+    "violations": [],
+    "unknowns": [
+      {
+        "code": "NO_POI_EVIDENCE",
+        "affected_refs": ["days"],
+        "requirement": "Cần tối thiểu 1 POI có nguồn gốc rõ ràng cho mỗi ngày.",
+        "message": "Không tìm thấy POI phù hợp tại khu vực chỉ định."
+      }
+    ],
+    "soft_score": {
+      "interest_match": 0.0,
+      "travel_minutes_upper": null,
+      "budget_upper_vnd": null
+    }
+  },
+  "warnings": [
+    {
+      "code": "NO_DATA_AVAILABLE",
+      "message": "Không có dữ liệu hợp lệ để xây dựng lịch trình khả thi. Vui lòng mở rộng phạm vi hoặc chọn địa danh lân cận.",
+      "affected_refs": []
+    }
+  ],
+  "resource_usage": {
+    "external_http_calls": 3,
+    "model_calls": 0,
+    "total_tokens": 0,
+    "elapsed_ms": 950,
+    "repair_rounds": 0,
+    "termination_reason": "no_data"
+  }
+}
