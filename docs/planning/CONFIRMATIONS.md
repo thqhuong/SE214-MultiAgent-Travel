@@ -1,32 +1,41 @@
-# Các thông tin và điều kiện cần xác nhận
+# SE214 — Các xác nhận và điều kiện vận hành
 
-> Cập nhật ngày 07/10/2026 (Asia/Saigon). Đây là đầu mối tập trung các thông tin còn mở để trưởng nhóm tổng hợp và xác nhận bằng nguồn hoặc phản hồi thực tế. [Thiết kế v1](DESIGN_V1.md) đã được thống nhất ngày 07/10; không cần chọn lại stack, semantics hoặc ngưỡng đánh giá. Xác nhận thiết kế không thay cho kết quả triển khai, nhận việc hay quyền sử dụng dịch vụ/dữ liệu.
+> Cập nhật **13/10/2026**; kế hoạch bắt đầu **13/10/2026**. Đây là nơi duy nhất theo dõi G-01–G-04. [WORKBOARD](WORKBOARD.md) quản lý task S/P và đầu ra từng sprint. Giữ trạng thái theo bằng chứng thực tế; phân công/lịch không tự xác nhận nhận việc, tài khoản hay hoàn thành.
 
-## 1. Lịch, nhân sự và điều kiện dịch vụ
+## Xác nhận đang theo dõi
 
-Các ID G-01–G-04 được chuyển từ WORKBOARD sang đây, giữ nguyên Owner và trạng thái. [WORKBOARD](WORKBOARD.md) tiếp tục quản lý task seminar/đồ án và tham chiếu các điều kiện này khi có phụ thuộc.
-
-| ID | Owner | Hạn nhắc nội bộ | Nội dung cần xác nhận / điều kiện khép | Trạng thái |
+| ID | Owner | Mốc nội bộ | Đầu ra/điều kiện xác nhận | Trạng thái |
 | --- | --- | --- | --- | --- |
-| G-01 | Quốc Hướng | Theo dõi hằng tuần từ 06/10 | Thông báo hiện hành của giảng viên: hạn seminar/đồ án, thời lượng trình bày và hỏi đáp, rubric, định dạng nộp và đầu bài thực hành. Snapshot 04–06/10 chưa có thông báo. Kế hoạch đang dùng seminar khoảng 20/10, đồ án khoảng 15/12 và seminar 30 phút như mốc/định hướng nội bộ; cần lưu nguồn chính thức rồi đối chiếu và điều chỉnh kế hoạch. Không lập sáu lab từ đề cương 2023 khi chưa có đầu bài. | Chặn — chờ thông báo |
-| G-02 | Quốc Hướng | 06/10 | Phản hồi của từng thành viên về việc nhận task, thời gian dành cho SE214, kỹ năng, hạn môn khác và quyền truy cập repo/Figma/API. Phân công 4 seminar/2 đồ án đã chốt; chấp thuận thiết kế không có nghĩa các owner đã bắt đầu. Trưởng nhóm tổng hợp phản hồi và cân tải trước khi bổ sung đầu ra v1 vào task hiện có. | Chưa nhận |
-| G-03 | Quốc Hướng | 06/10, điều chỉnh theo lúc nhận đủ username | Hai repo GitHub là PRIVATE, có `main`/`develop`. Cần đủ sáu thành viên nhận lời mời; snapshot 06/10 mới có Hướng (`thqhuong`) hoạt động, lời mời Đức Huy (`dhuyy-06`) gửi 05/10 chờ chấp nhận, bốn username còn lại chưa có. Kiểm quyền PR/branch và quota/spending limit Actions để giữ 0 đồng trước run online. Workflow hiện chỉ `workflow_dispatch`; push hoặc PR không chứng minh CI online đã chạy. | Chặn — chờ quyền truy cập và kiểm Actions |
-| G-04 | Quang Huy | 10/10 — kiểm bước đầu | Bằng chứng trên tài khoản thật, đã che secret: Render Free không thêm phương thức thanh toán, Cloudflare Pages Free, HeiGIT Standard key và capability/quota hosted, Gemini Free/no paid billing. Chỉ xác minh dịch vụ khi cần; điều kiện không đạt thì ghi blocker và dùng local/fake cho phát triển. Không gửi key qua repo/tin nhắn. | Chưa nhận |
+| G-01 | Quốc Hướng | Theo dõi từ 13/10, trước nộp chính thức | Lưu thông báo hiện hành về hạn/rubric/thời lượng/định dạng. 20/10 seminar, khoảng 15/12 đồ án và 30 phút seminar là mốc/giả định nội bộ; theo xác nhận 04/10 chưa có thông báo chính thức. | Chặn — chờ thông báo |
+| G-02 | Quốc Hướng | 13/10 và khi capacity thay đổi | Thành viên xác nhận nhận việc, giờ thực tế, kỹ năng/hạn môn khác/blocker. Dùng 10–12 giờ/người/tuần làm căn cứ phân tải; Hướng điều chỉnh theo phản hồi, không coi đây là cam kết của từng người. | Chưa nhận |
+| G-03 | Quốc Hướng | Từ 13/10, trước Actions online/chia sẻ repo | Đủ 6 người xác nhận truy cập repo; kiểm branch/PR/quota/spending limit Actions giữ 0đ. Quyền và lời mời đã kiểm ngày 13/10 ở bảng bên dưới; lời mời chưa chấp nhận không chứng minh truy cập, workflow_dispatch/file có sẵn không chứng minh CI đã chạy. | Chặn — chờ chấp nhận lời mời và kiểm Actions |
+| G-04 | Nguyễn Huy | Sau seminar, trước khi bật live/deploy/benchmark model; kiểm lại khi tài khoản/cấu hình thay đổi | Checklist tài khoản thật/ngày kiểm, đã che secret: Render Free không phương thức thanh toán, Cloudflare Pages Free, HeiGIT Standard/capability/quota, Gemini Free/no paid billing. Quang Huy cung cấp cấu hình frontend. Không đạt thì ghi Chặn và dùng local/fake có nhãn. | Chưa nhận |
 
-## 2. Các artifact phải chốt trước hoạt động tương ứng
+## Quyền và lời mời repo — kiểm ngày 13/10/2026
 
-Đây là các quyết định vận hành cần trưởng nhóm kiểm tra khi artifact thực tế được bàn giao, không phải câu hỏi về thiết kế đã thống nhất và không tạo thêm task hoặc cấp duyệt.
+Đối chiếu GitHub REST API lúc **08:32 ngày 13/10/2026 (UTC+7)**. Quốc Hướng cung cấp các handle bên dưới; cả năm tài khoản tồn tại trên GitHub. Quyền cộng tác cấp cho thành viên là **Write**. Trạng thái của từng repo được ghi riêng; lời mời đang chờ chưa đồng nghĩa đã có quyền truy cập.
 
-| Mục | Nội dung cần chốt | Đầu ra cung cấp căn cứ | Liên quan |
+| Thành viên | GitHub | Repo đồ án | Repo seminar |
 | --- | --- | --- | --- |
-| Nguồn và dữ liệu | Danh mục nguồn POI/tuyến/giá/corpus được phép dùng; giấy phép, attribution, phạm vi vùng, thời điểm cập nhật và căn cứ các ranges/assumptions. Chưa coi danh sách ứng viên hoặc source URL là quyền thu thập/tái sử dụng. | Source inventory, license/terms, catalog/corpus có phiên bản và phạm vi sử dụng; provider capability đã kiểm theo tài khoản. | P0-05, P1-03, P1-05; [provider policy](../data/provider-policy-v1.md). |
-| Benchmark | Input/facts của 12 scenario, nhãn/oracle, corpus và relevance gold, manifest/hash, cấu hình model/prompts/validator, người chấm và quy tắc che nhãn. Các artifact này chưa được tạo/khóa từ việc có tài liệu giao thức. | Bundle và manifest versioned đã kiểm trước khi chạy; không tự điền hash/kết quả mẫu. | P4; [giao thức](../evaluation/protocol-v1.md), [cases](../evaluation/cases-v1.md), [truy vết](../srs/traceability-v1.md). |
-| Lịch họp và tải thực tế | Giờ Meet cho các ngày nội bộ đã lên lịch; điều chỉnh tải hoặc mốc khi có xung đột/đầu bài mới. Không cần xác nhận lại nhịp Zalo khoảng ba ngày và Meet hai tuần đã thống nhất. | Phản hồi trên kênh nhóm và cập nhật mốc/Owner tại WORKBOARD khi có thay đổi. | G-01/G-02; [nhịp nhóm](TEAM_RHYTHM.md), [Sprint 1](SPRINT_01.md). |
+| Quốc Hướng | `thqhuong` | Đã có quyền Admin | Đã có quyền Admin |
+| Quang Huy | `phamhuy273` | Mời Write — chờ chấp nhận | Mời Write — chờ chấp nhận |
+| Khánh Hưng | `by-hung` | Mời Write — chờ chấp nhận | Mời Write — chờ chấp nhận |
+| Nguyễn Huy | `WuyWuy` | Mời Write — chờ chấp nhận | Mời Write — chờ chấp nhận |
+| Thu An | `HaBinhLam` | Mời Write — chờ chấp nhận | Mời Write — chờ chấp nhận |
+| Đức Huy | `dhuyy-06` | Đã có quyền Write | Mời lại Write — chờ chấp nhận |
 
-## 3. Cập nhật và phạm vi áp dụng
+- [Repo đồ án](https://github.com/thqhuong/SE214-MultiAgent-Travel): API xác nhận `thqhuong` và `dhuyy-06` là collaborator; bốn lời mời Write chưa hết hạn. ID lời mời: Quang Huy `337415924`, Khánh Hưng `337415930`, Nguyễn Huy `337415933`, Thu An `337415937`.
+- [Repo seminar](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance): API xác nhận `thqhuong` là collaborator; năm lời mời Write chưa hết hạn. ID lời mời: Quang Huy `337415941`, Khánh Hưng `337415945`, Nguyễn Huy `337415946`, Thu An `337415951`, Đức Huy `337416012`.
+- Lời mời seminar cũ của Đức Huy `336124918` có `expired=true`; đã hủy lời mời hết hạn và gửi lại ngày 13/10. Quyền Write hiện có của Đức Huy tại repo đồ án được giữ nguyên.
+- Kiểm bằng `GET /repos/{owner}/{repo}/collaborators` và `GET /repos/{owner}/{repo}/invitations` sau khi thêm. Lần này chưa kiểm quota/spending Actions hoặc chạy workflow; G-03 tiếp tục chờ các điều kiện còn thiếu. Trạng thái bảng này là bằng chứng tại thời điểm kiểm, cần đối chiếu khi thành viên chấp nhận lời mời.
 
-Khi có xác nhận, ghi ngày, kết luận và link/bằng chứng đã che thông tin nhạy cảm ngay tại mục tương ứng; cập nhật WORKBOARD nếu thay đổi task hoặc lịch. Không cần lặp danh sách câu hỏi ở mỗi tài liệu kỹ thuật. Các file chuyên môn tiếp tục mô tả yêu cầu, invariant và thủ tục kiểm tra dùng chung.
+## Snapshot quyền repo — lịch sử 06/10/2026
 
-G-01/G-02 không ngăn review hoặc tích hợp tài liệu đã thống nhất. G-03/G-04 và quyền nguồn là điều kiện cho hoạt động online/live tương ứng; phát triển và test local/fake vẫn thực hiện được. Benchmark chỉ bắt đầu khi bundle/manifest/gold đủ căn cứ theo giao thức.
+Hai repo project/seminar private khi kiểm chỉ có `thqhuong` hoạt động. Lời mời `dhuyy-06` gửi 05/10 còn chờ chấp nhận; bốn username còn lại chờ bổ sung. Đây là snapshot có ngày, cần kiểm lại đủ sáu người trước khi chốt G-03; không suy quyền hiện tại từ ảnh lịch sử. Link repo chỉ dùng được sau khi có quyền, và link chia sẻ phải trỏ đúng bản chứa tài liệu v1.
 
-Việc chuẩn bị PR vào `main` không tự triển khai `/api/v2`, chạy Actions/deploy hoặc đánh dấu các task là `Xong`.
+## Điều kiện artifact trước live và benchmark
+
+- Theo [provider policy v1](../data/provider-policy-v1.md), lưu capability/limits/nguồn/freshness/attribution trên account thật trước live; nguồn corpus/catalog rõ quyền sử dụng. Nguồn thiếu quyền giữ chưa nhập, không biến fixture thành dữ liệu thực.
+- Trước benchmark, theo [protocol](../evaluation/protocol-v1.md) khóa 12 cases, oracle, facts, corpus/index, gold, cấu hình/model/commit và manifest có hash. Hướng kiểm bằng chứng; chưa đủ artifact thì kiểm fake harness/giao thức, chưa công bố kết quả benchmark.
+- Live smoke kiểm miền/vùng ít dữ liệu, mode, quota và độ trễ có ngày; báo riêng benchmark. Giá/clock/nguồn chưa đủ căn cứ thể hiện estimate/unavailable đúng contract.
+- Xác nhận kết quả bằng link/file/log an toàn, che key/PII. Hướng cập nhật đúng G-ID; chi tiết thử nghiệm kỹ thuật gắn requirements/checks trong [traceability](../srs/traceability-v1.md), không mở thêm cấp duyệt.

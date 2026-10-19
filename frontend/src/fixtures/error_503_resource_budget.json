@@ -1,0 +1,12 @@
+{
+  "request_id": "err-503-resource-budget",
+  "error": {
+    "code": "RESOURCE_BUDGET_EXHAUSTED",
+    "message": "Yêu cầu của bạn khá phức tạp so với hạn mức xử lý. Bạn có thể nới bớt điều kiện (tăng thời gian/ngân sách) hoặc thử lại sau.",
+    "retryable": false,
+    "details": {
+      "repair_rounds": 2,
+      "max_repair_rounds": 2
+    }
+  }
+}

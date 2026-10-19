@@ -1,0 +1,12 @@
+{
+  "request_id": "err-503-quota-exhausted",
+  "error": {
+    "code": "PROVIDER_QUOTA_EXHAUSTED",
+    "message": "Nhà cung cấp dịch vụ bên ngoài (OpenRouteService hoặc Gemini Free tier) đã đạt giới hạn hạn ngạch trong ngày. Hệ thống từ chối tạo dữ liệu giả mạo.",
+    "retryable": false,
+    "details": {
+      "provider": "openrouteservice",
+      "limit_type": "daily_quota_403"
+    }
+  }
+}

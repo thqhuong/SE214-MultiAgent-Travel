@@ -2,8 +2,12 @@
 
 - **Người lập:** Nguyễn Ngọc Thu An (Phụ trách Dữ liệu / RAG / LangGraph)
 - **Ngày lập:** 15/10/2026
-- **Mã nhiệm vụ:** `P0-05` (Kế hoạch Sprint 1 — xem [WORKBOARD.md](../planning/WORKBOARD.md))
+- **Mã nhiệm vụ:** `P0-05` (Khảo sát sơ bộ Sprint 1 — xem [WORKBOARD.md](../planning/WORKBOARD.md))
 - **Tài liệu tham chiếu:** [provider-policy-v1.md](provider-policy-v1.md), [trip-domain-v1.md](../srs/trip-domain-v1.md), [adr-001-zero-cost-portable.md](../architecture/adr-001-zero-cost-portable.md)
+
+> [!NOTE]
+> **Bản ghi nhận khảo sát nguồn dữ liệu sơ bộ (Sprint 1)** do Thu An chuẩn bị theo phân công khởi động ngày 06/10/2026. Theo phân công hiện hành ngày 11/10/2026, Thu An chuyên trách mảng Frontend (`P0-03`), nhiệm vụ `P0-05` (Provider Policy & Danh mục nguồn) do Trưởng nhóm Quốc Hướng chủ trì phối hợp với Khánh Hưng (`P1-05` RAG). Tài liệu này là cơ sở tham khảo thực nghiệm quý giá cho nhóm Backend ở Sprint 2.
+
 
 ---
 

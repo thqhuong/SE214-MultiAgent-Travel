@@ -1,120 +1,121 @@
 # SE214 — Bảng triển khai và giao việc (project + seminar)
 
-> Khởi tạo 04/10/2026; phân công 4 người seminar / 2 người đồ án thống nhất ngày 06/10, thiết kế v1 thống nhất ngày 07/10. Bảng quản lý Owner, đầu ra và trạng thái task seminar/đồ án; trạng thái chỉ cập nhật theo phản hồi và bằng chứng thực tế. Các mốc là lịch nội bộ. Thông tin còn mở và điều kiện G-01–G-04 được quản lý tại [CONFIRMATIONS](CONFIRMATIONS.md).
+> Khởi tạo 04/10/2026; đồng bộ tài liệu **14/10/2026**, giữ phân công và trạng thái theo bản **13/10/2026**. Ngày bắt đầu kế hoạch là **13/10/2026** theo quyết định mới nhất của Quốc Hướng. Phân công: **Frontend — Quang Huy + Thu An; Backend — Quốc Hướng + Đức Huy + Nguyễn Huy + Khánh Hưng**. Giữ 26 ID toàn kế hoạch: 22 task S/P ở đây và 4 task G tại [CONFIRMATIONS](CONFIRMATIONS.md). File và lịch dự kiến không chứng minh thành viên đã nhận việc hoặc hoàn thành.
 
-**Sprint 1 — 06–18/10:** [Kế hoạch sprint](SPRINT_01.md) quy định đầu ra đầu tiên và tiêu chí nghiệm thu; [thông báo sprint](SPRINT_01_KICKOFF.md) tóm tắt việc chung. Ngày 19/10 là bước kiểm seminar sẵn sàng sau sprint.
+**Nguồn triển khai:** [MVP v1](../scope/mvp-v1.md) đã thống nhất 07/10 → [domain](../srs/trip-domain-v1.md) → [API contract v1](../architecture/api-contract-v1.md), đích `/api/v2`. Mã hiện tại vẫn là spike `/api/v1`; v0 dùng cho đối chiếu mã/migration. P0/P1 bên dưới là tiếp nhận, kiểm khoảng cách và triển khai v1, không viết lại thiết kế đã thống nhất. Phân công hiện hành chỉ giao **Sprint 1 — 13–20/10** tại [Sprint 1](SPRINT_01.md), [bản Word tuần này](SPRINT_TUAN_13_20_10_2026.docx) và [tin ngắn gửi kèm](SPRINT_01_KICKOFF.md). [Bản Word toàn kỳ cũ](PHAN_CONG_SE214_20261013.docx) được giữ để tham khảo; bản tuần này được ưu tiên cho Sprint 1. Việc các tuần sau sẽ tính tiếp sau sprint này.
 
-## Áp dụng thiết kế v1
+## Vai trò, tải và cách theo dõi
 
-[DESIGN_V1](DESIGN_V1.md) là điểm bắt đầu; [Scope v1](../scope/mvp-v1.md), [domain/API](../srs/trip-domain-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md) và [evaluation](../evaluation/protocol-v1.md) là cơ sở triển khai đã thống nhất. Code spike vẫn theo `/api/v1`; contract đích dùng `/api/v2`. Owner, trạng thái task, phân công 4 seminar/2 đồ án và lịch nội bộ được giữ như bên dưới.
+- Quốc Hướng là trưởng nhóm. Mỗi task có một Owner, tự kiểm phần mình và bàn giao đầu ra cùng cách xem/chạy, bằng chứng và phần còn thiếu; thành viên trao đổi trực tiếp khi bàn giao interface.
+- Dự kiến **10–12 giờ/người/tuần**, gồm seminar, đọc tài liệu, code/test, bàn giao và sửa sau trao đổi. Đây là căn cứ phân tải; G-02 giữ xác nhận capacity thực tế từng người.
+- Sprint 1: Đức Huy, Nguyễn Huy, Khánh Hưng chuẩn bị **nội dung lý thuyết để lên slide**; Hướng làm phần còn lại, **thiết kế và ghép slide**, demo/dự phòng, diễn tập và hoàn thiện bản trình bày. Quang Huy, Thu An làm prototype/mock frontend v1 có nhãn, tự kiểm flow/khớp UI và bàn giao. Phân công đồ án sau seminar sẽ chốt sau sprint này.
+- Kiểm thử, dữ liệu/AI và triển khai thuộc Frontend/Backend tương ứng. Chưa có đầu bài thực hành hiện hành nên chưa tạo task/deadline lab từ đề cương 2023.
+- Phạm vi v1: địa danh bất kỳ tại Việt Nam, 1–5 ngày, 1–10 người, ngân sách cả nhóm; một chiều/khứ hồi và phương tiện liên tỉnh/nội vùng riêng. Bộ ca đánh giá không giới hạn địa danh sản phẩm.
+- `Chưa nhận`: chưa xác nhận nhận việc; `Đang làm`: đã nhận và thực hiện; `Chờ duyệt`: đầu ra chính sẵn sàng; `Xong`: tiêu chí đầu ra đã đạt và có bằng chứng; `Chặn`: thiếu thông tin/quyền bên ngoài. Giữ trạng thái hiện có khi cập nhật kế hoạch.
+- Quy ước Git: nhánh task và PR về `develop`, kèm ID/đầu ra/cách kiểm; `main` nhận bản đã review. CI online/live/deploy theo điều kiện G-03/G-04; fixture/local tiến hành trước. [CONFIRMATIONS](CONFIRMATIONS.md) là nơi duy nhất theo dõi deadline chính thức, capacity, quyền repo và tài khoản dịch vụ.
 
-Khép đầu ra v1 trong các task hiện có: P0-01 scope/truy vết; P0-02 timeline/hard-soft; P0-04 manifest/công thức chi phí; P0-05 nguồn/capability; P1-01 ADR/DI/contract v2; P1-02 cơ chế phối hợp/repair; P1-03 provider policy; P1-04 validator tests; P1-05 FTS5/RAG; P1-06 UI hai chiều status/feasibility. Bản nháp spike 17/10 tiếp tục dùng v0; không ép hoàn thiện v1 trước seminar. Trưởng nhóm cân tải theo G-02 trước khi owner cam kết đầu ra bổ sung; tài liệu mới không tự tăng tải hoặc đóng task.
+## Lịch triển khai
 
-## Quyết định nền không mở lại nếu không có blocker
+Sprint 1 là chặng đang giao việc. Lịch Sprint 2–5 và các điểm kiểm P0/P1 được giữ như **khung tham khảo cũ, chưa giao việc cho các tuần sau**; Quốc Hướng sẽ lập tiếp sau Sprint 1. Các mốc seminar dự kiến 20/10, đóng băng tính năng 10/12 và báo cáo/vấn đáp khoảng 15/12 vẫn giữ nguyên.
 
-- Nhóm **6 người** đã được giảng viên chấp nhận; Trần Hữu Quốc Hướng là trưởng nhóm **và người kiểm duyệt duy nhất của toàn nhóm**.
-- Giai đoạn chuẩn bị seminar: **Quốc Hướng, Đức Huy, Nguyễn Huy, Khánh Hưng tập trung seminar**; **Quang Huy và Thu An tập trung đồ án**. Sau seminar, cả sáu chuyển trọng tâm sang đồ án. Quang Huy sở hữu **backend và DevOps**; Thu An sở hữu dữ liệu/RAG và luồng LangGraph. Vai trò này không yêu cầu bốn người làm seminar chạy thêm task đồ án trước 19/10, ngoài việc điều phối/review ngắn của Hướng.
-- Demo đồ án nhận điểm đến trên **toàn Việt Nam**; 2–3 địa điểm chỉ là bộ nghiệm thu sâu, không phải whitelist. Điểm xuất phát có thể cùng/khác tỉnh; phương tiện do người dùng chọn hoặc hệ thống gợi ý.
-- Stack: React/TypeScript/Vite; Python/FastAPI/Pydantic/LangGraph; HeiGIT/openrouteservice làm nguồn POI/tuyến chính; Gemini đúng Free tier; RAG cục bộ nhỏ; Cloudflare Pages Free và Render Free. Cloud Run chỉ là host thay thế tùy chọn, không là phụ thuộc runtime. **Không phát sinh chi phí thực trả**; chưa xác minh tài khoản thì chưa bật demo công khai.
-- Nội dung thực hành hiện chưa được giảng viên giao rõ: **không tạo task, deadline hoặc phân công 6 lab** từ đề cương 2023. Khi có thông tin mới, trưởng nhóm tái lập lịch.
-
-## Cách đọc và cập nhật board
-
-`Chưa nhận` = owner chưa xác nhận; `Đang làm` = có người nhận và đang thực hiện; `Chờ duyệt` = đầu ra chính đã sẵn sàng gửi trưởng nhóm; `Xong` = trưởng nhóm đã xác nhận tiêu chí; `Chặn` = cần thông tin/quyền truy cập bên ngoài. Đây là **nhãn theo dõi đầu ra chính**, không phải quy trình bắt buộc cho từng bản nháp hoặc tin Zalo. Trong bảng bên dưới, **task mặc định Chưa nhận** cho đến khi có phản hồi; trạng thái các điều kiện G được giữ tại CONFIRMATIONS. Tài liệu hoặc bản nháp mới không tự động đổi trạng thái.
-
-**Quy tắc duyệt chốt ngày 06/10:** bảng chỉ ghi **Owner**; mặc định **Quốc Hướng là người kiểm duyệt duy nhất**. Owner gửi thẳng đầu ra và cách kiểm tra cho Hướng; Hướng yêu cầu sửa hoặc xác nhận `Xong`. Với task Hướng tự làm, Hướng tự kiểm tra tiêu chí và lưu bằng chứng trước khi chốt. Các thành viên vẫn có thể trao đổi/góp ý khi cần; việc này không phải một bước duyệt bắt buộc.
-
-Chưa dùng GitHub Issues/Projects làm bảng chính; bảng này là nguồn theo dõi hiện tại. Nếu nhóm chuyển sang công cụ khác, giữ **ID, người phụ trách, đầu ra và mốc nội bộ** để không mất ngữ cảnh và tránh hai bảng trạng thái cùng phải cập nhật. Mọi người trao đổi tự nhiên về giờ có thể dành cho SE214 và các hạn môn khác; **chưa có dữ liệu giờ rảnh thì không coi ngày trên bảng là cam kết đã cân tải**. Khi đầu ra chính sẵn sàng, owner gửi file/link hoặc cách chạy thẳng cho Hướng review. Hướng cập nhật board khi có thay đổi đáng kể, không phải sao chép từng tin Zalo. Nếu một người bị dồn hai việc đường găng, nhóm điều chỉnh mốc/người làm sau khi trao đổi.
-
-**Quy ước Git khởi động:** lấy `develop` làm nhánh tích hợp, tạo nhánh riêng cho task và mở PR về `develop` kèm ID, đầu ra và cách kiểm tra. `main` chỉ nhận bản đã review qua PR. Đây là quy ước nhóm, chưa được GitHub Free cưỡng chế trên các repo private; không coi việc mở PR là đã được duyệt. Có thể push tài liệu/mã khi workflow còn **chỉ `workflow_dispatch`**; không bấm chạy Actions, bật trigger tự động hoặc deploy trước khi kiểm cổng 0 đồng G-03/G-04.
-
-**Quyền repo:** trạng thái lời mời, username và bằng chứng truy cập được quản lý tại G-03 trong [CONFIRMATIONS](CONFIRMATIONS.md). Nhóm dùng quyền tương ứng để xem repo/board và bản bàn giao không chứa secret khi thiếu quyền.
-
-**Nhịp trao đổi đã chốt:** cập nhật tự nhiên trên **Zalo khoảng 3 ngày/lần**, **Google Meet 2 tuần/lần** vào các Chủ nhật **18/10, 01/11, 15/11, 29/11 và 13/12** (2026). Không yêu cầu mẫu tin nhắn, giờ báo cáo cố định hay Daily Scrum hằng ngày. Buổi Meet dùng để xem kết quả, tháo vướng và chọn ưu tiên tiếp theo; nếu hy hữu không họp được, Quốc Hướng báo nhóm rồi dời sang ngày gần nhất. Blocker gấp báo ngay. Xem [TEAM_RHYTHM.md](TEAM_RHYTHM.md) để biết trọng tâm từng chặng.
-
-## Giao ngay cho từng người (06–19/10)
-
-| Người | Trọng tâm | Việc trước mắt | Sau seminar |
-| --- | --- | --- | --- |
-| **Quốc Hướng — trưởng nhóm** | Seminar và điều phối chung | G-01–G-03; S-01 outline; S-09/S-10 diễn tập và kiểm bản sẵn sàng. Kiểm duyệt đầu ra chính toàn nhóm, tháo blocker cho hai người làm đồ án. | Chốt P0-01/P1-01 và review chung. |
-| **Nguyễn Lê Đức Huy** | Seminar — testing/CI | S-03 chiến lược test; S-05 automation/CI. | P0-02 quy tắc lập lịch; P1-04 test Planning Agent. |
-| **Nguyễn Huy** | Seminar — demo/maintenance | S-02 chạy và kiểm lại demo nền; S-04 bảo trì/refactor; S-08 kịch bản dự phòng dùng cùng demo. | P0-03 flow/wireframe; P1-06 Figma rồi frontend. |
-| **Phạm Viết Quang Huy** | Đồ án — **backend/DevOps** | G-04 kiểm điều kiện 0đ; P1-07 tiếp nhận FastAPI/schema/provider ports, cách chạy local/Docker và cấu hình môi trường; phối hợp ranh giới API với Thu An. | P1-03 provider live; sở hữu backend, CI và deploy/chuyển host. |
-| **Nguyễn Ngọc Thu An** | Đồ án — dữ liệu/RAG/LangGraph | P0-05 bản nháp nguồn/giấy phép; P1-02 tiếp nhận spike LangGraph, nối các node qua contract v0 và test fake. | P1-05 corpus RAG; hoàn thiện POI/provenance và điều phối agent. |
-| **Trần Lê Khánh Hưng** | Seminar — nguồn/chất lượng/slide | S-06 nguồn và độ đo; S-07 ghép slide. | P0-04 quy tắc chi phí; Budget Agent và hỗ trợ tích hợp/test agent. |
-
-Mỗi người chỉ cần nhắn trên Zalo rằng mình nhận được việc nào, có đủ thời gian làm không và đang vướng gì; **không có mẫu phản hồi bắt buộc**. Hướng ghi `Đang làm` khi owner xác nhận đã bắt đầu. Quang Huy và Thu An không có task hoặc lượt nói seminar trong phân công này. **P0-01–P0-04, P1-01 và P1-03–P1-06 chuyển sang sau seminar**; trước 19/10 chỉ ưu tiên nền backend/agent và bảng nguồn ngắn. Mốc 17/10 của hai spike là để xem bản nháp, chưa phải nghiệm thu toàn bộ P1. Nếu hạn seminar thật thay đổi, Hướng điều chỉnh các mốc sau seminar cùng nhau.
-
-**Điểm bàn giao giữa hai người làm đồ án:** Quang Huy giữ FastAPI, schema, provider adapter, health/error và môi trường chạy; Thu An giữ state/node LangGraph, xử lý dữ liệu/nguồn và RAG. Dùng [API contract v0](../architecture/api-contract-v0.md) và [ADR-001](../architecture/adr-001-zero-cost-portable.md) để làm spike; thay đổi contract phải được trao đổi và nghiệm thu theo quy trình nhóm. Thu An gọi provider qua interface và điều phối logic ở tầng agent/domain; route handler của Quang Huy chuyển input/output theo schema. Test dùng fake; chạy live/deploy theo G-03/G-04. P1-01 sau seminar đối chiếu hai spike với [contract v1](../architecture/api-contract-v1.md) đã thống nhất và khép ranh giới triển khai.
-
-## Điều kiện đầu vào
-
-[CONFIRMATIONS](CONFIRMATIONS.md) giữ ID, Owner, trạng thái và căn cứ khép G-01–G-04. Các cột phụ thuộc bên dưới tham chiếu trực tiếp các ID đó; danh sách thông tin cần xác nhận không được lặp lại trong board.
-
-## Seminar — chuẩn bị 04–19/10, mục tiêu giả định 20/10
-
-| ID | Owner | Hạn nội bộ | Đầu ra và tiêu chí qua mốc | Phụ thuộc | Trạng thái |
-| --- | --- | --- | --- | --- | --- |
-| S-01 | Quốc Hướng | 06/10 | Outline 5 phần, **30 phút trình bày theo kế hoạch nội bộ ngày 06/10** (9+8+7+5+1; hỏi đáp riêng), phần nói cho 4 người và ghi chú lý thuyết/nguồn; khớp phạm vi “Testing and Maintenance”. Đối chiếu G-01 khi có quy định hiện hành; nội dung cập nhật chưa thay bằng chứng nghiệm thu. | G-01 để chốt quy định; draft không chờ thông báo | Chưa nhận |
-| S-02 | Nguyễn Huy | 07/10 | Tiếp nhận demo độc lập với đồ án: lệnh cài/chạy, test pass, ca fail→fix có thể tái hiện, workflow CI và hướng dẫn để Hướng kiểm lại. Link run Actions chỉ yêu cầu sau khi G-03 xác minh cổng 0 đồng. | G-03 cho Actions online; demo local không chờ G-03 | Chưa nhận |
-| S-03 | Đức Huy | 10/10 | Nền tảng/verification/validation, nguyên tắc kiểm thử, unit/integration/E2E và mục đích regression; phân vùng tương đương/giá trị biên gắn rủi ro cụ thể. Ít nhất 2 ví dụ chạy được và giải thích test bảo vệ lỗi gì; nguồn trích dẫn; tách rõ minh họa và test đã có. | S-02 | Chưa nhận |
-| S-04 | Nguyễn Huy | 10/10 | Bốn loại bảo trì trọng tâm và ghi chú phân loại theo nguồn hiện hành; phân tích tác động/quy trình thay đổi; ca refactor trước/sau có test bảo vệ, hình/đoạn code và giới hạn ví dụ. Không gọi đổi tên đơn thuần là cải thiện chất lượng nếu không có lý do. | S-02 | Chưa nhận |
-| S-05 | Đức Huy | 10/10 | Automation/AAA, test doubles/test pyramid, flaky test và CI/CD gắn cùng demo; pipeline chạy gì/khi nào fail, bằng chứng local; link CI chỉ khi có run thật sau G-03. Phân biệt CI, continuous delivery và continuous deployment. | S-02; G-03 chỉ cho Actions online | Chưa nhận |
-| S-06 | Khánh Hưng | 11/10 | Danh mục nguồn có link/ngày truy cập/tác giả đúng; Clean Code, code smell, technical debt, statement/branch coverage và độ ổn định/thời gian test được diễn giải đúng. Đối chiếu phát biểu với nguồn/demo; không ghi số đo chưa chạy là kết quả thật. | S-01, S-03 đến S-05 | Chưa nhận |
-| S-07 | Khánh Hưng | 12/10 | Ghép slide nháp thống nhất, credit nguồn; phân vai nói cho 4 người seminar; báo cáo chỉ tạo theo định dạng khi G-01 xác nhận có yêu cầu. | S-03 đến S-06 | Chưa nhận |
-| S-08 | Nguyễn Huy | 16/10 | Bổ sung vào hướng dẫn của S-02: script fail→fix→pass và phương án chạy local khi mạng/GitHub lỗi, có thể tái chạy theo hướng dẫn. Không dựng demo thứ hai cho task này. | S-02, S-05 | Chưa nhận |
-| S-09 | Quốc Hướng | 18/10 | Dùng buổi Google Meet đầu tiên để 4 người seminar diễn tập kịch bản 30 phút, tính cả thao tác/chuyển người trong từng phần; hỏi đáp riêng, điều chỉnh khi có thời lượng chính thức. Ghi điều cần sửa; mỗi người hiểu phần mình và cả buổi. Hai người đồ án báo ngắn tiến triển/blocker, không cần lượt nói seminar. Hạn chế thêm nội dung mới sau 18/10. | S-07, S-08; G-01 để cân thời lượng thật | Chưa nhận |
-| S-10 | Quốc Hướng | 19/10 — mốc sẵn sàng nội bộ | Kiểm file mở được, đúng tên/định dạng **nếu đã có thông báo thật**. Chỉ nộp theo hạn/yêu cầu giảng viên đã xác nhận và lưu bằng chứng sau khi nộp; nếu chưa có thông báo thì giữ bản sẵn sàng, không ghi đã nộp. | S-09; G-01 cho việc nộp chính thức | Chưa nhận |
-
-## Đồ án — nền tảng trước seminar, hoàn thiện P0/P1 sau seminar
-
-Trước 19/10, Quang Huy và Thu An tiếp nhận **mã/đặc tả v0 đã có**, ưu tiên P1-07/P1-02 và bản nguồn ngắn P0-05. Chưa cần UI, corpus lớn hay đầy đủ agent. Các ngày 23–29/10 bên dưới là dự kiến sau seminar; nếu seminar chưa hoàn tất thì điều chỉnh ở Meet, không ép bốn người làm đồng thời cả hai mảng.
-
-Với Thu An, ưu tiên nguồn hợp lệ và luồng graph chạy được trước. P1-05 chỉ cần danh mục nguồn, một tài liệu mẫu được phép dùng và test truy xuất nhỏ; đóng gói corpus/index rộng hơn ở P2. Nếu P1-02 hoặc quyền nguồn bị chặn, Hướng cân lại RAG thay vì dồn thêm việc cùng tuần.
-
-| ID | Owner | Hạn nội bộ | Đầu ra và tiêu chí qua mốc | Phụ thuộc | Trạng thái |
-| --- | --- | --- | --- | --- | --- |
-| P0-01 | Quốc Hướng | 23/10, sau seminar | Hoàn thiện scope v1, 3–5 user stories, in/out MVP, 2–3 hành trình nội/liên tỉnh và điều kiện chấp nhận từ thiết kế đã thống nhất; đối chiếu yêu cầu môn và bằng chứng nghiệm thu. | G-02; scope v0 hiện có | Chưa nhận |
-| P0-02 | Đức Huy | 24/10, sau seminar | Quy tắc lập lịch 1–5 ngày, ràng buộc cứng/mềm, ca thiếu POI/không đủ ngân sách; ít nhất 3 ví dụ input→kết quả mong đợi cho test. | P0-01 nháp | Chưa nhận |
-| P0-03 | Nguyễn Huy | 24/10, sau seminar | User flow nhập→xem→đổi điều kiện; wireframe Figma mobile/desktop; trạng thái chờ cold start, thiếu POI, quota, giá chưa xác minh. Link Figma và quyền xem. | P0-01 nháp | Chưa nhận |
-| P0-04 | Khánh Hưng | 24/10, sau seminar | Bảng chi phí: hạng mục nào có nguồn giá thật, hạng mục nào chỉ ước tính/chưa có; đơn vị VND, công thức không ra số âm, ví dụ ngân sách thấp. Đây là nền cho Budget Agent, tách khỏi việc backend/DevOps của Quang Huy. | P0-01 nháp | Chưa nhận |
-| P0-05 | Thu An | 12/10 bản ngắn; 24/10 hoàn thiện | Bản ngắn liệt kê nguồn POI/tuyến và nguồn RAG có quyền tái sử dụng; bản đủ có giấy phép, attribution, độ tươi và 2–3 nơi khác vùng để nghiệm thu sâu, không giới hạn phạm vi sản phẩm. Thiếu quyền nguồn thì ghi Chặn, chưa thu thập corpus. | Scope v0 | Chưa nhận |
-| P1-01 | Quốc Hướng | 26/10, sau seminar | Hoàn thiện ADR stack 0đ, sơ đồ Mermaid và contract input/output dựa trên hai spike; kiểm nội dung và bằng chứng trước khi ghi `Xong`. Chỉ đổi stack nếu có blocker kiểm chứng. | P0-01, P0-04, P0-05; bản nháp P1-02/P1-07 | Chưa nhận |
-| P1-02 | Thu An | 17/10 bản nháp; 29/10 khép P1 | Tiếp nhận spike LangGraph hiện có, Coordinator→ít nhất 2 node chuyên trách→schema hợp lệ; test fake tái lập, không cần credential. Ghi rõ phần giả lập và phần còn thiếu; phối hợp Quang Huy nối API. Đối chiếu lại sau khi P1-01 được duyệt. | ADR/contract v0 cho spike; P1-01 cho bản đủ | Chưa nhận |
-| P1-03 | Quang Huy | 29/10, sau seminar | Tích hợp/kiểm adapter HeiGIT geocoding/POI/route và bảng thử Bắc–Trung–Nam, nơi ít dữ liệu, mode nội-liên tỉnh, quota/429, số call/yêu cầu, nguồn/attribution. Test live chỉ khi có key hợp lệ và cổng 0đ đã xác minh. | G-04 cho API live; P1-07; contract v0 | Chưa nhận |
-| P1-04 | Đức Huy | 29/10, sau seminar | Unit/contract tests cho Planning Agent với fixture giả, không POI trùng, lịch 1–5 ngày, vòng sửa hữu hạn; không phụ thuộc API live. | P0-02, P1-01 | Chưa nhận |
-| P1-05 | Thu An | 29/10, sau seminar | Danh mục nguồn/corpus RAG có quyền tái sử dụng, trích dẫn và phạm vi vùng; một tài liệu mẫu hợp lệ, test truy xuất nhỏ và thông báo khi thiếu tài liệu. Corpus/index đóng gói hoàn thiện ở P2. Không scrape/lưu dữ liệu chưa rõ giấy phép. | P0-05 | Chưa nhận |
-| P1-06 | Nguyễn Huy | 29/10, sau seminar | Prototype Figma có thể duyệt, copy tiếng Việt và các trạng thái lỗi/nguồn; chưa cần code frontend khi contract chưa ổn. | P0-03, P1-01 | Chưa nhận |
-| P1-07 | Quang Huy | 17/10 bản nháp; 29/10 khép P1 | Tiếp nhận backend FastAPI/schema/provider ports và test đang có; kiểm health/error, lệnh local, biến môi trường và hướng dẫn Docker. Build image khi có daemon; ghi blocker nếu chưa build được. Chuẩn bị cấu hình CI/deploy portable theo ADR, chạy online chỉ sau G-03/G-04; chưa cần deploy ở mốc bản nháp. | ADR/contract v0; G-03/G-04 cho online | Chưa nhận |
-
-## Quyền sở hữu sau seminar
-
-Sau seminar, **cả 6 người cùng làm đồ án**. P2–P5 dưới đây là **mốc kỹ thuật tham khảo**, không phải các buổi họp hoặc lời hứa tiến độ cứng. Đầu P2 dùng để khép P0/P1 còn thiếu, rồi tích hợp luồng đầu tiên; không đợi cả bộ tài liệu xong mới trao đổi bản nháp. Chặng 2 tuần và lịch Meet ở [TEAM_RHYTHM.md](TEAM_RHYTHM.md); nếu thực tế lệch, nhóm điều chỉnh board thay vì giữ hai lịch mâu thuẫn.
-
-| Pha | Owner | Nhóm triển khai và điểm bàn giao |
+| Sprint | Thời gian | Đầu ra qua mốc |
 | --- | --- | --- |
-| P2, 21/10–03/11: vertical slice | Quang Huy backend; Thu An LangGraph | Thu An POI/provenance/RAG → Đức Huy Planning → Khánh Hưng Budget → Thu An điều phối LangGraph → Quang Huy API/provider; Nguyễn Huy client thử/UI tối thiểu. Có ít nhất một ca API live có nguồn, test fake tái lập và trace. |
-| P3, 04–17/11: MVP | Nguyễn Huy frontend; Quang Huy backend/DevOps; Thu An agent | Các owner hoàn thiện phần mình; Khánh Hưng hỗ trợ tích hợp/test agent. Quốc Hướng kiểm ranh giới/UX và quyết định merge. Deploy Free chỉ sau G-03/G-04; local demo tiếp tục dùng khi thiếu tài khoản. |
-| P4, 18/11–01/12: đánh giá | Khánh Hưng rubric/Budget; Quang Huy latency/deploy | Đức Huy test logic; Nguyễn Huy E2E; Thu An chất lượng dữ liệu/RAG/agent; Quang Huy reliability và chuyển host. Quốc Hướng kiểm an toàn, scope và báo cáo sai lệch. Giữ nguyên bộ 12 ca, không chọn lại để làm đẹp tỷ lệ. |
-| P5, 02–10/12: báo cáo/vấn đáp | Quốc Hướng | Mỗi người viết phần mình và gửi Hướng duyệt. Quang Huy bàn giao hướng dẫn chạy/deploy; Thu An tài liệu dữ liệu/agent; Khánh Hưng biên tập; cả 6 luyện nói và xử lý demo lỗi. Ngày 10/12 là **mốc đóng băng nội bộ**, trước mục tiêu đồ án khoảng 15/12 vẫn chưa được giảng viên xác nhận. |
+| 1 | **13–20/10** | Seminar sẵn sàng, diễn tập 18/10, kiểm bản sẵn sàng 19/10; frontend có prototype/mock v1 ngày 17/10. Seminar **20/10 dự kiến**. |
+| 2 — P2 | **21/10–03/11** | Khép tiếp nhận P0/P1; frontend→API→POI→Planning→Budget→validator→kết quả/sửa bằng fixture tái lập. Chuẩn bị facts/oracle đánh giá; live smoke khi G-04 đạt. |
+| 3 — P3 | **04–17/11** | MVP v1, guardrails và E2E; khóa cases/facts/corpus/gold/config/manifest trước benchmark. |
+| 4 — P4 | **18/11–01/12** | Đánh giá theo protocol, giữ ca lỗi, sửa và regression; live smoke/host portability báo riêng. |
+| 5 — P5 | **02–10/12** | Báo cáo, bàn giao, vấn đáp/demo; **đóng băng tính năng 10/12**. |
+| Dự phòng | **11–15/12** | Sửa lỗi thiết yếu, kiểm gói nộp và diễn tập cuối; đồ án **khoảng 15/12 dự kiến**. |
 
-## Quy tắc nghiệm thu và bàn giao
+20/10 và khoảng 15/12 chưa là hạn được giảng viên xác nhận. G-01 cập nhật khi có thông báo. Ngày 23/24/26/29/10 tiếp tục là điểm kiểm P0/P1, không chặn frontend đọc contract v1 ngay từ sprint 1.
 
-Với v1, P2 tích hợp theo domain/contract v2 và PlanValidator; P3 bổ sung UI hiển thị giả định, tính khả thi và dữ liệu thiếu; P4 dùng [12 ca v1](../evaluation/cases-v1.md), baseline cùng dữ liệu và ablation RAG theo [protocol](../evaluation/protocol-v1.md). Đây là tiêu chí đích, không phải bằng chứng đã đạt và không đổi Owner hay hạn nội bộ của P2–P5.
+## Sprint 1 — phần việc và tài liệu của đủ sáu người
 
-1. Với **đầu ra chính** cần chốt, owner gửi file/link hoặc cách chạy và kết quả thực tế thẳng cho Hướng; bản nháp trao đổi tự nhiên. Với code: test phù hợp và hướng dẫn chạy; với tài liệu: nguồn/giả định phân biệt rõ.
-2. **Quốc Hướng là người kiểm duyệt duy nhất và chốt `Xong` cho mọi task**, kể cả phần Hướng tự làm sau khi tự kiểm tra bằng chứng. Nếu chưa có account, thông báo GV hoặc repo remote, ghi `Chặn` đúng nguyên nhân, không ghi `Xong` giả.
-3. Đối với API/LLM, dữ liệu live phải có nguồn và thời điểm; fixture/replay phải dán nhãn là test. Giá, lịch xe và giờ mở cửa không có nguồn thì là “ước tính/chưa xác minh”.
-4. Khi có thông báo giảng viên hoặc giờ rảnh thực tế khác giả định G-01/G-02, Hướng báo nhóm và điều chỉnh mốc, tải, owner sớm; việc gấp được xử lý ngay thay vì chờ kỳ Zalo tiếp theo. Phần thực hành sẽ được lập kế hoạch riêng sau khi có đầu bài thật.
+| Owner | Mảng | ID | Đầu ra và cách đọc |
+| --- | --- | --- | --- |
+| **Quốc Hướng — trưởng nhóm** | Backend | S-01/S-02/S-07/S-08/S-09/S-10; G-01–G-03 | Chốt outline/phân vai, viết nội dung còn lại, thiết kế và ghép slide 15/10, demo và dự phòng 16/10; diễn tập 18/10, hoàn thiện bản trình bày 19/10. Đọc outline/theory/demo README và tổng quan v1. |
+| **Đức Huy** | Backend | S-03 | Lý thuyết testing: verification/validation, cấp/mục đích test, regression, phân vùng/biên. Đọc outline phần 1→theory phần 1→nguồn tương ứng; bàn giao nội dung slide, bảng ít nhất 5 ca input/expected/rủi ro, ghi chú nói và trích dẫn. |
+| **Nguyễn Huy** | Backend | S-04 | Lý thuyết maintenance/refactor: các loại bảo trì, tác động/quy trình thay đổi và refactor giữ hành vi. Đọc outline phần 3→theory phần 3→nguồn tương ứng; bàn giao nội dung slide, ví dụ trước/sau, ghi chú nói và trích dẫn. |
+| **Khánh Hưng** | Backend | S-05/S-06 | Lý thuyết automation/CI và chất lượng/độ đo: AAA, test doubles/pyramid/flaky test; CI/delivery/deployment; Clean Code/smell/debt/coverage. Đọc outline phần 2/4→theory phần 2/4→nguồn tương ứng; bàn giao nội dung slide, ví dụ, ghi chú nói và trích dẫn. |
+| **Quang Huy** | Frontend | P1-06 | Figma mobile/desktop, component form/lịch/chi phí/nguồn; nháp 17/10. Đọc scope v1→domain phần đầu vào/trạng thái/chi phí→contract response; nhận flow của Thu An. |
+| **Thu An** | Frontend | P0-03 | Flow nhập→xem→sửa, validation và mock request/response/lỗi; nháp 17/10. Đọc scope v1→domain→contract request/response/error và [brief P0-03](../clarifying_md/Thu_An_Sprint1.md); bàn giao bảng trường/trạng thái, ít nhất 2 request và 4 tình huống phản hồi/mock cho Quang Huy. |
+
+Ba owner lý thuyết gửi dàn ý **13/10**, nội dung nháp **14/10**, bản sẵn sàng để Hướng đưa vào slide **15/10**; mỗi phần có ý chính, ví dụ ngắn tự viết, ghi chú nói và nguồn đã đọc. Dự kiến mỗi người khoảng 4–5 slide nội dung, Hướng cân lại khi ghép. Hướng nhận góp ý/sửa **16–17/10**; ba người tập trình bày phần mình và sửa sau diễn tập, không nhận chạy demo, Actions hoặc ghép deck.
+
+Frontend chỉ làm nháp tuần này: **17/10** bàn giao nháp, **18/10** Quang Huy/Thu An tự kiểm flow và khớp UI, **19/10** sửa và bàn giao nháp cuối sprint. Tách `status` khỏi `feasibility`, ngân sách cả nhóm và phương tiện intercity/local. Mock dùng contract v1 và nhãn dữ liệu giả lập; API v2 vẫn là thiết kế đích. Quang và An trao đổi flow/component/request-response trong sprint; chưa giao tích hợp API live hoặc deploy.
+
+## Seminar — hạn nội bộ từ 13/10
+
+| ID | Owner | Hạn nội bộ | Đầu ra và điều kiện kiểm | Phụ thuộc | Trạng thái |
+| --- | --- | --- | --- | --- | --- |
+| S-01 | Quốc Hướng | 13/10 | Outline/phân vai nháp: 5 phần 9+8+7+5+1 phút, tổng 30 phút theo yêu cầu trưởng nhóm; hỏi đáp riêng. Nội dung Testing and Maintenance, điều chỉnh theo thông báo thật. | G-01 cho quy định chính thức; draft làm ngay | Chưa nhận |
+| S-02 | Quốc Hướng | 13/10 | Tiếp nhận và chuẩn bị demo chung: lệnh cài/chạy, suite xanh, ca fail→fix tái hiện; lưu bằng chứng trên máy trình bày. | G-03 chỉ cho CI online nếu cần | Chưa nhận |
+| S-03 | Đức Huy | 14/10 nháp; 15/10 bàn giao | Lý thuyết verification/validation, unit/integration/E2E/regression, phân vùng/biên; ý chính cho khoảng 4–5 slide, bảng ít nhất 5 ca test tự viết gồm input/expected/rủi ro, ghi chú nói và nguồn đã đọc. | S-01; đọc nguồn và soạn song song với demo | Chưa nhận |
+| S-04 | Nguyễn Huy | 14/10 nháp; 15/10 bàn giao | Lý thuyết các loại bảo trì, impact/change process, refactor giữ hành vi; ý chính cho khoảng 4–5 slide, ví dụ trước/sau, ghi chú nói và nguồn đã đọc. | S-01; đọc nguồn và soạn song song với demo | Chưa nhận |
+| S-05 | Khánh Hưng | 14/10 nháp; 15/10 bàn giao | Lý thuyết AAA/test doubles/pyramid/flaky test; phân biệt CI/delivery/deployment bằng ví dụ hoặc sơ đồ. Bàn giao cùng S-06; không yêu cầu chạy demo/Actions. | S-01; phối hợp S-06 | Chưa nhận |
+| S-06 | Khánh Hưng | 14/10 nháp; 15/10 bàn giao | Lý thuyết Clean Code/smell/debt/statement-branch coverage/độ ổn định; nguồn và giới hạn diễn giải số đo. Cùng S-05 khoảng 4–5 slide, ghi chú nói và ví dụ tự viết có nhãn. | S-01/S-05; đọc nguồn phần mình | Chưa nhận |
+| S-07 | Quốc Hướng | 15/10 | Nội dung còn lại, thiết kế và ghép slide nháp đủ phần nói, thống nhất hình/copy/credit; tiếp nhận lý thuyết từ ba owner. Báo cáo riêng chỉ khi có yêu cầu giảng viên. | S-03–S-06 | Chưa nhận |
+| S-08 | Quốc Hướng | 16/10 | Kịch bản fail→fix→pass và dự phòng offline của chính demo S-02; kiểm tái chạy trên máy trình bày. | S-02 | Chưa nhận |
+| S-09 | Quốc Hướng | 18/10 | Bốn người diễn tập 30 phút có thao tác/chuyển người; ghi thời gian/lỗi/việc sửa. Hai frontend không có lượt nói seminar. | S-07/S-08 | Chưa nhận |
+| S-10 | Quốc Hướng | 19/10 | File mở được, bản sẵn sàng; chỉ nộp theo hạn/định dạng thật và lưu bằng chứng sau nộp. | S-09; G-01 cho nộp chính thức | Chưa nhận |
+
+## P0/P1 — khung cũ để lập kế hoạch sau sprint này
+
+Giữ ID, owner và mốc kiểm cũ để đối chiếu. **Tuần này chỉ giao bản nháp P0-03/P1-06 ngày 17/10**; phần đầy đủ ngày 23/24/26/29/10 sẽ được lập lại sau Sprint 1. Bảng dưới chưa là giao việc các tuần sau.
+
+| ID | Mảng | Owner | Hạn nội bộ | Đầu ra và điều kiện kiểm | Phụ thuộc | Trạng thái |
+| --- | --- | --- | --- | --- | --- | --- |
+| P0-01 | Backend | Quốc Hướng | 23/10 | Tiếp nhận scope/domain v1, ghi khoảng cách spike→MVP và thứ tự triển khai; đối chiếu 5 US/11 FR/7 NFR. | Scope v1; G-02 | Chưa nhận |
+| P0-02 | Backend | Đức Huy | 24/10 | Tiếp nhận domain timeline, anchors/legs/locked dwell/break, 1–5 ngày và mode; ít nhất 3 ví dụ tính tay cho test/oracle. | Domain/contract v1 | Chưa nhận |
+| P0-03 | Frontend | Thu An | 17/10 nháp; 19/10 hoàn thành | Đặc tả flow/validation/UI states & fixtures chuẩn contract v1. Bàn giao: PR #3, [frontend-spec-v1.md](../architecture/frontend-spec-v1.md), [THU_AN_SPRINT_01_DELIVERABLE.md](./THU_AN_SPRINT_01_DELIVERABLE.md), 13 fixtures tại `frontend/src/fixtures/`. | Scope/domain/contract v1; phối hợp P1-06 | **Hoàn thành (19/10)** |
+| P0-04 | Backend | Khánh Hưng | 24/10 | Required cost manifest, quantity/unit/ranges theo người/phòng/đêm/bữa; ví dụ missing≠zero, tổng null khi thiếu và upper-budget policy. | Domain/contract v1 | Chưa nhận |
+| P0-05 | Backend | Quốc Hướng | 24/10 | Đối chiếu provider policy v1, danh mục nguồn/giấy phép/provenance/freshness; bàn giao nguồn hợp lệ cho POI và RAG nhỏ. Tham khảo đầu vào: [source-inventory-v0.md](../data/source-inventory-v0.md) (Thu An, 19/10). | Provider policy v1 | Chưa nhận |
+| P1-01 | Backend | Quốc Hướng | 26/10 | Kiểm ranh giới API/graph/ports/validator và kế hoạch migration `/api/v2` theo ADR/contract đã có; đồng bộ các owner, Mermaid cần thiết. | P0-01/P0-03/P0-04/P0-05; system design v1 | Chưa nhận |
+| P1-02 | Backend | Quốc Hướng | 29/10 | Coordinator nối POI/Planning/Budget/validator qua fixture; trace state/repair, độc lập kiểm ID/nguồn; kiểm tiếp nhận trước luồng đủ P2. Tham khảo đầu vào: [agent-handoff-v0.md](../architecture/agent-handoff-v0.md) (Thu An, 19/10). | P1-01; đầu ra P1-03/P1-04/P0-04 | Chưa nhận |
+| P1-03 | Backend | Nguyễn Huy | 29/10 | Ports/provider geocode/POI/route/TextModel; POI shortlist có provenance, registry/evidence, fake contract test; live sau G-04. | P1-07; contract/provider policy v1 | Chưa nhận |
+| P1-04 | Backend | Đức Huy | 29/10 | Heuristic Planning và kiểm timeline: anchors/legs/visit ranges/break/constraints; unit/contract test và oracle tính tay, không cần API live. | P0-02; P1-01 | Chưa nhận |
+| P1-05 | Backend | Khánh Hưng | 29/10 | Một tài liệu hợp lệ, index SQLite FTS5/BM25 nhỏ, truy xuất/citation và ca rỗng. Ưu tiên Budget trên đường găng P2, giữ corpus tối thiểu. | P0-05; cân với P0-04/Budget | Chưa nhận |
+| P1-06 | Frontend | Quang Huy | 17/10 nháp; 19/10 hoàn thành | Figma/component mobile/desktop theo v1, copy tiếng Việt, nguồn/giả định và UI states; quyền xem/cách chạy/build, bàn giao cho An. Bàn giao: [QUANG_HUY_SPRINT_01_DELIVERABLE.md](./QUANG_HUY_SPRINT_01_DELIVERABLE.md), `bun run build` exit code 0, 7 components React. | Flow P0-03 nháp; contract v1 ngay từ sprint 1 | **Hoàn thành (19/10)** |
+| P1-07 | Backend | Nguyễn Huy | 29/10 | Schema/API v2 capabilities/search/plans/error, local/Docker/config, API bàn giao An; giữ hành vi spike v1 khi migration; CI/deploy theo cổng. | P1-01; G-03/G-04 cho online | Chưa nhận |
+
+## Sprint 2–5 — khung tham khảo cũ, chưa giao việc
+
+Các đầu ra dưới đây lưu phương án toàn kỳ đã bàn trước đây. Quốc Hướng sẽ tính tiếp sau Sprint 1; thành viên hiện chỉ thực hiện phần 13–20/10 trong bản Word tuần này.
+
+| Owner | Mảng | Sprint 2 — P2 | Sprint 3 — P3 | Sprint 4 — P4 | Sprint 5 — P5 |
+| --- | --- | --- | --- | --- | --- |
+| **Quốc Hướng** | Backend | Gap v1/spike, nối Coordinator→POI→Planning→Budget→validator, fixture xuyên suốt và trace repair. | Validator chung; ledger HTTP/model/tokens/deadline; tối đa 2 repair, dừng không tiến bộ, giữ best-safe; runner H/L/M0/M1. | Khóa manifest/oracle trước chạy; điều phối benchmark, tổng hợp gate/kết quả/giới hạn, quyết định kiến trúc. | Tổng hợp báo cáo scope/kiến trúc/điều phối/kết luận; tổng hợp bàn giao và demo/vấn đáp. |
+| **Đức Huy** | Backend | Heuristic anchors đi/về/lưu trú, dwell/break/travel cap; tests tính tay và oracle timeline. | Một chiều/khứ hồi 1–5 ngày, dữ liệu thiếu; repair giữ hard constraints/dwell minimum; cấu hình H và planner L trên facts chung. | Kiểm timeline độc lập với validator tự báo; Planning/repair/proposal bị chặn; sửa và regression. | Viết Planning/heuristic/time validator; bàn giao fixtures/lệnh test và giải thích quyết định. |
+| **Nguyễn Huy** | Backend | API v2/schema/capabilities/search/error; geocode/POI/route shortlist có provenance; fake tests và endpoint bàn giao An. | Bounded search/dedup/capability, timeout/retry/admission; Docker/CI/Free deploy; snapshot facts và lỗi provider. | Quota/deadline/admission/counters/log an toàn; live smoke riêng, cold/warm và chuyển host. | Viết API/provider/POI/CI/deploy; bàn giao config che key, lệnh chạy/local fallback. |
+| **Quang Huy** | Frontend | Timeline stops/legs, chi phí nhóm/nguồn/giả định; component fixtures v1, build local và bàn giao An. | Responsive/accessibility; partial/no_data/infeasible/unverified, tổng null/khoản thiếu; deploy Free khi đạt cổng. | UI 12 ca/ảnh kiểm; thay API URL; chấm rubric độc lập trên output ẩn cấu hình. | Viết Figma/UI/build/deploy; bàn giao quyền xem/source/ảnh demo, luyện giải thích trạng thái. |
+| **Thu An** | Frontend | Client v2/capabilities/search; tạo/sửa bằng full request, giữ kết quả cũ khi lỗi; validation/client tests. | Lỗi 422/429/503/504, cancel/stale response; E2E thành công/thiếu/lỗi/replan; nhãn fixture. | E2E 12 ca, quota/timeout/cold start và giữ kết quả cũ; chấm rubric độc lập, lưu điểm ban đầu/lý do thống nhất. | Viết flow/API integration/E2E; bàn giao lệnh chạy, demo và xử lý lỗi người dùng. |
+| **Khánh Hưng** | Backend | Budget manifest/calc quantity/unit/ranges, missing-vs-zero; test group/room/night/meal; đóng gói RAG FTS5 tối thiểu. | Budget repair/upper-budget; không bỏ nghĩa vụ chi phí; RAG normalization/BM25/citation/abstention; cost fixtures/retrieval gold. | Budget coverage/source-supported claims/recall/abstention; M0/M1 cùng facts; sửa và regression, giữ corpus khóa. | Viết Budget/RAG/công thức/giả định/license; bàn giao corpus/index/test/evidence, chuẩn hóa trích dẫn. |
+
+## Đánh giá, nghiệm thu và bàn giao
+
+Các nội dung đánh giá toàn kỳ dưới đây là yêu cầu thiết kế/khung tham khảo, chưa giao thực hiện trong sprint tuần này.
+
+- Chuẩn bị fixtures, expected invariants/oracle từ **Sprint 2**; cuối **Sprint 3** khóa cases/facts/corpus/gold/model/config/manifest trước benchmark. Theo [12 cases](../evaluation/cases-v1.md), [protocol](../evaluation/protocol-v1.md) và [traceability](../srs/traceability-v1.md), giữ cùng facts/calculator/validator cho H/L/M0/M1.
+- Sprint 4: H chạy 12 ca một lần; L/M0/M1 mỗi cấu hình 12 ca × 3 = **120 lượt danh nghĩa tổng cộng**. Giữ mọi lỗi/quota/timeout; useful success chỉ trên các ca đủ dữ liệu theo protocol. Quang Huy và Thu An chấm độc lập ẩn cấu hình. Live smoke báo riêng.
+- Giới hạn v1: tổng HTTP≤32 gồm model/token-count/retries; model generation≤5 là tập con, tokens≤16.000; warm deadline 90 giây, tối đa 2 plan đồng thời; ≤6 POI queries, tối đa 2 repair, quota thực thấp hơn thắng. Owner kiểm counters không reset khi repair.
+- Coverage: Hướng FR-05/07 và NFR-03/06; Đức Huy FR-04/05; Nguyễn Huy FR-01/02/03/11 và V-01/02/03/04; Hưng FR-06/09; Quang Huy/Thu An FR-01/02/08/10/11 và UI/E2E; cả nhóm cung cấp bằng chứng NFR-05/07. Đối chiếu V-01–V-06 ngoài benchmark về tài khoản, host, provider, privacy, DI/resource và tái lập; các ID này không tạo bảng trạng thái thứ hai.
+- Owner bàn giao đầu ra chính cùng lệnh/cách kiểm và kết quả thật cho Hướng; code có test phù hợp, tài liệu có nguồn/giả định. Fixture/estimate/live phân biệt rõ. Chưa có bằng chứng thì giữ trạng thái phù hợp; ngày kế hoạch không tự đóng task.
+- Tiếp tục triển khai local/fake khi chờ tài khoản; live/deploy/CI online theo CONFIRMATIONS. Mỗi người viết báo cáo phần mình và luyện vấn đáp; từ 11/12 ưu tiên sửa thiết yếu và kiểm gói nộp.
 
 ## Nhật ký bằng chứng khởi tạo — snapshot lịch sử 04/10/2026
 
 | Hạng mục | Bằng chứng đã có trong working tree | Chưa được phép kết luận |
 | --- | --- | --- |
 | P0/P1 tài liệu | [Phạm vi MVP](../scope/mvp-v0.md), [ADR-001](../architecture/adr-001-zero-cost-portable.md), [API contract v0](../architecture/api-contract-v0.md) là bản nháp có thể review. | Chưa có chữ ký/duyệt của cả nhóm, chưa có kết quả HeiGIT/Gemini live. |
-| Backend P1 spike | [`backend/README.md`](../../backend/README.md) và mã FastAPI/Pydantic/LangGraph có fixture dev/test; Python 3.13 local **19 tests passed**, Ruff lint và format check pass. Mặc định live trả `503` vì chưa có adapter thật. | Chưa có HeiGIT/Gemini/RAG/replan/UI; Docker daemon trên máy khởi tạo chưa chạy nên chưa build image. Khánh Hưng là owner ở snapshot 04/10; từ 06/10 nền backend chuyển Quang Huy, graph chuyển Thu An theo P1-07/P1-02, vẫn chờ nhận việc và Hướng duyệt. |
+| Backend P1 spike | [`backend/README.md`](../../backend/README.md) và mã FastAPI/Pydantic/LangGraph có fixture dev/test; Python 3.13 local **19 tests passed**, Ruff lint và format check pass. Mặc định live trả `503` vì chưa có adapter thật. | Chưa có HeiGIT/Gemini/RAG/replan/UI; Docker daemon trên máy khởi tạo chưa chạy nên chưa build image. Owner ở snapshot 04/10 là Khánh Hưng; snapshot 06/10 chuyển nền backend sang Quang Huy, graph sang Thu An. **Đây là phân công lịch sử**: từ 11/10 P1-07 thuộc Nguyễn Huy, P1-02 thuộc Hướng theo bảng hiện hành; trạng thái vẫn chờ nhận việc và Hướng duyệt. |
 | Seminar S1 | Repo `seminar/` riêng đã có `outline.md`, `demo/` và workflow ở gốc repo. Trên máy khởi tạo: `python -m pytest -q` trong `seminar/demo` cho **11 passed**; chạy riêng `examples/bug_reproduction.py` cho **1 failed có chủ đích**. | Chưa có slide/báo cáo nộp, chưa chạy trên máy thứ hai, chưa có GitHub Actions run online; owner và người duyệt cuối chưa xác nhận. |
 | Hai repo GitHub | Tại snapshot 04/10, `project/` và `seminar/` có remote, `main`/`develop` và đều **private**; thay đổi lúc đó còn ở local. Ngày 05/10 các bản nháp đã được push lên `develop`, có draft PR sang `main`. | Không suy CI đạt, các task đã được owner nhận hoặc cả nhóm đã đọc được tài liệu. Cần G-03 kiểm quyền và quota/spending limit private Actions trước khi chạy. |
 | Dữ liệu/triển khai | Chưa thấy key/cấu hình provider trong repo; Docker CLI có nhưng daemon trên máy khởi tạo chưa chạy. | Không tuyên bố demo live, deploy, độ phủ toàn quốc hay điều kiện 0đ của tài khoản đã được xác minh. |
 
 Khi owner nhận việc hoặc Hướng xác nhận kết quả, ghi ngày, link PR/run/biên bản vào đúng task; không xóa các giới hạn đã quan sát để làm đẹp tiến độ.
+
+## Đối chiếu tài liệu và mã cục bộ — 14/10/2026
+
+- [Word tuần 13–20/10](SPRINT_TUAN_13_20_10_2026.docx) và [PDF 6 trang](SPRINT_TUAN_13_20_10_2026.pdf) cùng phân công hiện hành. Đồng bộ S-03 với bảng ít nhất 5 ca test; P0-03 với ít nhất 2 request một chiều/khứ hồi và 4 tình huống phản hồi/mock. [Brief Thu An](../clarifying_md/Thu_An_Sprint1.md) giải thích gói bàn giao. Hai task giữ trạng thái `Chưa nhận` cho đến khi có xác nhận/bằng chứng.
+- Đọc [`backend/app/main.py`](../../backend/app/main.py) thấy `/healthz` và hai endpoint `/api/v1`; [`planning_graph.py`](../../backend/app/agents/planning_graph.py) vẫn nối 4 node một lượt. `frontend/` hiện chỉ có `.gitkeep` trong các thư mục con, `seminar/slides/` chỉ có `.gitkeep`. Đây là bằng chứng cục bộ về phần nền, chưa xác nhận API v2, frontend MVP hoặc slide hoàn chỉnh.
+- Local HEAD đồ án `a5e68bd`, seminar `a669abe`; các thiết kế v1 và nhiều thay đổi tài liệu hiện còn trong working tree. Bản local cần được chia sẻ đúng phiên bản khi giao việc; trạng thái GitHub, lời mời và CI được đối chiếu riêng tại CONFIRMATIONS. Lượt rà soát này chỉ đọc tài liệu/mã, không chạy test/build hoặc kiểm remote; các số test lịch sử ở trên giữ nguyên ngày kiểm ban đầu.

@@ -1,0 +1,9 @@
+{
+  "request_id": "err-500-internal",
+  "error": {
+    "code": "INTERNAL_ERROR",
+    "message": "Đã xảy ra lỗi máy chủ ngoài dự kiến, vui lòng thử lại sau.",
+    "retryable": true,
+    "details": null
+  }
+}

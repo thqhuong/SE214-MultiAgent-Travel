@@ -6,8 +6,12 @@
 - **Mã nhiệm vụ:** `P0-03` (Kế hoạch Sprint tuần 13/10 – 20/10/2026)
 - **Tài liệu tham chiếu:** [mvp-v1.md](../scope/mvp-v1.md), [trip-domain-v1.md](../srs/trip-domain-v1.md), [api-contract-v1.md](api-contract-v1.md)
 
+> [!IMPORTANT]
+> **Tài liệu đặc tả nghiệp vụ & flow Frontend v1 chính thức (Task P0-03)** do Nguyễn Ngọc Thu An lập ngày 15/10/2026, đối chiếu và nghiệm thu ngày 19/10/2026. Ứng dụng prototype thực thi tương ứng đặt tại thư mục [`frontend/`](../../frontend/) (React 18 + TypeScript + Vite).
+
 > [!NOTE]
 > **Dữ liệu giả lập — chưa gọi API live.** Mọi JSON trong tài liệu này là fixture thiết kế, API đích là `/api/v2` (`POST /api/v2/plans`). Backend hiện có vẫn là spike `/api/v1`. Tuần này chỉ dừng ở thiết kế tài liệu và dữ liệu mẫu, chưa lập trình kết nối thật.
+
 
 ---
 
@@ -609,3 +613,14 @@ Hai Request, ba Response 200 và phong bì 422 trong tài liệu này dùng đú
 2. Với kế hoạch bất khả thi trong fixture, `termination_reason = "no_progress"` và `repair_rounds = 0` (bất khả thi ngay từ ma trận tuyến thô sơ bộ, không phát sinh vòng sửa); cần xác nhận cách chọn lý do dừng chuẩn với Coordinator.
 3. Ví dụ địa danh mơ hồ "Tân Phú" (ca test C-07) cần kiểm tra danh sách gợi ý thực tế từ Geocoder adapter của OpenRouteService.
 4. Ghi chú về Render Free (ngủ 15 phút, khởi động 30–50 giây) là kinh nghiệm hạ tầng, không nằm trong hợp đồng API.
+
+---
+
+## 5.4. Ghi chú tiếp nhận & Đánh giá của Trưởng nhóm (19/10/2026 — Quốc Hướng)
+
+1. **Nghiệm thu tài liệu:** Bản đặc tả này được phê duyệt làm **chuẩn đặc tả nghiệp vụ & flow Frontend v1 chính thức** cho toàn bộ đồ án SE214 (nhiệm vụ `P0-03`).
+2. **Đồng bộ ứng dụng mẫu:** Toàn bộ flow người dùng (Edit Drawer, Radio Disambiguation Modal, Stepper 3 bước với nút Hủy, bảo toàn kết quả cũ khi lỗi và validation) đã được lập trình hoàn chỉnh trong prototype React tại thư mục `frontend/`, kiểm tra `bun run build` đạt 0 lỗi.
+3. **Cơ chế gợi ý địa danh mơ hồ (422):** Thống nhất dùng schema `suggestions: [{query, province, label}]` để vừa map trực tiếp vào `LocationQuery` của request, vừa hiển thị nhãn thân thiện cho người dùng, đồng thời không để lộ tọa độ thô chưa xác thực ở phong bì lỗi.
+4. **Mã vi phạm (Violations):** Xác nhận 3 mã `BUDGET_EXCEEDED`, `MAX_DAILY_TRAVEL_EXCEEDED`, `DAY_WINDOW_EXCEEDED` là mã vi phạm làm việc hợp lệ trong Sprint 1; sẽ được cập nhật chính thức vào danh mục mã miền tại `trip-domain-v1.md` ở Sprint 2.
+5. **Tags sở thích:** Giữ nguyên 6 thẻ chuẩn tương ứng 1:1 với enum Pydantic (`culture`, `food`, `nature`, `relaxation`, `family`, `adventure`), sử dụng nhãn hiển thị tiếng Việt ngắn gọn của bản thiết kế Figma.
+

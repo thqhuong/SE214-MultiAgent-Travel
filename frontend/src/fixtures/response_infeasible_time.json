@@ -1,0 +1,500 @@
+{
+  "request_id": "fixture-plan-003",
+  "generated_at": "2026-10-16T08:00:00+07:00",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "complete",
+  "feasibility": "infeasible",
+  "data_mode": "fixture",
+  "resolved_locations": {
+    "origin": {
+      "place_id": "P-HN",
+      "name": "Hà Nội (fixture)",
+      "province": "Hà Nội",
+      "country_code": "VN",
+      "coordinates": [
+        105.85,
+        21.03
+      ],
+      "source_ids": [
+        "S-GEO"
+      ]
+    },
+    "destination": {
+      "place_id": "P-SP",
+      "name": "Sa Pa (fixture)",
+      "province": "Lào Cai",
+      "country_code": "VN",
+      "coordinates": [
+        103.84,
+        22.34
+      ],
+      "source_ids": [
+        "S-GEO"
+      ]
+    },
+    "relation": "cross_province"
+  },
+  "transport": {
+    "intercity": {
+      "requested_mode": "car",
+      "selected_mode": "car",
+      "route_support": "supported",
+      "reason": "Thời gian ô tô liên tỉnh từ fixture có nhãn."
+    },
+    "local": {
+      "requested_mode": "car",
+      "selected_mode": "car",
+      "route_support": "not_applicable",
+      "reason": "Lịch ứng viên chỉ có hai chặng liên tỉnh."
+    }
+  },
+  "days": [
+    {
+      "day_number": 1,
+      "date": null,
+      "stops": [
+        {
+          "stop_id": "D1-S1",
+          "kind": "origin_anchor",
+          "place_id": "P-HN",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Hà Nội (fixture) — xuất phát",
+          "coordinates": [
+            105.85,
+            21.03
+          ],
+          "arrival_time": "08:00",
+          "departure_time": "08:00",
+          "visit_minutes": 0,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": [
+            "S-GEO"
+          ],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D1-S2",
+          "kind": "destination_anchor",
+          "place_id": "P-SP",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Sa Pa (fixture) — điểm đến",
+          "coordinates": [
+            103.84,
+            22.34
+          ],
+          "arrival_time": "13:45",
+          "departure_time": "13:45",
+          "visit_minutes": 0,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": [
+            "S-GEO"
+          ],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D1-S3",
+          "kind": "origin_anchor",
+          "place_id": "P-HN",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Hà Nội (fixture) — kết thúc",
+          "coordinates": [
+            105.85,
+            21.03
+          ],
+          "arrival_time": "19:30",
+          "departure_time": "19:30",
+          "visit_minutes": 0,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": [
+            "S-GEO"
+          ],
+          "assumption_ids": []
+        }
+      ],
+      "legs": [
+        {
+          "leg_id": "L1",
+          "from_stop_id": "D1-S1",
+          "to_stop_id": "D1-S2",
+          "scope": "intercity",
+          "mode": "car",
+          "route_support": "supported",
+          "distance_meters": 320000,
+          "duration_minutes_range": {
+            "lower": 300,
+            "upper": 330
+          },
+          "buffer_minutes": 15,
+          "departure_time": "08:00",
+          "arrival_time": "13:45",
+          "source_ids": [
+            "S-ROUTE"
+          ],
+          "assumption_ids": [
+            "A-ROAD-TRAVEL",
+            "A-BUFFER"
+          ]
+        },
+        {
+          "leg_id": "L2",
+          "from_stop_id": "D1-S2",
+          "to_stop_id": "D1-S3",
+          "scope": "intercity",
+          "mode": "car",
+          "route_support": "supported",
+          "distance_meters": 320000,
+          "duration_minutes_range": {
+            "lower": 300,
+            "upper": 330
+          },
+          "buffer_minutes": 15,
+          "departure_time": "13:45",
+          "arrival_time": "19:30",
+          "source_ids": [
+            "S-ROUTE"
+          ],
+          "assumption_ids": [
+            "A-ROAD-TRAVEL",
+            "A-BUFFER"
+          ]
+        }
+      ]
+    }
+  ],
+  "budget": {
+    "items": [
+      {
+        "cost_id": "C-OUT",
+        "category": "transport",
+        "basis_refs": [
+          "L1"
+        ],
+        "required": true,
+        "quantity": 1,
+        "unit": "group_leg",
+        "unit_price_range_vnd": {
+          "lower": 1700000,
+          "upper": 2000000
+        },
+        "amount_range_vnd": {
+          "lower": 1700000,
+          "upper": 2000000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-CATALOG"
+        ],
+        "assumption_ids": [
+          "A-CAR-EXPENSE"
+        ]
+      },
+      {
+        "cost_id": "C-RETURN",
+        "category": "transport",
+        "basis_refs": [
+          "L2"
+        ],
+        "required": true,
+        "quantity": 1,
+        "unit": "group_leg",
+        "unit_price_range_vnd": {
+          "lower": 1700000,
+          "upper": 2000000
+        },
+        "amount_range_vnd": {
+          "lower": 1700000,
+          "upper": 2000000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-CATALOG"
+        ],
+        "assumption_ids": [
+          "A-CAR-EXPENSE"
+        ]
+      },
+      {
+        "cost_id": "C-LOCAL",
+        "category": "transport",
+        "basis_refs": [],
+        "required": true,
+        "quantity": 0,
+        "unit": "group_trip",
+        "unit_price_range_vnd": null,
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "not_applicable",
+        "source_ids": [],
+        "assumption_ids": [
+          "A-NO-LOCAL"
+        ]
+      },
+      {
+        "cost_id": "C-STAY",
+        "category": "stay",
+        "basis_refs": [],
+        "required": true,
+        "quantity": 0,
+        "unit": "room_night",
+        "unit_price_range_vnd": null,
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "not_applicable",
+        "source_ids": [],
+        "assumption_ids": [
+          "A-NO-NIGHT"
+        ]
+      },
+      {
+        "cost_id": "C-FOOD",
+        "category": "food",
+        "basis_refs": [],
+        "required": true,
+        "quantity": 6,
+        "unit": "person_meal",
+        "unit_price_range_vnd": {
+          "lower": 80000,
+          "upper": 100000
+        },
+        "amount_range_vnd": {
+          "lower": 480000,
+          "upper": 600000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-CATALOG"
+        ],
+        "assumption_ids": [
+          "A-MEAL-ESTIMATE"
+        ]
+      },
+      {
+        "cost_id": "C-ACTIVITY",
+        "category": "activity",
+        "basis_refs": [],
+        "required": true,
+        "quantity": 0,
+        "unit": "person_visit",
+        "unit_price_range_vnd": null,
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "not_applicable",
+        "source_ids": [],
+        "assumption_ids": [
+          "A-NO-ACTIVITY"
+        ]
+      },
+      {
+        "cost_id": "C-OTHER",
+        "category": "other",
+        "basis_refs": [],
+        "required": true,
+        "quantity": 0,
+        "unit": "group_trip",
+        "unit_price_range_vnd": null,
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "not_applicable",
+        "source_ids": [],
+        "assumption_ids": [
+          "A-NO-OTHER"
+        ]
+      }
+    ],
+    "quantity_basis": {
+      "room_count": 1,
+      "nights": 0,
+      "person_meals": 6
+    },
+    "manifest_complete": true,
+    "missing_cost_ids": [],
+    "known_subtotal_range_vnd": {
+      "lower": 3880000,
+      "upper": 4600000
+    },
+    "total_range_vnd": {
+      "lower": 3880000,
+      "upper": 4600000
+    },
+    "within_budget": true
+  },
+  "sources": [
+    {
+      "id": "S-GEO",
+      "provider": "benchmark-fixture",
+      "kind": "geocoding",
+      "url": null,
+      "retrieved_at": "2026-10-16T07:59:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Dữ liệu synthetic dùng thiết kế UI/Figma; không phải geocode live.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-ROUTE",
+      "provider": "benchmark-fixture",
+      "kind": "route",
+      "url": null,
+      "retrieved_at": "2026-10-16T07:59:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Thời gian/quãng đường synthetic có nhãn fixture.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-CATALOG",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-16T07:59:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Định mức chi phí ước tính, không phải báo giá thị trường.",
+      "provenance_mode": "catalog"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-ROAD-TRAVEL",
+      "kind": "timing",
+      "text": "Thời gian chạy ô tô một chiều theo fixture là 300–330 phút; dùng cận trên 330 phút.",
+      "source_ids": [
+        "S-ROUTE"
+      ]
+    },
+    {
+      "assumption_id": "A-BUFFER",
+      "kind": "timing",
+      "text": "Dành thêm 15 phút đệm cho mỗi chặng có di chuyển.",
+      "source_ids": []
+    },
+    {
+      "assumption_id": "A-CAR-EXPENSE",
+      "kind": "price",
+      "text": "Ước tính xăng xe và phí cao tốc mỗi chiều 1.700.000–2.000.000 VNĐ theo giả định fixture.",
+      "source_ids": [
+        "S-CATALOG"
+      ]
+    },
+    {
+      "assumption_id": "A-NO-LOCAL",
+      "kind": "not_applicable",
+      "text": "Lịch ứng viên chỉ có hai chặng liên tỉnh đi và về, không phát sinh di chuyển trong địa phương.",
+      "source_ids": []
+    },
+    {
+      "assumption_id": "A-NO-NIGHT",
+      "kind": "not_applicable",
+      "text": "Chuyến đi 1 ngày có 0 đêm lưu trú.",
+      "source_ids": []
+    },
+    {
+      "assumption_id": "A-MEAL-ESTIMATE",
+      "kind": "price",
+      "text": "2 người × 1 ngày × 3 bữa = 6 suất; 80.000–100.000 VNĐ/suất theo fixture.",
+      "source_ids": [
+        "S-CATALOG"
+      ]
+    },
+    {
+      "assumption_id": "A-NO-ACTIVITY",
+      "kind": "not_applicable",
+      "text": "Lịch ứng viên không còn thời gian cho hoạt động tham quan.",
+      "source_ids": []
+    },
+    {
+      "assumption_id": "A-NO-OTHER",
+      "kind": "not_applicable",
+      "text": "Fixture không có phí khác; không áp kết luận này cho chuyến live.",
+      "source_ids": []
+    }
+  ],
+  "rag_citations": [],
+  "explanations": [
+    {
+      "explanation_id": "E1",
+      "text": "Kế hoạch không khả thi: hai chặng đi và về mất 690 phút (2 × (330 phút chạy + 15 phút đệm)), vượt trần di chuyển 240 phút/ngày và kết thúc lúc 19:30, muộn hơn giờ kết thúc ngày 18:00. Bạn có thể tăng số ngày lên 2 hoặc chọn điểm đến gần hơn.",
+      "source_ids": [
+        "S-ROUTE"
+      ],
+      "citation_ids": [],
+      "assumption_ids": [
+        "A-ROAD-TRAVEL",
+        "A-BUFFER"
+      ]
+    }
+  ],
+  "validation": {
+    "candidate_id": "CP-3",
+    "feasibility": "infeasible",
+    "violations": [
+      {
+        "code": "MAX_DAILY_TRAVEL_EXCEEDED",
+        "affected_refs": [
+          "L1",
+          "L2"
+        ],
+        "observed": {
+          "travel_minutes_upper": 690
+        },
+        "limit": {
+          "max_daily_travel_minutes": 240
+        },
+        "message": "Tổng thời gian di chuyển 690 phút vượt trần 240 phút/ngày."
+      },
+      {
+        "code": "DAY_WINDOW_EXCEEDED",
+        "affected_refs": [
+          "D1-S3"
+        ],
+        "observed": {
+          "end_time": "19:30"
+        },
+        "limit": {
+          "day_end": "18:00"
+        },
+        "message": "Lịch kết thúc lúc 19:30, muộn hơn giờ kết thúc ngày 18:00."
+      }
+    ],
+    "unknowns": [],
+    "soft_score": {
+      "interest_match": 0.0,
+      "travel_minutes_upper": 690,
+      "budget_upper_vnd": 4600000
+    }
+  },
+  "warnings": [
+    {
+      "code": "FIXTURE_DATA",
+      "message": "Ví dụ thiết kế dùng dữ liệu synthetic; không phải kết quả live.",
+      "affected_refs": []
+    },
+    {
+      "code": "PLAN_INFEASIBLE",
+      "message": "Chuyến đi không thể thực hiện trong 1 ngày bằng ô tô với các ràng buộc hiện tại.",
+      "affected_refs": [
+        "L1",
+        "L2"
+      ]
+    }
+  ],
+  "resource_usage": {
+    "external_http_calls": 0,
+    "model_calls": 0,
+    "total_tokens": 0,
+    "elapsed_ms": 20,
+    "repair_rounds": 0,
+    "termination_reason": "no_progress"
+  }
+}

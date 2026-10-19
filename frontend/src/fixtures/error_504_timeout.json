@@ -1,0 +1,12 @@
+{
+  "request_id": "err-504-timeout",
+  "error": {
+    "code": "REQUEST_DEADLINE_EXCEEDED",
+    "message": "Quá thời gian xử lý yêu cầu (vượt quá warm deadline 90 giây) hoặc dịch vụ định tuyến phản hồi chậm. Vui lòng gửi lại yêu cầu.",
+    "retryable": true,
+    "details": {
+      "timeout_limit_seconds": 90,
+      "elapsed_seconds": 91.4
+    }
+  }
+}

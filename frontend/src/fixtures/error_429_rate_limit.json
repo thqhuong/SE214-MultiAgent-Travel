@@ -1,0 +1,12 @@
+{
+  "request_id": "err-429-rate-limit",
+  "error": {
+    "code": "REQUEST_LIMIT_REACHED",
+    "message": "Hệ thống đang phục vụ tối đa lượt tạo kế hoạch đồng thời (tối đa 2 plan đồng thời). Vui lòng thử lại sau giây lát.",
+    "retryable": true,
+    "details": {
+      "retry_after_seconds": 30,
+      "max_concurrent_plans": 2
+    }
+  }
+}

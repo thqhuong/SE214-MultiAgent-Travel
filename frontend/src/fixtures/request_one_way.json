@@ -1,0 +1,41 @@
+{
+  "origin": {
+    "query": "Đà Nẵng",
+    "province": "Đà Nẵng"
+  },
+  "destination": {
+    "query": "Hội An",
+    "province": "Quảng Nam"
+  },
+  "trip_type": "one_way",
+  "days": 1,
+  "travelers": 2,
+  "budget_vnd": 1500000,
+  "interests": [
+    "culture",
+    "food"
+  ],
+  "transport": {
+    "intercity": {
+      "preference": "motorbike",
+      "label": null
+    },
+    "local": {
+      "preference": "walk",
+      "label": null
+    }
+  },
+  "constraints": {
+    "day_start": "08:30",
+    "day_end": "17:30",
+    "max_daily_travel_minutes": 180,
+    "transfer_buffer_minutes": 10,
+    "min_break_minutes_per_day": 60
+  },
+  "cost_preferences": {
+    "room_people": 2,
+    "meals_per_person_per_day": 2
+  },
+  "price_assumptions": null,
+  "start_date": null
+}

@@ -1,0 +1,229 @@
+{
+  "request_id": "plan-partial-unverified-001",
+  "generated_at": "2026-10-18T14:15:00+07:00",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "partial",
+  "feasibility": "unverified",
+  "data_mode": "fixture",
+  "resolved_locations": {
+    "origin": {
+      "place_id": "P-DN",
+      "name": "Đà Nẵng",
+      "province": "Đà Nẵng",
+      "country_code": "VN",
+      "coordinates": [108.2022, 16.0544],
+      "source_ids": ["S-GEO"]
+    },
+    "destination": {
+      "place_id": "P-HA",
+      "name": "Hội An",
+      "province": "Quảng Nam",
+      "country_code": "VN",
+      "coordinates": [108.3380, 15.8801],
+      "source_ids": ["S-GEO"]
+    },
+    "relation": "cross_province"
+  },
+  "transport": {
+    "intercity": {
+      "requested_mode": "motorbike",
+      "selected_mode": "motorbike",
+      "route_support": "supported",
+      "reason": "Tuyến đường ven biển Đà Nẵng – Hội An phù hợp cho xe máy."
+    },
+    "local": {
+      "requested_mode": "walk",
+      "selected_mode": "walk",
+      "route_support": "supported",
+      "reason": "Phố cổ Hội An cấm xe cơ giới theo khung giờ, đi bộ là phương thức bắt buộc."
+    }
+  },
+  "days": [
+    {
+      "day_number": 1,
+      "date": null,
+      "theme": "Khám phá phố cổ Hội An",
+      "stops": [
+        {
+          "stop_id": "D1-S1",
+          "kind": "origin_anchor",
+          "place_id": "P-DN",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Khởi hành tại Đà Nẵng",
+          "coordinates": [108.2022, 16.0544],
+          "arrival_time": "08:30",
+          "departure_time": "08:45",
+          "visit_minutes": 15,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": ["S-GEO"],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D1-S2",
+          "kind": "poi",
+          "place_id": null,
+          "poi_id": "POI-CHUA-CAU",
+          "location_ref_stop_id": null,
+          "name": "Chùa Cầu Hội An",
+          "coordinates": [108.3262, 15.8771],
+          "arrival_time": "09:45",
+          "departure_time": "10:45",
+          "visit_minutes": 60,
+          "visit_minutes_range": {"lower": 45, "upper": 90},
+          "opening_hours": "07:00 - 21:00",
+          "source_ids": ["S-POI"],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D1-S3",
+          "kind": "poi",
+          "place_id": null,
+          "poi_id": "POI-LAN-GOM",
+          "location_ref_stop_id": null,
+          "name": "Làng gốm Thanh Hà (Chưa xác minh mở cửa)",
+          "coordinates": [108.3039, 15.8808],
+          "arrival_time": "14:00",
+          "departure_time": "15:30",
+          "visit_minutes": 90,
+          "visit_minutes_range": {"lower": 60, "upper": 120},
+          "opening_hours": null,
+          "source_ids": ["S-POI"],
+          "assumption_ids": ["A-UNVERIFIED-HOURS"]
+        }
+      ],
+      "legs": [
+        {
+          "leg_id": "L1",
+          "from_stop_id": "D1-S1",
+          "to_stop_id": "D1-S2",
+          "scope": "intercity",
+          "mode": "motorbike",
+          "route_support": "supported",
+          "distance_meters": 30000,
+          "duration_minutes_range": {"lower": 45, "upper": 60},
+          "buffer_minutes": 15,
+          "departure_time": "08:45",
+          "arrival_time": "09:45",
+          "source_ids": ["S-ROUTE"],
+          "assumption_ids": []
+        }
+      ]
+    }
+  ],
+  "budget": {
+    "items": [
+      {
+        "cost_id": "C-TRANSPORT",
+        "category": "transport",
+        "name": "Thuê xe máy & xăng xe",
+        "basis_refs": ["L1"],
+        "required": true,
+        "quantity": 1,
+        "unit": "1 xe / ngày",
+        "unit_price_range_vnd": {"lower": 150000, "upper": 200000},
+        "amount_range_vnd": {"lower": 150000, "upper": 200000},
+        "evidence_level": "estimate",
+        "source_ids": ["S-PRICE"],
+        "assumption_ids": []
+      },
+      {
+        "cost_id": "C-TICKET-GOM",
+        "category": "activity",
+        "name": "Vé tham quan Làng gốm Thanh Hà",
+        "basis_refs": ["D1-S3"],
+        "required": true,
+        "quantity": null,
+        "unit": "người",
+        "unit_price_range_vnd": null,
+        "amount_range_vnd": null,
+        "evidence_level": "unavailable",
+        "source_ids": [],
+        "assumption_ids": ["A-PRICE-MISSING"]
+      }
+    ],
+    "quantity_basis": {
+      "room_count": 0,
+      "nights": 0,
+      "person_meals": 4
+    },
+    "manifest_complete": false,
+    "missing_cost_ids": ["C-TICKET-GOM"],
+    "known_subtotal_range_vnd": {
+      "lower": 150000,
+      "upper": 200000
+    },
+    "total_range_vnd": null,
+    "within_budget": null
+  },
+  "sources": [
+    {
+      "id": "S-GEO",
+      "provider": "openstreetmap",
+      "kind": "geocoding",
+      "url": "https://www.openstreetmap.org",
+      "retrieved_at": "2026-10-18T14:10:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Dữ liệu địa danh OpenStreetMap.",
+      "provenance_mode": "live"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-UNVERIFIED-HOURS",
+      "kind": "timing",
+      "text": "Chưa xác minh được giờ mở cửa thực tế của Làng gốm Thanh Hà theo ngày yêu cầu.",
+      "source_ids": []
+    },
+    {
+      "assumption_id": "A-PRICE-MISSING",
+      "kind": "price",
+      "text": "Khoản chi phí vé tham quan Làng gốm chưa có dữ liệu cập nhật, không tự quy thành 0đ.",
+      "source_ids": []
+    }
+  ],
+  "rag_citations": [],
+  "explanations": [
+    {
+      "explanation_id": "EXP-PARTIAL",
+      "text": "Lịch trình có một số hạng mục chưa xác thực được dữ liệu niêm yết (giờ mở cửa và giá vé làng gốm). Tổng chi phí chưa thể kết luận do còn thiếu khoản bắt buộc.",
+      "source_ids": ["S-GEO"],
+      "citation_ids": [],
+      "assumption_ids": ["A-UNVERIFIED-HOURS", "A-PRICE-MISSING"]
+    }
+  ],
+  "validation": {
+    "candidate_id": "CP-PARTIAL-001",
+    "feasibility": "unverified",
+    "violations": [],
+    "unknowns": [
+      {
+        "code": "MISSING_MANDATORY_COST",
+        "affected_refs": ["C-TICKET-GOM"],
+        "requirement": "Mọi khoản chi phí trong manifest phải có đơn giá và bằng chứng.",
+        "message": "Thiếu dữ liệu chi phí vé vào cổng Làng gốm Thanh Hà."
+      }
+    ],
+    "soft_score": {
+      "interest_match": 0.8,
+      "travel_minutes_upper": 60,
+      "budget_upper_vnd": null
+    }
+  },
+  "warnings": [
+    {
+      "code": "DATA_PARTIAL",
+      "message": "Kế hoạch ở trạng thái chưa hoàn thiện (partial) do thiếu thông tin giá vé một số điểm dừng.",
+      "affected_refs": ["C-TICKET-GOM"]
+    }
+  ],
+  "resource_usage": {
+    "external_http_calls": 5,
+    "model_calls": 1,
+    "total_tokens": 2100,
+    "elapsed_ms": 1800,
+    "repair_rounds": 0,
+    "termination_reason": "accepted"
+  }
+}

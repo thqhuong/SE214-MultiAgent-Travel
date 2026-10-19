@@ -2,8 +2,12 @@
 
 - **Người lập:** Nguyễn Ngọc Thu An (Phụ trách Dữ liệu / RAG / LangGraph)
 - **Ngày lập:** 15/10/2026
-- **Mã nhiệm vụ:** `P1-02` (Kế hoạch Sprint 1 — xem [WORKBOARD.md](../planning/WORKBOARD.md))
+- **Mã nhiệm vụ:** `P1-02` (Ghi chú tiếp nhận v0 — xem [WORKBOARD.md](../planning/WORKBOARD.md))
 - **Tài liệu tham chiếu:** [api-contract-v0.md](api-contract-v0.md), [system-design-v1.md](system-design-v1.md), code hiện có tại `app/agents/planning_graph.py`
+
+> [!NOTE]
+> **Tài liệu phân tích đồ thị lập lịch LangGraph v0** do Thu An thực hiện theo phân công khởi động ngày 06/10/2026. Theo phân công hiện hành ngày 11/10/2026, Thu An chuyên trách mảng Frontend (`P0-03`), nhiệm vụ `P1-02` (LangGraph Coordinator & Graph Repair Loop) do Trưởng nhóm Quốc Hướng chủ trì. Phân tích 4 nút tuần tự trong tài liệu này là cơ sở kỹ thuật chính xác cho việc nâng cấp Coordinator v1 trong Sprint 2.
+
 
 ---
 

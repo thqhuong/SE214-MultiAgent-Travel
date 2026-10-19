@@ -1,0 +1,24 @@
+{
+  "request_id": "err-422-ambiguous-location",
+  "error": {
+    "code": "LOCATION_AMBIGUOUS",
+    "message": "Địa danh 'Hòa Bình' có nhiều kết quả phù hợp. Vui lòng chọn một địa điểm cụ thể để tiếp tục.",
+    "retryable": false,
+    "details": {
+      "field": "destination",
+      "ambiguous_query": "Hòa Bình",
+      "suggestions": [
+        {
+          "query": "Hòa Bình",
+          "province": "Hòa Bình",
+          "label": "Thành phố Hòa Bình, Tỉnh Hòa Bình (Vùng Tây Bắc Bộ)"
+        },
+        {
+          "query": "Hòa Bình",
+          "province": "Bạc Liêu",
+          "label": "Huyện Hòa Bình, Tỉnh Bạc Liêu (Đồng bằng sông Cửu Long)"
+        }
+      ]
+    }
+  }
+}
