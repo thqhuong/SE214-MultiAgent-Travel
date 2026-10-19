@@ -1,0 +1,56 @@
+{
+  "origin": {
+    "query": "Chợ Bến Thành",
+    "province": "Thành phố Hồ Chí Minh"
+  },
+  "destination": {
+    "query": "Bến Ninh Kiều",
+    "province": "Cần Thơ"
+  },
+  "trip_type": "one_way",
+  "days": 5,
+  "travelers": 4,
+  "budget_vnd": 15000000,
+  "interests": [
+    "food",
+    "culture"
+  ],
+  "transport": {
+    "intercity": {
+      "preference": "car",
+      "label": null
+    },
+    "local": {
+      "preference": "motorbike",
+      "label": null
+    }
+  },
+  "constraints": {
+    "day_start": "08:00",
+    "day_end": "18:00",
+    "max_daily_travel_minutes": 300,
+    "transfer_buffer_minutes": 15,
+    "min_break_minutes_per_day": 60
+  },
+  "cost_preferences": {
+    "room_people": 2,
+    "meals_per_person_per_day": 3
+  },
+  "price_assumptions": {
+    "food_per_person_meal_vnd": {
+      "range_vnd": {
+        "lower": 80000,
+        "upper": 100000
+      },
+      "assumption": "Ước tính suất ăn trung bình tại Cần Thơ"
+    },
+    "stay_per_room_night_vnd": {
+      "range_vnd": {
+        "lower": 700000,
+        "upper": 900000
+      },
+      "assumption": "Khách sạn 3 sao khu vực trung tâm thành phố"
+    }
+  },
+  "start_date": "2026-11-02"
+}

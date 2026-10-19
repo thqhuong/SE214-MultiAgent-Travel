@@ -1,0 +1,12 @@
+{
+  "request_id": "err-503-provider-unavailable",
+  "error": {
+    "code": "PROVIDER_UNAVAILABLE",
+    "message": "Dịch vụ dữ liệu bản đồ hoặc POI tạm thời gián đoạn. Vui lòng thử lại sau giây lát.",
+    "retryable": true,
+    "details": {
+      "provider": "openrouteservice",
+      "retry_after_seconds": 15
+    }
+  }
+}

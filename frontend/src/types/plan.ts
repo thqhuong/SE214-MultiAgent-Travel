@@ -305,6 +305,18 @@ export interface ErrorEnvelope {
   error: ApiErrorDetail;
 }
 
+export interface AmbiguitySuggestion {
+  query: string;
+  province: string;
+  label?: string;
+}
+
+export interface ApiError {
+  status: number;
+  data: ErrorEnvelope;
+  retryAfterSeconds?: number;
+}
+
 // UI State Management Types
 export type UIWorkflowState =
   | 'FORM_INPUT'
@@ -312,3 +324,4 @@ export type UIWorkflowState =
   | 'PLANNING_LOADING'
   | 'PLAN_RESULT'
   | 'ERROR_VIEW';
+

@@ -34,20 +34,24 @@ export const Navbar: React.FC<NavbarProps> = ({
               value={currentScenario}
               onChange={(e) => onScenarioChange(e.target.value as MockScenario)}
             >
-              <optgroup label="Kịch bản Hợp lệ (Success)">
-                <option value="complete_feasible">Hà Nội → Ninh Bình (Đầy đủ & Khả thi)</option>
+              <optgroup label="Kịch bản Hợp lệ (HTTP 200)">
+                <option value="complete_feasible">Hà Nội → Ninh Bình (Đầy đủ &amp; Khả thi)</option>
                 <option value="partial_unverified">Đà Nẵng → Hội An (Thiếu dữ liệu giá vé)</option>
               </optgroup>
-              <optgroup label="Kịch bản Vi phạm (Feasibility Violation)">
+              <optgroup label="Kịch bản Vi phạm (Feasibility Violation - HTTP 200)">
                 <option value="infeasible_budget">Hà Nội → Sa Pa (Vượt ngân sách nhóm)</option>
+                <option value="infeasible_time">Hà Nội ↔ Sa Pa 1N (Vượt trần thời gian di chuyển)</option>
                 <option value="no_data">Địa danh hẻo lánh (Không có dữ liệu POI)</option>
               </optgroup>
-              <optgroup label="Xử lý Lỗi & Hạ tầng (HTTP Errors)">
+              <optgroup label="Xử lý Lỗi &amp; Hạ tầng (HTTP Errors)">
                 <option value="error_422_ambiguous">Lỗi 422: Địa danh mơ hồ (Cần làm rõ)</option>
                 <option value="error_422_invalid">Lỗi 422: Dữ liệu nhập không hợp lệ</option>
-                <option value="error_429_ratelimit">Lỗi 429: Vượt trần 2 plan đồng thời</option>
+                <option value="error_429_ratelimit">Lỗi 429: Vượt trần 2 plan đồng thời (Retry-After)</option>
                 <option value="error_503_quota">Lỗi 503: Hết hạn ngạch OpenRouteService</option>
+                <option value="error_503_unavailable">Lỗi 503: Dịch vụ bản đồ gián đoạn</option>
+                <option value="error_503_resource_budget">Lỗi 503: Hết hạn mức vòng lặp sửa</option>
                 <option value="error_504_timeout">Lỗi 504: Quá thời gian xử lý (90s)</option>
+                <option value="error_500_internal">Lỗi 500: Lỗi máy chủ ngoài dự kiến</option>
               </optgroup>
             </select>
           </div>

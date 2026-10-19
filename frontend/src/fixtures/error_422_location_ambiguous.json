@@ -7,20 +7,16 @@
     "details": {
       "field": "destination",
       "ambiguous_query": "Hòa Bình",
-      "candidates": [
+      "suggestions": [
         {
-          "place_id": "P-HB-CITY",
-          "name": "Thành phố Hòa Bình",
+          "query": "Hòa Bình",
           "province": "Hòa Bình",
-          "description": "Thành phố trực thuộc tỉnh Hòa Bình, vùng Tây Bắc Bộ",
-          "coordinates": [105.3376, 20.8171]
+          "label": "Thành phố Hòa Bình, Tỉnh Hòa Bình (Vùng Tây Bắc Bộ)"
         },
         {
-          "place_id": "P-HB-BAC-LIEU",
-          "name": "Huyện Hòa Bình",
+          "query": "Hòa Bình",
           "province": "Bạc Liêu",
-          "description": "Huyện thuộc tỉnh Bạc Liêu, vùng Đồng bằng sông Cửu Long",
-          "coordinates": [105.6268, 9.2785]
+          "label": "Huyện Hòa Bình, Tỉnh Bạc Liêu (Đồng bằng sông Cửu Long)"
         }
       ]
     }

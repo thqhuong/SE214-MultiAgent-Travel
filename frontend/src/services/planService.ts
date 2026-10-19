@@ -3,19 +3,23 @@
  * Designed for seamless transition from Sprint 1 (Mock) to Sprint 2 (Live API v2)
  */
 
-import { PlanRequest, PlanResponse, ErrorEnvelope } from '../types/plan';
+import { PlanRequest, PlanResponse, ErrorEnvelope, ApiError } from '../types/plan';
 import { mockFixtures } from '../fixtures';
 
 export type MockScenario =
   | 'complete_feasible'
   | 'partial_unverified'
   | 'infeasible_budget'
+  | 'infeasible_time'
   | 'no_data'
   | 'error_422_invalid'
   | 'error_422_ambiguous'
   | 'error_429_ratelimit'
   | 'error_503_quota'
-  | 'error_504_timeout';
+  | 'error_503_unavailable'
+  | 'error_503_resource_budget'
+  | 'error_504_timeout'
+  | 'error_500_internal';
 
 export interface CapabilitiesResponse {
   status: string;
@@ -113,7 +117,7 @@ class PlanService {
         { place_id: 'P-SP', name: 'Sa Pa', province: 'Lào Cai' },
         { place_id: 'P-DL', name: 'Đà Lạt', province: 'Lâm Đồng' },
         { place_id: 'P-NT', name: 'Nha Trang', province: 'Khánh Hòa' },
-        { place_id: 'P-HCM', name: 'Hồ Chí Minh', province: 'Hồ Chí Minh' },
+        { place_id: 'P-HCM', name: 'Hồ Chí Minh', province: 'Thành phố Hồ Chí Minh' },
         { place_id: 'P-HB-CITY', name: 'Thành phố Hòa Bình', province: 'Hòa Bình' },
         { place_id: 'P-HB-BAC-LIEU', name: 'Huyện Hòa Bình', province: 'Bạc Liêu' },
       ];
@@ -131,12 +135,30 @@ class PlanService {
   /**
    * Generate travel plan (Main Planner endpoint)
    */
-  public async generatePlan(request: PlanRequest, overrideScenario?: MockScenario): Promise<PlanResponse> {
+  public async generatePlan(
+    request: PlanRequest,
+    overrideScenario?: MockScenario,
+    signal?: AbortSignal
+  ): Promise<PlanResponse> {
     const scenario = overrideScenario || this.currentScenario;
 
     if (this.useMock) {
-      // Simulate network / processing delay
-      await new Promise(resolve => setTimeout(resolve, this.mockDelayMs));
+      // Simulate network / processing delay with cancellation support
+      await new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new DOMException('Yêu cầu đã bị hủy', 'AbortError'));
+          return;
+        }
+
+        const timer = setTimeout(() => {
+          resolve();
+        }, this.mockDelayMs);
+
+        signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(new DOMException('Yêu cầu đã bị hủy', 'AbortError'));
+        });
+      });
 
       switch (scenario) {
         case 'complete_feasible':
@@ -160,6 +182,13 @@ class PlanService {
             generated_at: new Date().toISOString(),
           };
 
+        case 'infeasible_time':
+          return {
+            ...mockFixtures.responses.infeasibleTime,
+            request_id: `req-${Date.now()}`,
+            generated_at: new Date().toISOString(),
+          };
+
         case 'no_data':
           return {
             ...mockFixtures.responses.noData,
@@ -168,19 +197,28 @@ class PlanService {
           };
 
         case 'error_422_invalid':
-          throw { status: 422, data: mockFixtures.errors.invalidInput };
+          throw { status: 422, data: mockFixtures.errors.invalidInput } as ApiError;
 
         case 'error_422_ambiguous':
-          throw { status: 422, data: mockFixtures.errors.locationAmbiguous };
+          throw { status: 422, data: mockFixtures.errors.locationAmbiguous } as ApiError;
 
         case 'error_429_ratelimit':
-          throw { status: 429, data: mockFixtures.errors.rateLimit };
+          throw { status: 429, data: mockFixtures.errors.rateLimit, retryAfterSeconds: 30 } as ApiError;
 
         case 'error_503_quota':
-          throw { status: 503, data: mockFixtures.errors.quotaExhausted };
+          throw { status: 503, data: mockFixtures.errors.quotaExhausted } as ApiError;
+
+        case 'error_503_unavailable':
+          throw { status: 503, data: mockFixtures.errors.providerUnavailable, retryAfterSeconds: 15 } as ApiError;
+
+        case 'error_503_resource_budget':
+          throw { status: 503, data: mockFixtures.errors.resourceBudgetExhausted } as ApiError;
 
         case 'error_504_timeout':
-          throw { status: 504, data: mockFixtures.errors.timeout };
+          throw { status: 504, data: mockFixtures.errors.timeout } as ApiError;
+
+        case 'error_500_internal':
+          throw { status: 500, data: mockFixtures.errors.internal } as ApiError;
 
         default:
           return mockFixtures.responses.completeFeasible;
@@ -194,11 +232,19 @@ class PlanService {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(request),
+      signal,
     });
 
     const body = await res.json();
     if (!res.ok) {
-      throw { status: res.status, data: body as ErrorEnvelope };
+      const retryAfterHeader = res.headers.get('Retry-After');
+      const retryAfterSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) || undefined : undefined;
+      const apiErr: ApiError = {
+        status: res.status,
+        data: body as ErrorEnvelope,
+        retryAfterSeconds,
+      };
+      throw apiErr;
     }
 
     return body as PlanResponse;

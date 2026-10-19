@@ -5,6 +5,7 @@ interface PlanningLoadingViewProps {
   destination: string;
   days: number;
   hasPreviousPlan?: boolean;
+  onCancel?: () => void;
 }
 
 export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
@@ -12,26 +13,35 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
   destination,
   days,
   hasPreviousPlan = false,
+  onCancel,
 }) => {
   const [stepIndex, setStepIndex] = useState(0);
 
+  // 3 high-level UX steps (Thu An spec) paired with architectural agents (HƯỚNG design)
   const steps = [
-    { title: 'Coordinator Agent', desc: 'Đang tiếp nhận và phân tích các ràng buộc chuyến đi...' },
-    { title: 'Geocoding & POI Agent', desc: 'Truy xuất tọa độ OpenStreetMap & danh mục điểm tham quan có chứng cứ...' },
-    { title: 'Planning Agent', desc: 'Tính toán chặng di chuyển OpenRouteService và phân bổ thời gian nghỉ...' },
-    { title: 'Budget Agent', desc: 'Xây dựng manifest chi phí (xe, phòng, ăn uống, vé tham quan)...' },
-    { title: 'PlanValidator Code', desc: 'Xác thực độc lập tính khả thi theo ràng buộc ngân sách và timeline...' },
+    {
+      title: 'Tiếp nhận điều kiện chuyến đi',
+      desc: 'Coordinator Agent tiếp nhận và chuẩn hóa các ràng buộc chuyến đi...',
+    },
+    {
+      title: 'Đang đối chiếu địa điểm & chặng di chuyển',
+      desc: 'Geocoding, POI & Planning Agent tìm kiếm điểm tham quan và tính toán ma trận cự ly...',
+    },
+    {
+      title: 'Cân đối chi phí và xây dựng lịch trình',
+      desc: 'Budget Agent & PlanValidator lập manifest chi phí và kiểm định độc lập các ràng buộc...',
+    },
   ];
 
   useEffect(() => {
     const timer = setInterval(() => {
       setStepIndex((prev) => (prev < steps.length - 1 ? prev + 1 : prev));
-    }, 450);
+    }, 600);
     return () => clearInterval(timer);
   }, []);
 
   return (
-    <div style={{ maxWidth: '640px', margin: '60px auto', textAlign: 'center' }}>
+    <div style={{ maxWidth: '640px', margin: '40px auto', textAlign: 'center' }}>
       {hasPreviousPlan && (
         <div
           style={{
@@ -40,17 +50,17 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
             color: 'var(--color-ink-secondary)',
             borderRadius: 'var(--radius-md)',
             padding: '10px 16px',
-            marginBottom: '24px',
+            marginBottom: '20px',
             fontSize: '0.8125rem',
           }}
         >
-          Kế hoạch trước đó đang được lưu tạm thời trong bộ nhớ.
+          Kế hoạch trước đó đang được lưu tạm thời. Nếu lượt tính mới bị lỗi, hệ thống sẽ khôi phục kết quả cũ.
         </div>
       )}
 
-      {/* Architectural Pulse Circle (Zero external libs, pure SVG) */}
-      <div style={{ position: 'relative', width: '72px', height: '72px', margin: '0 auto 24px auto' }}>
-        <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
+      {/* Spinner */}
+      <div style={{ position: 'relative', width: '64px', height: '64px', margin: '0 auto 20px auto' }}>
+        <svg width="64" height="64" viewBox="0 0 72 72" fill="none">
           <circle cx="36" cy="36" r="32" stroke="var(--color-border)" strokeWidth="3" />
           <circle
             cx="36"
@@ -76,14 +86,20 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
         }
       `}</style>
 
-      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
-        Đang Xây Dựng Lịch Trình {days} Ngày
+      <div style={{ marginBottom: '8px' }}>
+        <span className="badge badge-neutral" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          ĐANG XỬ LÝ · MULTI-AGENT
+        </span>
+      </div>
+
+      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.625rem', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
+        Lập Lịch Trình {days} Ngày ({origin} &rarr; {destination})
       </h2>
-      <p style={{ fontSize: '0.9375rem', color: 'var(--color-ink-secondary)', marginBottom: '36px' }}>
-        Tối ưu hóa hành trình từ <strong>{origin}</strong> tới <strong>{destination}</strong>
+      <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>
+        Đang tìm kiếm địa điểm tham quan & tối ưu lịch trình theo ngân sách... Quá trình có thể mất từ 30–90 giây, vui lòng không tải lại trang.
       </p>
 
-      {/* Multi-Agent Sequential Checklist */}
+      {/* Stepper Card */}
       <div
         className="card"
         style={{
@@ -91,9 +107,10 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
           textAlign: 'left',
           backgroundColor: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
+          marginBottom: '20px',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {steps.map((step, idx) => {
             const isDone = idx < stepIndex;
             const isCurrent = idx === stepIndex;
@@ -105,14 +122,14 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: '12px',
-                  opacity: isDone || isCurrent ? 1 : 0.35,
+                  opacity: isDone || isCurrent ? 1 : 0.4,
                   transition: 'opacity 0.2s ease',
                 }}
               >
                 <div
                   style={{
-                    width: '18px',
-                    height: '18px',
+                    width: '22px',
+                    height: '22px',
                     borderRadius: '50%',
                     backgroundColor: isDone ? 'var(--color-ink)' : isCurrent ? 'var(--color-paper-warm)' : 'transparent',
                     border: `1.5px solid ${isDone || isCurrent ? 'var(--color-ink)' : 'var(--color-border)'}`,
@@ -120,7 +137,7 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '10px',
+                    fontSize: '11px',
                     fontWeight: 700,
                     flexShrink: 0,
                     marginTop: '2px',
@@ -132,14 +149,14 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
                 <div style={{ flex: 1 }}>
                   <div
                     style={{
-                      fontSize: '0.875rem',
+                      fontSize: '0.9375rem',
                       fontWeight: 600,
                       color: isCurrent ? 'var(--color-ink)' : 'var(--color-ink-readable)',
                     }}
                   >
                     {step.title}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>
+                  <div style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '2px' }}>
                     {step.desc}
                   </div>
                 </div>
@@ -149,18 +166,23 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
         </div>
       </div>
 
-      <div
-        style={{
-          marginTop: '24px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '8px',
-          fontSize: '0.75rem',
-          color: 'var(--color-ink-muted)',
-        }}
-      >
-        <span>Thời gian chờ tối đa (Warm deadline): 90 giây</span>
+      {/* Cancel Button */}
+      {onCancel && (
+        <div style={{ marginBottom: '16px' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onCancel}
+            style={{ padding: '8px 20px' }}
+          >
+            Hủy yêu cầu
+          </button>
+        </div>
+      )}
+
+      {/* Transparency Note */}
+      <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>
+        Tiến trình mô phỏng tĩnh · Chưa gọi API live · Warm deadline: 90 giây
       </div>
     </div>
   );

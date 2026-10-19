@@ -1,28 +1,31 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PlanRequest } from '../types/plan';
+import { validatePlanRequest } from '../validation/planRequest';
 
 interface ReplanControlBarProps {
   currentRequest: PlanRequest;
   isRecalculating: boolean;
-  replanError: string | null;
   onApplyReplan: (updatedRequest: PlanRequest) => void;
-  onCancel: () => void;
+  onOpenDrawer?: () => void;
 }
 
 export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
   currentRequest,
   isRecalculating,
-  replanError,
   onApplyReplan,
-  onCancel,
+  onOpenDrawer,
 }) => {
   const [budgetVnd, setBudgetVnd] = useState<number>(currentRequest.budget_vnd);
   const [days, setDays] = useState<number>(currentRequest.days);
   const [travelers, setTravelers] = useState<number>(currentRequest.travelers);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
-  const formatVnd = (val: number) => {
-    return new Intl.NumberFormat('vi-VN').format(val) + 'đ';
-  };
+  useEffect(() => {
+    setBudgetVnd(currentRequest.budget_vnd);
+    setDays(currentRequest.days);
+    setTravelers(currentRequest.travelers);
+    setValidationError(null);
+  }, [currentRequest]);
 
   const handleApply = () => {
     const updated: PlanRequest = {
@@ -31,48 +34,43 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
       days,
       travelers,
     };
+
+    const val = validatePlanRequest(updated);
+    if (!val.isValid) {
+      const firstErr = Object.values(val.errors)[0];
+      setValidationError(firstErr || 'Thông số chưa hợp lệ.');
+      return;
+    }
+
+    setValidationError(null);
     onApplyReplan(updated);
   };
 
   return (
-    <div style={{ marginBottom: '24px' }}>
-      {/* If error occurred during recalculation while keeping previous plan */}
-      {replanError && (
+    <div style={{ marginBottom: '20px' }}>
+      {validationError && (
         <div
           style={{
-            backgroundColor: 'var(--color-unverified-bg)',
-            border: '1px solid var(--color-unverified-border)',
+            backgroundColor: 'var(--color-infeasible-bg)',
+            border: '1px solid var(--color-infeasible-border)',
             borderRadius: 'var(--radius-md)',
-            padding: '12px 18px',
-            marginBottom: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '0.875rem',
-            color: 'var(--color-unverified-ink)',
+            padding: '10px 16px',
+            marginBottom: '10px',
+            fontSize: '0.8125rem',
+            color: 'var(--color-infeasible-ink)',
           }}
         >
-          <div>
-            <strong>Lưu ý:</strong> {replanError}
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onCancel}
-            style={{ color: 'var(--color-unverified-ink)', textDecoration: 'underline' }}
-          >
-            Đóng
-          </button>
+          {validationError}
         </div>
       )}
 
       {/* Control Bar */}
-      <div className="replan-bar">
+      <div className="replan-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
         <div className="replan-bar-left">
-          <span>Tinh chỉnh điều kiện:</span>
+          <span>Tinh chỉnh nhanh:</span>
         </div>
 
-        <div className="replan-inputs-row">
+        <div className="replan-inputs-row" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div className="replan-input-group">
             <label>Ngân sách:</label>
             <input
@@ -93,7 +91,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               min={1}
               max={5}
               className="replan-mini-input"
-              style={{ width: '60px' }}
+              style={{ width: '56px' }}
               value={days}
               onChange={(e) => setDays(parseInt(e.target.value) || 1)}
               disabled={isRecalculating}
@@ -107,7 +105,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               min={1}
               max={10}
               className="replan-mini-input"
-              style={{ width: '60px' }}
+              style={{ width: '56px' }}
               value={travelers}
               onChange={(e) => setTravelers(parseInt(e.target.value) || 1)}
               disabled={isRecalculating}
@@ -120,8 +118,19 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
             onClick={handleApply}
             disabled={isRecalculating}
           >
-            {isRecalculating ? 'Đang tính toán lại...' : 'Cập nhật lịch trình'}
+            {isRecalculating ? 'Đang tính toán...' : 'Áp dụng nhanh'}
           </button>
+
+          {onOpenDrawer && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenDrawer}
+              disabled={isRecalculating}
+            >
+              Sửa toàn bộ điều kiện &rarr;
+            </button>
+          )}
         </div>
       </div>
     </div>
