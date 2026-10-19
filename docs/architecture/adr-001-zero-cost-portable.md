@@ -1,11 +1,15 @@
 # ADR-001: Kiến trúc demo 0 đồng và backend có thể đổi host
 
+> **Liên quan v1:** [ADR-002](adr-002-planning-and-agent-design.md) làm rõ agent/validator, semantics chuyến đi và chọn SQLite FTS5 + BM25. Thiết kế v1 đã thống nhất ngày **07/10/2026**; ADR-001 tiếp tục là căn cứ chi phí/host. Backend hiện có là spike v0, chưa triển khai các mở rộng v1.
+
 | Thuộc tính | Giá trị |
 | --- | --- |
 | Ngày | 04/10/2026 |
-| Trạng thái | **Đã chốt về hướng thiết kế; chưa xác nhận tài khoản, quota và vận hành thực tế** |
+| Trạng thái | **Đã thống nhất thiết kế ngày 07/10/2026; chưa triển khai đầy đủ thiết kế v1** |
 | Người quyết định phạm vi/chi phí | Trần Hữu Quốc Hướng, trưởng nhóm |
-| Phạm vi | Đồ án Multi-Agent du lịch SE214, không áp dụng cho seminar hoặc phần thực hành chưa rõ yêu cầu |
+| Phạm vi | Đồ án Multi-Agent du lịch SE214, không áp dụng cho seminar hoặc phần thực hành |
+
+Các thông tin cần xác nhận trước vận hành live được theo dõi tại [CONFIRMATIONS](../planning/CONFIRMATIONS.md); cổng kiểm kỹ thuật ở dưới là điều kiện bắt buộc trước demo.
 
 ## Bối cảnh
 
@@ -15,9 +19,9 @@ Demo phải dùng dữ liệu địa điểm/tuyến từ API ngoài, nhận đi
 
 1. **Frontend:** React + TypeScript + Vite, build tĩnh lên [Cloudflare Pages Free](https://developers.cloudflare.com/pages/platform/limits/). UI/UX được phác thảo trong Figma; Figma không nằm trong runtime.
 2. **Backend:** Python + FastAPI + Pydantic + LangGraph, đóng gói bằng Dockerfile/OCI image tiêu chuẩn lưu trong repo. Host mặc định là [Render Free](https://render.com/docs/free) **chỉ khi tài khoản không thêm phương thức thanh toán**. Image chạy local bằng cùng biến môi trường; Cloud Run chỉ là host thay thế tùy chọn sau một cổng kiểm tra không phát sinh chi phí, không phải dependency bắt buộc.
-3. **Dữ liệu live:** adapter cho geocoding, POI và directions từ [HeiGIT/openrouteservice](https://api.heigit.org/) với Standard API key miễn phí. Backend chuyển kết quả về schema nội bộ, gắn nguồn và thời điểm, giới hạn lượng truy vấn. OpenStreetMap là nguồn nền; giao diện phải [ghi công OSM và giấy phép](https://www.openstreetmap.org/copyright). Chất lượng dữ liệu từng vùng và mode tuyến **chưa được thử**.
+3. **Dữ liệu live:** adapter cho geocoding, POI và directions từ [HeiGIT/openrouteservice](https://api.heigit.org/) với Standard API key miễn phí. Backend chuyển kết quả về schema nội bộ, gắn nguồn và thời điểm, giới hạn lượng truy vấn. OpenStreetMap là nguồn nền; giao diện phải [ghi công OSM và giấy phép](https://www.openstreetmap.org/copyright). Chất lượng dữ liệu từng vùng và mode tuyến phải được kiểm bằng smoke test có bằng chứng trước khi công bố hỗ trợ live.
 4. **LLM:** Gemini Developer API ở [Free tier](https://ai.google.dev/gemini-api/docs/pricing), không bật billing trả phí. Chỉ dùng để tổng hợp/giải thích dựa trên dữ liệu có nguồn; không cho model tự tạo POI, giá thực, giờ mở cửa hay lịch xe. Cấu hình trần token/lượt gọi và xử lý quota/429.
-5. **RAG:** corpus nhỏ, ít biến động, do nhóm viết hoặc có quyền tái sử dụng, đóng gói cùng image dưới dạng index đọc-only (BM25 hoặc SQLite FTS, quyết định chi tiết sau spike). Thiếu tài liệu RAG của một địa phương không loại địa phương đó khỏi sản phẩm. Mỗi trích dẫn có tên nguồn, link, giấy phép/ghi công; [Wikivoyage](https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft) là ứng viên chứ chưa phải corpus đã nhập.
+5. **RAG:** corpus nhỏ, ít biến động, do nhóm viết hoặc có quyền tái sử dụng, đóng gói cùng image dưới dạng index đọc-only. V0 để mở lựa chọn BM25/SQLite FTS; [ADR-002](adr-002-planning-and-agent-design.md) cụ thể hóa thiết kế v1 thành SQLite FTS5 + BM25. Thiếu tài liệu RAG của một địa phương không loại địa phương đó khỏi sản phẩm. Mỗi trích dẫn có tên nguồn, link, giấy phép/ghi công; [Wikivoyage](https://en.wikivoyage.org/wiki/Wikivoyage:Copyleft) chỉ được nhập khi đáp ứng quyền tái sử dụng và ghi công.
 6. **Lưu trạng thái:** không có tài khoản người dùng hay lưu lịch trình server-side ở MVP. Một lượt chạy LangGraph giữ state trong request; khi sửa điều kiện, frontend gửi yêu cầu đã cập nhật và backend lập lại. Không có PostgreSQL, Redis hay dịch vụ Google đặc thù trong đường chạy bắt buộc.
 
 ```mermaid
