@@ -22,10 +22,13 @@
 - **AI và dữ liệu:** LangGraph, Gemini, openrouteservice và RAG cục bộ bằng SQLite FTS5/BM25.
 - **Triển khai dự kiến:** Cloudflare Pages và Render trên gói miễn phí; hỗ trợ chạy local.
 
-Repo hiện có thiết kế v1 và mã backend spike. Giao diện, dữ liệu live và luồng MVP hoàn chỉnh vẫn cần triển khai và nghiệm thu.
+Repo có backend spike `/api/v1` và frontend React dùng dữ liệu mẫu. **Sprint 2 chỉ tập trung đồ án**, hạn chung **03/11/2026**: ghép luồng nhập, lập lịch, tính chi phí và sửa yêu cầu. [Sáu issue và file Word cá nhân](docs/planning/sprint-02/assignments/README.md) là bộ giao việc hiện hành; [kế hoạch ngắn](docs/planning/SPRINT_02.md) giữ các yêu cầu chung.
 
 ## Tài liệu
 
+- [Gói chuẩn bị Sprint 2 và lịch bàn giao](docs/planning/SPRINT_02.md)
+- [Sáu issue được giao và file Word cá nhân](docs/planning/sprint-02/assignments/README.md)
+- [Checklist nghiệm thu Sprint 2](docs/planning/sprint-02/ACCEPTANCE.md)
 - [Đặc tả Frontend v1 & User Flow (P0-03)](docs/architecture/frontend-spec-v1.md)
 - [Hướng dẫn Frontend Prototype (React)](frontend/README.md)
 - [Phân công và tiến độ (WORKBOARD)](docs/planning/WORKBOARD.md)
