@@ -28,7 +28,8 @@ FIELD_HINTS = {
     "buffer 0–60 phút, nghỉ 0–180 phút.",
     "cost_preferences": "Số người/phòng 1–4, số bữa/người/ngày 1–3.",
     "price_assumptions": "Giá giả định cần cận nguyên ≥ 0, lower ≤ upper và mô tả 2–200 ký tự.",
-    "start_date": "Ngày bắt đầu phải theo dạng YYYY-MM-DD.",
+    "start_date": "Ngày bắt đầu phải theo dạng YYYY-MM-DD và ngày cuối chuyến không được "
+    "vượt quá 9999-12-31.",
 }
 
 

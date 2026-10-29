@@ -159,6 +159,47 @@ def test_missing_mode_duration_is_kept_missing_not_replaced_by_car(client):
     assert road_ref and "không dùng làm thời gian" in road_ref[0]["text"]
 
 
+def test_missing_routes_do_not_hide_known_daily_travel_violations(client):
+    body = plan_body(transport=transport("coach"))
+    body["constraints"]["max_daily_travel_minutes"] = 30
+
+    response = client.post("/api/v2/plans", json=body)
+    assert response.status_code == 200
+    plan = response.json()
+    assert plan["feasibility"] == "infeasible"
+    violations = [
+        item for item in plan["validation"]["violations"]
+        if item["code"] == "DAILY_TRAVEL_CAP_EXCEEDED"
+    ]
+    # Each day has three known local legs: 3 * (40 min upper + 15 min buffer).
+    # The missing intercity leg comes first on day 1 and last on day 2.
+    assert {tuple(item["affected_refs"]) for item in violations} == {("D1",), ("D2",)}
+    assert all(item["observed"]["known_travel_minutes_upper"] == 165 for item in violations)
+    assert plan["validation"]["soft_score"]["travel_minutes_upper"] is None
+    assert plan["days"][0]["stops"][1]["arrival_time"] is None
+
+
+@pytest.mark.parametrize("same_place", [False, True])
+def test_one_way_manifest_records_return_as_not_applicable(client, same_place):
+    body = plan_body(trip_type="one_way")
+    if same_place:
+        body["origin"] = body["destination"]
+
+    response = client.post("/api/v2/plans", json=body)
+    assert response.status_code == 200
+    budget = response.json()["budget"]
+    returns = [item for item in budget["items"] if item["cost_id"] == "C-RETURN"]
+    assert len(returns) == 1
+    item = returns[0]
+    assert item["required"] is True
+    assert item["quantity"] == 0
+    assert item["evidence_level"] == "not_applicable"
+    assert item["unit_price_range_vnd"] is None
+    assert item["amount_range_vnd"] == {"lower": 0, "upper": 0}
+    assert item["basis_refs"] == [] and item["assumption_ids"]
+    assert "C-RETURN" not in budget["missing_cost_ids"]
+
+
 def test_destination_without_poi_is_no_data(client):
     body = plan_body(
         origin={"query": "Đà Nẵng", "province": None},

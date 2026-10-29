@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgraded GitHub Actions CI workflow supporting automated Python backend tests and Node/Vite frontend builds.
 - Added Dev Company repository standards (PR template, issue templates, Dependabot, CONTRIBUTING).
 
+### Fixed
+- API `/api/v2`: kiểm giới hạn di chuyển trên các chặng đã biết dù còn chặng thiếu thời gian; giữ khoản chiều về không áp dụng cho chuyến một chiều; trả lỗi đầu vào 422 khi ngày cuối chuyến vượt phạm vi lịch hỗ trợ.
+
 ---
 
 ## [0.1.0-sprint1] - 2026-10-19

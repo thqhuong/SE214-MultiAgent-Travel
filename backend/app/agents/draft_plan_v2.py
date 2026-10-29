@@ -347,27 +347,30 @@ class _DraftPlan:
             clock: int | None = day_start
             stops[0]["arrival_time"] = stops[0]["departure_time"] = clock
             travel = 0
+            missing_duration = False
             for leg, stop in zip(legs, stops[1:]):
                 leg["departure_time"] = clock
                 if leg["duration"] is None:
                     missing_legs.append(leg["leg_id"])
-                    clock, travel = None, None
-                elif clock is not None:
-                    clock += leg["duration"]["upper"] + leg["buffer_minutes"]
-                    if travel is not None:
-                        travel += leg["duration"]["upper"] + leg["buffer_minutes"]
+                    clock = None
+                    missing_duration = True
+                else:
+                    leg_minutes = leg["duration"]["upper"] + leg["buffer_minutes"]
+                    travel += leg_minutes
+                    if clock is not None:
+                        clock += leg_minutes
                 leg["arrival_time"] = stop["arrival_time"] = clock
                 if clock is not None:
                     clock += stop["visit_minutes"]
                 stop["departure_time"] = clock
-            all_travel.append(travel)
+            all_travel.append(None if missing_duration else travel)
             self._check_day(day, clock, travel, day_end)
             days.append(self._to_day(day, stops, legs))
         self.travel_minutes_upper = None if None in all_travel else sum(all_travel)
         self._report_gaps(missing_legs, empty_days)
         return days
 
-    def _check_day(self, day: int, end_clock: int | None, travel: int | None, day_end: int):
+    def _check_day(self, day: int, end_clock: int | None, travel: int, day_end: int):
         constraints = self.request.constraints
         if end_clock is not None and end_clock > day_end:
             self.violations.append(
@@ -379,14 +382,15 @@ class _DraftPlan:
                     message=f"Ngày {day} kết thúc sau {constraints.day_end}.",
                 )
             )
-        if travel is not None and travel > constraints.max_daily_travel_minutes:
+        if travel > constraints.max_daily_travel_minutes:
             self.violations.append(
                 Violation(
                     code="DAILY_TRAVEL_CAP_EXCEEDED",
                     affected_refs=[f"D{day}"],
-                    observed={"travel_minutes_upper": travel},
+                    observed={"known_travel_minutes_upper": travel},
                     limit={"max_daily_travel_minutes": constraints.max_daily_travel_minutes},
-                    message=f"Ngày {day} có thời gian di chuyển vượt giới hạn đã nhập.",
+                    message=f"Các chặng đã có dữ liệu của ngày {day} vượt giới hạn di chuyển "
+                    "theo cận trên.",
                 )
             )
 
@@ -508,12 +512,16 @@ class _DraftPlan:
         poi_stops = [s.stop_id for day in self.days for s in day.stops if s.kind == "poi"]
 
         items: list[CostItem] = []
-        legs_needed = 2 if request.trip_type == "round_trip" else 1
-        for index, cost_id in enumerate(("C-OUT", "C-RETURN")[:legs_needed]):
+        for index, cost_id in enumerate(("C-OUT", "C-RETURN")):
             if self.same_place:
                 items.append(self._not_applicable(
                     cost_id, "transport", "group_leg", [], "A-NO-INTERCITY",
                     "Điểm đi và điểm đến cùng địa danh chuẩn; không có chi phí liên vùng.",
+                ))
+            elif cost_id == "C-RETURN" and request.trip_type == "one_way":
+                items.append(self._not_applicable(
+                    cost_id, "transport", "group_leg", [], "A-ONE-WAY",
+                    "Chuyến một chiều không có chặng trở về; không phát sinh chi phí chiều về.",
                 ))
             else:
                 refs = intercity_legs[index : index + 1] if self.days else []

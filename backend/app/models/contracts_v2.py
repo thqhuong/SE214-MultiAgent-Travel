@@ -5,7 +5,7 @@ from datetime import date, datetime
 from datetime import date as Date
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, field_validator, model_validator
+from pydantic import Field, StringConstraints, ValidationInfo, field_validator, model_validator
 
 from app.models.contracts import ApiModel, Interest, PlaceText, TimeText
 
@@ -126,12 +126,15 @@ class PlanRequestV2(ApiModel):
 
     @field_validator("start_date", mode="before")
     @classmethod
-    def validate_start_date(cls, value: object) -> object:
+    def validate_start_date(cls, value: object, info: ValidationInfo) -> object:
         if value is None:
             return None
         if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
             raise ValueError("start_date must use YYYY-MM-DD")
-        date.fromisoformat(value)
+        start = date.fromisoformat(value)
+        days = info.data.get("days")
+        if days is not None and days - 1 > (date.max - start).days:
+            raise ValueError("start_date and days must fit within the supported calendar")
         return value
 
     @model_validator(mode="after")
