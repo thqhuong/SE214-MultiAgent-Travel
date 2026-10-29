@@ -7,8 +7,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.agents.draft_plan_v2 import DraftPlanService, PlanBuilderV2
 from app.agents.planning_graph import PlanService
+from app.api import v2
 from app.config import Settings
+from app.core.catalog_v2 import FixtureCatalog, PlaceCatalog, UnconfiguredLiveCatalog
 from app.core.errors import ApiError
 from app.core.providers import FixturePlacesProvider, PlacesProvider, UnconfiguredLiveProvider
 from app.models.contracts import PlanRequest, PlanResponse, SearchResponse
@@ -22,8 +25,13 @@ def _error_body(code: str, message: str, request_id: str, retryable: bool, detai
 
 
 def create_app(
-    *, settings: Settings | None = None, provider: PlacesProvider | None = None
+    *,
+    settings: Settings | None = None,
+    provider: PlacesProvider | None = None,
+    catalog_v2: PlaceCatalog | None = None,
+    plan_builder_v2: PlanBuilderV2 | None = None,
 ) -> FastAPI:
+    """plan_builder_v2 lets the Coordinator flow replace the draft builder without route changes."""
     settings = settings or Settings.from_env()
     if provider is None:
         provider = (
@@ -33,6 +41,12 @@ def create_app(
         )
     if settings.data_mode == "live" and isinstance(provider, FixturePlacesProvider):
         raise ValueError("Fixture provider cannot be used in live mode")
+    if catalog_v2 is None:
+        catalog_v2 = (
+            FixtureCatalog() if settings.data_mode == "fixture" else UnconfiguredLiveCatalog()
+        )
+    if settings.data_mode == "live" and isinstance(catalog_v2, FixtureCatalog):
+        raise ValueError("Fixture catalog cannot be used in live mode")
 
     app = FastAPI(title="SE214 Travel Planner API", version="0.1.0")
     if settings.allowed_origins:
@@ -45,6 +59,8 @@ def create_app(
     app.state.provider = provider
     app.state.service = PlanService(provider, data_mode=settings.data_mode)
     app.state.data_mode = settings.data_mode
+    app.state.catalog_v2 = catalog_v2
+    app.state.plan_builder_v2 = plan_builder_v2 or DraftPlanService(catalog_v2)
 
     @app.middleware("http")
     async def request_identity(request: Request, call_next):
@@ -69,6 +85,9 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, error: RequestValidationError):
         fields = [".".join(str(part) for part in item["loc"]) for item in error.errors()]
+        details: dict = {"fields": fields}
+        if request.url.path.startswith(v2.router.prefix):
+            details["field_errors"] = v2.field_errors(error.errors())
         return JSONResponse(
             status_code=422,
             content=_error_body(
@@ -76,7 +95,7 @@ def create_app(
                 "Dữ liệu yêu cầu không hợp lệ. Hãy kiểm tra các trường được liệt kê.",
                 request.state.request_id,
                 False,
-                {"fields": fields},
+                details,
             ),
         )
 
@@ -113,6 +132,7 @@ def create_app(
     def create_plan(plan: PlanRequest, request: Request) -> PlanResponse:
         return request.app.state.service.plan(plan, request_id=request.state.request_id)
 
+    app.include_router(v2.router)
     return app
 
 

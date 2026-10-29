@@ -61,6 +61,28 @@ class LocationAmbiguous(ApiError):
         )
 
 
+class LocationNeedsClarification(ApiError):
+    """v2 ambiguity error; details match the frontend disambiguation modal."""
+
+    def __init__(self, field: str, query: str, suggestions: list[dict[str, str]]) -> None:
+        if suggestions:
+            message = (
+                f"Địa danh '{query}' có nhiều kết quả phù hợp. "
+                "Vui lòng chọn một địa điểm cụ thể để tiếp tục."
+            )
+        else:
+            message = (
+                f"Không tìm thấy địa danh '{query}'. "
+                "Hãy kiểm tra chính tả hoặc thêm tỉnh/thành phố."
+            )
+        super().__init__(
+            422,
+            "LOCATION_AMBIGUOUS",
+            message,
+            details={"field": field, "ambiguous_query": query, "suggestions": suggestions},
+        )
+
+
 class OutsideVietnam(ApiError):
     def __init__(self, field: str) -> None:
         super().__init__(

@@ -1,0 +1,76 @@
+"""/api/v2 routes (api-contract-v1.md): capabilities, place search and plans."""
+
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Query, Request
+
+from app.core.errors import ApiError
+from app.models.contracts_v2 import (
+    CapabilitiesResponse,
+    PlanRequestV2,
+    PlanResponseV2,
+    SearchResponseV2,
+)
+
+router = APIRouter(prefix="/api/v2", tags=["v2"])
+
+# Vietnamese hints for INVALID_INPUT, keyed by the first field of the error location.
+FIELD_HINTS = {
+    "origin": "Điểm xuất phát cần 2–120 ký tự.",
+    "destination": "Điểm đến cần 2–120 ký tự.",
+    "trip_type": "Loại chuyến phải là round_trip hoặc one_way.",
+    "days": "Số ngày phải là số nguyên từ 1 đến 5.",
+    "travelers": "Số người phải là số nguyên từ 1 đến 10.",
+    "budget_vnd": "Ngân sách phải là số nguyên VND lớn hơn 0.",
+    "interests": "Sở thích tối đa 5 mục, không trùng, thuộc danh sách hỗ trợ.",
+    "transport": "Phương tiện không hợp lệ; 'other' cần nhãn 2–40 ký tự, không chứa liên hệ.",
+    "constraints": "Khung giờ HH:mm (bắt đầu trước kết thúc), giới hạn di chuyển 30–720 phút, "
+    "buffer 0–60 phút, nghỉ 0–180 phút.",
+    "cost_preferences": "Số người/phòng 1–4, số bữa/người/ngày 1–3.",
+    "price_assumptions": "Giá giả định cần cận nguyên ≥ 0, lower ≤ upper và mô tả 2–200 ký tự.",
+    "start_date": "Ngày bắt đầu phải theo dạng YYYY-MM-DD và ngày cuối chuyến không được "
+    "vượt quá 9999-12-31.",
+}
+
+
+def field_errors(errors: list[dict]) -> list[dict[str, str]]:
+    result = []
+    for item in errors:
+        loc = [str(part) for part in item["loc"] if part != "body"]
+        field = ".".join(loc) or "body"
+        hint = FIELD_HINTS.get(loc[0]) if loc else None
+        result.append({"field": field, "message": hint or "Giá trị không hợp lệ."})
+    return result
+
+
+@router.get("/capabilities", response_model=CapabilitiesResponse)
+def capabilities(request: Request) -> CapabilitiesResponse:
+    catalog = request.app.state.catalog_v2
+    intercity, local = catalog.capabilities()
+    return CapabilitiesResponse(
+        data_mode=catalog.data_mode,
+        checked_at=datetime.now(UTC),
+        intercity_modes=intercity,
+        local_modes=local,
+    )
+
+
+@router.get("/places/search", response_model=SearchResponseV2)
+def search_places(
+    request: Request,
+    q: str = Query(min_length=2, max_length=120),
+    limit: int = Query(default=5, ge=1, le=10),
+) -> SearchResponseV2:
+    if len(q.strip()) < 2:
+        raise ApiError(422, "INVALID_INPUT", "Từ khóa tìm kiếm phải có ít nhất 2 ký tự.")
+    catalog = request.app.state.catalog_v2
+    places = catalog.search(q.strip(), limit=limit)
+    source_ids = {source_id for place in places for source_id in place.source_ids}
+    return SearchResponseV2(
+        data_mode=catalog.data_mode, places=places, sources=catalog.sources(source_ids)
+    )
+
+
+@router.post("/plans", response_model=PlanResponseV2)
+def create_plan(plan: PlanRequestV2, request: Request) -> PlanResponseV2:
+    return request.app.state.plan_builder_v2.plan(plan, request_id=request.state.request_id)
