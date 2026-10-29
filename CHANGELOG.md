@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Backend `/api/v2` (issue #11): `capabilities`, `places/search`, `plans` theo contract v1; bộ dữ liệu mẫu địa danh/POI/chặng có nhãn fixture; bộ dựng kế hoạch tạm `DraftPlanService` thay được bằng luồng Coordinator; ví dụ JSON tại `backend/examples/v2/`.
 - Upgraded GitHub Actions CI workflow supporting automated Python backend tests and Node/Vite frontend builds.
 - Added Dev Company repository standards (PR template, issue templates, Dependabot, CONTRIBUTING).
 
