@@ -6,7 +6,7 @@
 > **Mã nhiệm vụ:** `Issue #14` (*Kết nối giao diện với backend /api/v2, xử lý trạng thái chờ, huỷ và giữ kết quả cũ*)  
 > **Hạn chung:** 03/11/2026  
 > **Người nhận bàn giao:** Trần Hữu Quốc Hướng ([`@thqhuong`](https://github.com/thqhuong) - Trưởng nhóm), Nguyễn Huy ([`@WuyWuy`](https://github.com/WuyWuy) - Backend API v2), Phạm Viết Quang Huy ([`@phamhuy273`](https://github.com/phamhuy273) - UI Components)  
-> **Nhánh thực hiện:** `feat/14-frontend-backend-integration` (8 commit ahead of `develop`; working tree sạch, chưa push và chưa có PR)
+> **Nhánh thực hiện:** `feat/14-frontend-backend-integration` (8 commit ahead of `develop`; đã push, PR [#16](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/16) đang mở để review)
 >
 > **Mã nguồn thực thi:** Thư mục [`frontend/`](../../frontend/) (React 18 + TypeScript + Vite)
 
@@ -196,12 +196,12 @@ Build đã chạy ngày 31/10/2026: `npm run build` thành công (`tsc` và Vite
 7. `83cb249` — `docs: record browser checks confirmed by user`
 8. Commit đồng bộ trạng thái báo cáo hiện tại — `docs: sync handoff report with branch status`
 
-Tại thời điểm cập nhật, nhánh local có 8 commit trên `develop`; working tree sạch. Nhánh chưa có upstream và chưa có PR.
+Tại thời điểm cập nhật, nhánh có 8 commit trên `develop`; đã push lên `origin` và đang được review tại [PR #16](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/16). Working tree sạch.
 
 ---
 
 ## 7. Kế hoạch phối hợp tiếp theo
 
 - Các TC-03 (hiển thị kết quả) và TC-06 (hủy lượt đầu quay lại form) đã được người dùng xác nhận trên UI. Tự kiểm tiếp TC-01/02/04/05/07/08, nhất là giữ kết quả cũ khi replan lỗi, retry từ banner, và hai response đảo thứ tự.
-- Push nhánh `feat/14-frontend-backend-integration`, mở PR vào `develop` và nhờ Hướng review trước khi merge.
+- PR #16 đã mở vào `develop`; nhờ Hướng review trước khi merge. Không tự merge.
 - Phối hợp Huy/Hướng khi có thay đổi contract. Fixture draft hiện tại chưa tạo itinerary `complete/feasible`; đây là giới hạn backend cần ghi khi demo, không tự thay bằng response mock.
