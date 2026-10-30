@@ -7,6 +7,7 @@ interface PlanResultViewProps {
   onEditCriteria: () => void;
   onExport: () => void;
   isRecalculating?: boolean;
+  isRetainedPreviousPlan?: boolean;
 }
 
 export const PlanResultView: React.FC<PlanResultViewProps> = ({
@@ -15,6 +16,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   onEditCriteria,
   onExport,
   isRecalculating = false,
+  isRetainedPreviousPlan = false,
 }) => {
   const defaultDay = plan.days && plan.days.length >= 2 ? 2 : 1;
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
@@ -91,6 +93,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </div>
 
           <div className="dossier-badges">
+            {isRetainedPreviousPlan && (
+              <span className="badge badge-unverified" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
+                ⚠ Kết quả lượt tính trước đó
+              </span>
+            )}
             {getFeasibilityBadge()}
             {getStatusBadge()}
           </div>

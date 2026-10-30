@@ -44,6 +44,8 @@ export const App: React.FC = () => {
 
   // Cancellation controller ref
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Request sequence counter to prevent race conditions from delayed responses
+  const requestSeqRef = useRef<number>(0);
 
   // Disambiguation modal state
   const [disambiguation, setDisambiguation] = useState<{
@@ -52,6 +54,33 @@ export const App: React.FC = () => {
     field: 'origin' | 'destination';
     suggestions: AmbiguitySuggestion[];
   } | null>(null);
+
+  /**
+   * Helper to normalize field errors from backend contracts_v2 (field_errors list or single field)
+   */
+  const extractFieldErrors = (details: any, fallbackMsg: string): Record<string, string> => {
+    const errorMap: Record<string, string> = {};
+    if (!details) return errorMap;
+
+    if (Array.isArray(details.field_errors)) {
+      for (const item of details.field_errors) {
+        if (item && item.field) {
+          errorMap[item.field] = item.message || fallbackMsg;
+          const baseField = item.field.split('.')[0];
+          if (baseField && !errorMap[baseField]) {
+            errorMap[baseField] = item.message || fallbackMsg;
+          }
+        }
+      }
+    } else if (typeof details.field === 'string') {
+      errorMap[details.field] = details.message || fallbackMsg;
+      const baseField = details.field.split('.')[0];
+      if (baseField && !errorMap[baseField]) {
+        errorMap[baseField] = details.message || fallbackMsg;
+      }
+    }
+    return errorMap;
+  };
 
   /**
    * Health check / ping to backend
@@ -106,6 +135,7 @@ export const App: React.FC = () => {
     }
 
     // Cancel any previous in-flight request
+    const seq = ++requestSeqRef.current;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -117,9 +147,11 @@ export const App: React.FC = () => {
       setIsRecalculating(true);
       try {
         const res = await planService.generatePlan(currentRequest, scenario, controller.signal);
+        if (seq !== requestSeqRef.current) return;
         setCurrentPlan(res);
         setIsRecalculating(false);
       } catch (err: any) {
+        if (seq !== requestSeqRef.current) return;
         setIsRecalculating(false);
         if (err.name === 'AbortError') return;
 
@@ -141,9 +173,11 @@ export const App: React.FC = () => {
       setViewMode('LOADING');
       try {
         const res = await planService.generatePlan(currentRequest, scenario, controller.signal);
+        if (seq !== requestSeqRef.current) return;
         setCurrentPlan(res);
         setViewMode('RESULT');
       } catch (err: any) {
+        if (seq !== requestSeqRef.current) return;
         if (err.name === 'AbortError') return;
 
         if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
@@ -173,6 +207,7 @@ export const App: React.FC = () => {
     setServerFieldErrors(undefined);
     setReplanErrorEnvelope(null);
 
+    const seq = ++requestSeqRef.current;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -183,9 +218,11 @@ export const App: React.FC = () => {
 
     try {
       const res = await planService.generatePlan(req, currentScenario, controller.signal);
+      if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setViewMode('RESULT');
     } catch (err: any) {
+      if (seq !== requestSeqRef.current) return;
       if (err.name === 'AbortError') {
         setViewMode('FORM');
         return;
@@ -204,11 +241,20 @@ export const App: React.FC = () => {
       }
 
       // Per Thu An spec: Form submissions preserve ALL entered data, showing banner atop form!
-      const errorMsg = err.data?.error?.message || 'Đã xảy ra sự cố khi điều phối Multi-Agent.';
+      let errorMsg = err.data?.error?.message;
+      if (!errorMsg) {
+        if (err.status === 0 || !navigator.onLine) {
+          errorMsg = 'Không thể kết nối tới Backend (/api/v2). Vui lòng đảm bảo server backend đang chạy (uvicorn app.main:create_app --port 8000) hoặc bấm nút chuyển chế độ \"Dữ liệu mẫu\" trên thanh Navbar.';
+        } else {
+          errorMsg = `Lỗi máy chủ (${err.status || 500}): Đã xảy ra sự cố khi gọi API tạo lịch trình.`;
+        }
+      }
       setServerBannerError(errorMsg);
 
-      if (err.status === 422 && err.data?.error?.details?.field) {
-        setServerFieldErrors({ [err.data.error.details.field]: errorMsg });
+      // Extract field errors if provided (supports field_errors array and single field)
+      const fieldMap = extractFieldErrors(err.data?.error?.details, errorMsg);
+      if (Object.keys(fieldMap).length > 0) {
+        setServerFieldErrors(fieldMap);
       }
 
       setViewMode('FORM');
@@ -224,6 +270,7 @@ export const App: React.FC = () => {
     setReplanErrorEnvelope(null);
     setPreviousPlan(currentPlan); // Backup previous plan
 
+    const seq = ++requestSeqRef.current;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -232,10 +279,12 @@ export const App: React.FC = () => {
 
     try {
       const res = await planService.generatePlan(updatedRequest, currentScenario, controller.signal);
+      if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setCurrentRequest(updatedRequest);
       setIsRecalculating(false);
     } catch (err: any) {
+      if (seq !== requestSeqRef.current) return;
       setIsRecalculating(false);
       if (err.name === 'AbortError') return;
 
@@ -254,11 +303,14 @@ export const App: React.FC = () => {
       if (err.data && err.data.error) {
         setReplanErrorEnvelope(err.data as ErrorEnvelope);
       } else {
+        const isOffline = err.status === 0 || !navigator.onLine;
         setReplanErrorEnvelope({
           request_id: `err-${Date.now()}`,
           error: {
-            code: 'PROVIDER_TIMEOUT',
-            message: 'Tính toán lại không thành công do quá thời gian xử lý.',
+            code: isOffline ? 'PROVIDER_UNAVAILABLE' : 'PROVIDER_TIMEOUT',
+            message: isOffline
+              ? 'Mất kết nối tới backend (/api/v2). Kết quả trước đó vẫn được giữ nguyên để bạn tham khảo.'
+              : (err.message || 'Tính toán lại không thành công. Kết quả trước đó vẫn được giữ nguyên.'),
             retryable: true,
             details: null,
           },
@@ -271,6 +323,7 @@ export const App: React.FC = () => {
    * Cancel in-flight request
    */
   const handleCancelLoading = () => {
+    requestSeqRef.current++;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
@@ -390,6 +443,7 @@ export const App: React.FC = () => {
               onEditCriteria={() => setIsEditDrawerOpen(true)}
               onExport={handleExport}
               isRecalculating={isRecalculating}
+              isRetainedPreviousPlan={!!replanErrorEnvelope}
             />
           </>
         )}
