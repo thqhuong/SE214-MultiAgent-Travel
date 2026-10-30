@@ -293,11 +293,24 @@ export type ErrorCode =
   | 'RESOURCE_BUDGET_EXHAUSTED'
   | 'INTERNAL_ERROR';
 
+export interface FieldErrorItem {
+  field: string;
+  message: string;
+}
+
 export interface ApiErrorDetail {
   code: ErrorCode;
   message: string;
   retryable: boolean;
-  details?: Record<string, unknown> | null;
+  details?: {
+    field?: 'origin' | 'destination' | string;
+    fields?: string[];
+    field_errors?: FieldErrorItem[];
+    ambiguous_query?: string;
+    suggestions?: AmbiguitySuggestion[];
+    retry_after_seconds?: number;
+    [key: string]: unknown;
+  } | null;
 }
 
 export interface ErrorEnvelope {

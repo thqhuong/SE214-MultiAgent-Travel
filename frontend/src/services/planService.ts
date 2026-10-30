@@ -42,7 +42,41 @@ class PlanService {
   private mockDelayMs: number = 1800; // Simulate agent planning latency
 
   constructor() {
-    this.apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:8000';
+    const envUrl = (import.meta as any).env?.VITE_API_BASE_URL;
+    // If explicitly set, strip trailing slash. If empty/unset, use empty string to leverage Vite proxy (/api)
+    this.apiBaseUrl = envUrl ? envUrl.replace(/\/+$/, '') : '';
+
+    const defaultSource = (import.meta as any).env?.VITE_DEFAULT_DATA_SOURCE;
+    if (defaultSource === 'backend') {
+      this.useMock = false;
+    } else if (defaultSource === 'mock') {
+      this.useMock = true;
+    }
+  }
+
+  public setApiBaseUrl(url: string): void {
+    this.apiBaseUrl = url.trim().replace(/\/+$/, '');
+  }
+
+  public getApiBaseUrl(): string {
+    return this.apiBaseUrl;
+  }
+
+  /**
+   * Health check and capabilities handshake with Backend
+   */
+  public async checkBackendHealth(): Promise<{ ok: boolean; message: string; dataMode?: string }> {
+    try {
+      const url = `${this.apiBaseUrl}/api/v2/capabilities`;
+      const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(4000) });
+      if (!res.ok) {
+        return { ok: false, message: `Backend phản hồi mã HTTP ${res.status}` };
+      }
+      const data = await res.json();
+      return { ok: true, message: 'Backend sẵn sàng', dataMode: data.data_mode };
+    } catch (err: any) {
+      return { ok: false, message: err?.message || 'Không thể kết nối Backend' };
+    }
   }
 
   public setUseMock(useMock: boolean): void {
@@ -96,9 +130,14 @@ class PlanService {
       };
     }
 
-    const res = await fetch(`${this.apiBaseUrl}/api/v2/capabilities`);
+    let res: Response;
+    try {
+      res = await fetch(`${this.apiBaseUrl}/api/v2/capabilities`);
+    } catch (networkErr: any) {
+      throw new Error(`Không thể kết nối Backend (${this.apiBaseUrl || 'proxy'}): ${networkErr?.message || 'Lỗi mạng'}`);
+    }
     if (!res.ok) {
-      throw new Error(`Failed to fetch capabilities: ${res.statusText}`);
+      throw new Error(`Lỗi từ backend: ${res.status} ${res.statusText}`);
     }
     return res.json();
   }
@@ -124,7 +163,12 @@ class PlanService {
       return mockPlaces.filter(p => p.name.toLowerCase().includes(q) || p.province.toLowerCase().includes(q));
     }
 
-    const res = await fetch(`${this.apiBaseUrl}/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`);
+    let res: Response;
+    try {
+      res = await fetch(`${this.apiBaseUrl}/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`);
+    } catch (networkErr: any) {
+      throw new Error(`Không thể kết nối tìm kiếm địa danh: ${networkErr?.message || 'Lỗi mạng'}`);
+    }
     if (!res.ok) {
       throw new Error(`Place search failed: ${res.statusText}`);
     }
@@ -225,17 +269,55 @@ class PlanService {
       }
     }
 
-    // Live API call
-    const res = await fetch(`${this.apiBaseUrl}/api/v2/plans`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(request),
-      signal,
-    });
+    // Live API call with robust fail-honest network error handling
+    let res: Response;
+    try {
+      res = await fetch(`${this.apiBaseUrl}/api/v2/plans`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+        signal,
+      });
+    } catch (networkErr: any) {
+      if (networkErr.name === 'AbortError') {
+        throw networkErr;
+      }
+      const apiErr: ApiError = {
+        status: 0,
+        data: {
+          request_id: `err-${Date.now()}`,
+          error: {
+            code: 'PROVIDER_UNAVAILABLE',
+            message: `Không thể kết nối tới Backend tại '${this.apiBaseUrl || 'cùng host (proxy)'}'. Vui lòng kiểm tra xem máy chủ backend đã khởi động chưa.`,
+            retryable: true,
+            details: { original_error: networkErr.message },
+          },
+        },
+      };
+      throw apiErr;
+    }
 
-    const body = await res.json();
+    let body: any;
+    try {
+      body = await res.json();
+    } catch {
+      const apiErr: ApiError = {
+        status: res.status,
+        data: {
+          request_id: `err-${Date.now()}`,
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: `Backend phản hồi không phải định dạng JSON (mã HTTP ${res.status}).`,
+            retryable: true,
+            details: null,
+          },
+        },
+      };
+      throw apiErr;
+    }
+
     if (!res.ok) {
       const retryAfterHeader = res.headers.get('Retry-After');
       const retryAfterSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) || undefined : undefined;
