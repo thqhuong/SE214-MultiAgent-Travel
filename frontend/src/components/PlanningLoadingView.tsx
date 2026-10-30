@@ -4,6 +4,7 @@ interface PlanningLoadingViewProps {
   origin: string;
   destination: string;
   days: number;
+  dataSourceMode: 'backend' | 'mock';
   hasPreviousPlan?: boolean;
   onCancel?: () => void;
 }
@@ -12,6 +13,7 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
   origin,
   destination,
   days,
+  dataSourceMode,
   hasPreviousPlan = false,
   onCancel,
 }) => {
@@ -34,11 +36,12 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
   ];
 
   useEffect(() => {
+    if (dataSourceMode === 'backend') return;
     const timer = setInterval(() => {
       setStepIndex((prev) => (prev < steps.length - 1 ? prev + 1 : prev));
     }, 600);
     return () => clearInterval(timer);
-  }, []);
+  }, [dataSourceMode]);
 
   return (
     <div style={{ maxWidth: '640px', margin: '40px auto', textAlign: 'center' }}>
@@ -95,11 +98,21 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
       <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.625rem', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
         Lập Lịch Trình {days} Ngày ({origin} &rarr; {destination})
       </h2>
-      <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>
+      {dataSourceMode === 'backend' && <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>Đã gửi yêu cầu tới backend. Đang chờ API trả kết quả.</p>}
+      <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5, display: dataSourceMode === 'mock' ? undefined : 'none' }}>
         Đang tìm kiếm địa điểm tham quan & tối ưu lịch trình theo ngân sách... Quá trình có thể mất từ 30–90 giây, vui lòng không tải lại trang.
       </p>
 
       {/* Stepper Card */}
+      {dataSourceMode === 'backend' && (
+        <div className="card" role="status" aria-live="polite" style={{ padding: '24px', textAlign: 'left', backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', marginBottom: '20px' }}>
+          <strong>Đang chờ phản hồi từ API</strong>
+          <div style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '6px' }}>
+            Có thể hủy yêu cầu bất cứ lúc nào. Lỗi từ API sẽ được hiển thị để bạn xử lý.
+          </div>
+        </div>
+      )}
+      {dataSourceMode === 'mock' && (
       <div
         className="card"
         style={{
@@ -165,6 +178,7 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
           })}
         </div>
       </div>
+      )}
 
       {/* Cancel Button */}
       {onCancel && (
@@ -181,9 +195,10 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
       )}
 
       {/* Transparency Note */}
-      <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>
+      <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', display: dataSourceMode === 'mock' ? undefined : 'none' }}>
         Tiến trình mô phỏng tĩnh · Chưa gọi API live · Warm deadline: 90 giây
       </div>
+      {dataSourceMode === 'backend' && <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>API: POST /api/v2/plans</div>}
     </div>
   );
 };

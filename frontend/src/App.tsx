@@ -26,9 +26,9 @@ export const App: React.FC = () => {
   });
 
   const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
-  const [viewMode, setViewMode] = useState<ViewMode>('RESULT');
+  const [viewMode, setViewMode] = useState<ViewMode>('FORM');
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
-  const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(mockFixtures.responses.completeFeasible);
+  const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
   const [previousPlan, setPreviousPlan] = useState<PlanResponse | null>(null);
 
   // Recalculation & In-Context Error states (Banner on Result View)
@@ -44,6 +44,8 @@ export const App: React.FC = () => {
 
   // Cancellation controller ref
   const abortControllerRef = useRef<AbortController | null>(null);
+  const healthCheckControllerRef = useRef<AbortController | null>(null);
+  const retryRequestRef = useRef<PlanRequest | null>(null);
   // Request sequence counter to prevent race conditions from delayed responses
   const requestSeqRef = useRef<number>(0);
 
@@ -86,8 +88,12 @@ export const App: React.FC = () => {
    * Health check / ping to backend
    */
   const checkBackendStatus = async () => {
+    healthCheckControllerRef.current?.abort();
+    const controller = new AbortController();
+    healthCheckControllerRef.current = controller;
     setBackendStatus((prev) => ({ ...prev, isChecking: true }));
-    const result = await planService.checkBackendHealth();
+    const result = await planService.checkBackendHealth(controller.signal);
+    if (controller.signal.aborted) return;
     setBackendStatus({
       isChecking: false,
       isOnline: result.ok,
@@ -103,19 +109,28 @@ export const App: React.FC = () => {
   }, [dataSourceMode]);
 
   const handleDataSourceModeChange = (mode: 'backend' | 'mock') => {
+    healthCheckControllerRef.current?.abort();
+    setBackendStatus((prev) => ({ ...prev, isChecking: false }));
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
+    if (viewMode === 'LOADING') setViewMode(currentPlan ? 'RESULT' : 'FORM');
     setDataSourceMode(mode);
     planService.setUseMock(mode === 'mock');
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
-    if (mode === 'backend') {
-      checkBackendStatus();
-    }
   };
 
   /**
    * Switch scenarios from the Navbar dropdown
    */
   const handleScenarioChange = async (scenario: MockScenario) => {
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
+    if (viewMode === 'LOADING') setViewMode(currentPlan ? 'RESULT' : 'FORM');
     setCurrentScenario(scenario);
     planService.setMockScenario(scenario);
     setReplanErrorEnvelope(null);
@@ -136,9 +151,6 @@ export const App: React.FC = () => {
 
     // Cancel any previous in-flight request
     const seq = ++requestSeqRef.current;
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -269,6 +281,7 @@ export const App: React.FC = () => {
     setIsRecalculating(true);
     setReplanErrorEnvelope(null);
     setPreviousPlan(currentPlan); // Backup previous plan
+    retryRequestRef.current = updatedRequest;
 
     const seq = ++requestSeqRef.current;
     if (abortControllerRef.current) {
@@ -282,6 +295,7 @@ export const App: React.FC = () => {
       if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setCurrentRequest(updatedRequest);
+      retryRequestRef.current = null;
       setIsRecalculating(false);
     } catch (err: any) {
       if (seq !== requestSeqRef.current) return;
@@ -324,9 +338,9 @@ export const App: React.FC = () => {
    */
   const handleCancelLoading = () => {
     requestSeqRef.current++;
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
     if (currentPlan) {
       setViewMode('RESULT');
     } else {
@@ -340,8 +354,9 @@ export const App: React.FC = () => {
   const handleSuggestionSelect = (suggestion: AmbiguitySuggestion) => {
     if (!disambiguation) return;
 
+    const baseRequest = retryRequestRef.current || currentRequest;
     const updatedRequest: PlanRequest = {
-      ...currentRequest,
+      ...baseRequest,
       [disambiguation.field]: {
         query: suggestion.query,
         province: suggestion.province,
@@ -363,6 +378,10 @@ export const App: React.FC = () => {
   };
 
   const handleResetToForm = () => {
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
     setViewMode('FORM');
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
@@ -411,6 +430,7 @@ export const App: React.FC = () => {
             destination={currentRequest.destination.query}
             days={currentRequest.days}
             hasPreviousPlan={!!currentPlan}
+            dataSourceMode={dataSourceMode}
             onCancel={handleCancelLoading}
           />
         )}
@@ -423,8 +443,11 @@ export const App: React.FC = () => {
               <ErrorAlertView
                 variant="banner"
                 envelope={replanErrorEnvelope}
-                onRetry={() => handleReplan(currentRequest)}
-                onDismiss={() => setReplanErrorEnvelope(null)}
+                onRetry={() => handleReplan(retryRequestRef.current || currentRequest)}
+                onDismiss={() => {
+                  setReplanErrorEnvelope(null);
+                  retryRequestRef.current = null;
+                }}
               />
             )}
 
@@ -434,6 +457,7 @@ export const App: React.FC = () => {
               isRecalculating={isRecalculating}
               onApplyReplan={handleReplan}
               onOpenDrawer={() => setIsEditDrawerOpen(true)}
+              onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
             />
 
             {/* Main Result Presentation */}

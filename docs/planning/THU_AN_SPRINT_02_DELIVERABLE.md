@@ -6,16 +6,19 @@
 > **Mã nhiệm vụ:** `Issue #14` (*Kết nối giao diện với backend /api/v2, xử lý trạng thái chờ, huỷ và giữ kết quả cũ*)  
 > **Hạn chung:** 03/11/2026  
 > **Người nhận bàn giao:** Trần Hữu Quốc Hướng ([`@thqhuong`](https://github.com/thqhuong) - Trưởng nhóm), Nguyễn Huy ([`@WuyWuy`](https://github.com/WuyWuy) - Backend API v2), Phạm Viết Quang Huy ([`@phamhuy273`](https://github.com/phamhuy273) - UI Components)  
-> **Nhánh thực hiện:** `feat/14-frontend-backend-integration` (sẵn sàng mở Pull Request về `develop`)  
+> **Nhánh thực hiện:** `feat/14-frontend-backend-integration` (5 commit ahead of `develop`; hiện còn thay đổi local chưa commit, chưa có PR)
+>
 > **Mã nguồn thực thi:** Thư mục [`frontend/`](../../frontend/) (React 18 + TypeScript + Vite)
 
 ---
 
-## 1. Mục tiêu & Phạm vi hoàn thành
+## 1. Mục tiêu & trạng thái hiện tại
 
 Theo yêu cầu phân công đồ án Sprint 2:
 - **Mục tiêu:** Cho phép người dùng nhập thông tin chuyến đi, gửi đến backend qua `/api/v2/plans`, hiển thị kết quả và cho phép sửa điều kiện để tính lại; xử lý lỗi và mất kết nối mà tuyệt đối không làm mất kết quả đã có.
-- **Phạm vi:** Hoàn thành toàn diện tích hợp giao diện với backend local `/api/v2`, bổ sung cấu hình linh hoạt qua biến môi trường, chống race condition, xử lý huỷ yêu cầu, bảo toàn kết quả cũ khi tính lại thất bại, đồng bộ schema lỗi và phân định minh bạch chế độ Backend vs Mock. (Không bao gồm phạm vi Seminar).
+- **Phạm vi:** Sprint 2 dùng backend local với dữ liệu fixture; không gồm Seminar, provider live, RAG, deploy hay benchmark lớn.
+- **Trạng thái:** Luồng form → request `/api/v2/plans` → nhận response backend và thao tác sửa/replan đã có trong code. Build TypeScript/Vite thành công và API smoke qua Vite proxy đã chạy. Chưa có bằng chứng browser cho toàn bộ ma trận tương tác; không đánh dấu toàn bộ TC bên dưới là đã nghiệm thu.
+- **Giới hạn backend:** Fixture API hiện dùng `DraftPlanService`; response có thể `partial`, `no_data`, `infeasible` hoặc `unverified`, kèm warning. Không khẳng định fixture chứng minh lịch trình đầy đủ/khả thi.
 
 ---
 
@@ -23,11 +26,11 @@ Theo yêu cầu phân công đồ án Sprint 2:
 
 ### 2.1. Thiết lập kết nối API v2, Cấu hình linh hoạt & Vite Proxy (Giai đoạn 1)
 - **Biến môi trường (`.env` & `.env.example`):**
-  - Khai báo `VITE_API_BASE_URL` (hỗ trợ trỏ URL tuyệt đối hoặc để trống để tận dụng proxy).
-  - Khai báo `VITE_BACKEND_TARGET=http://localhost:8000` cho proxy backend local.
-  - Khai báo `VITE_DEFAULT_DATA_SOURCE=backend` định nghĩa chế độ mặc định.
+  - `VITE_API_BASE_URL`: URL API trực tiếp; để trống khi dùng Vite proxy.
+  - `VITE_BACKEND_TARGET`: đích proxy backend local, mặc định `http://localhost:8000`.
+  - `VITE_DEFAULT_DATA_SOURCE=backend`: chọn backend khi khởi động; `.env.local` không commit.
 - **Cấu hình Vite Reverse Proxy (`frontend/vite.config.ts`):**
-  - Chuyển tiếp toàn bộ request `/api/*` sang `http://localhost:8000` (hoặc biến `VITE_BACKEND_TARGET`).
+  - Chuyển tiếp request `/api/*` sang `VITE_BACKEND_TARGET`.
   - Giải quyết triệt để vấn đề CORS (Cross-Origin Resource Sharing) trong môi trường phát triển local mà không cần can thiệp phức tạp vào backend.
 - **Dịch vụ `planService.ts`:**
   - Bổ sung hàm kiểm tra sức khỏe backend `checkBackendHealth()` gọi `GET /api/v2/capabilities` với timeout an toàn 4 giây.
@@ -39,9 +42,10 @@ Theo yêu cầu phân công đồ án Sprint 2:
 ### 2.2. Bảng điều khiển chế độ dữ liệu & Đèn báo kết nối Backend (Giai đoạn 2)
 - **Segmented Mode Switcher trên Navbar (`frontend/src/components/Navbar.tsx`):**
   - Cung cấp nút chuyển đổi trực quan, rõ ràng giữa 2 chế độ:
-    - `🟢 Backend API (/api/v2)`: Gọi trực tiếp API backend thật.
+    - `🟢 Backend API (/api/v2)`: Gọi API backend; `data_mode` có thể là `fixture`.
     - `🟡 Dữ liệu mẫu`: Dùng bộ mock fixtures nội bộ cho mục đích demo/phát triển khi không có backend.
   - **Nguyên tắc Trung thực (Fail-Honest):** Khi đang ở chế độ `Backend API`, nếu backend bị lỗi hoặc mất mạng, frontend tuyệt đối không tự ý âm thầm chuyển sang mock data để che giấu lỗi. Thông báo lỗi rõ ràng và cung cấp hướng dẫn khắc phục.
+- Màn hình chờ backend chỉ báo đang đợi API; không giả lập tiến trình agent. Fixture/mock chỉ được dùng khi người dùng chủ động chọn chế độ mẫu.
 - **Đèn tín hiệu trạng thái Backend thời gian thực (Live Handshake Indicator):**
   - Tự động kiểm tra sức khỏe backend (`GET /api/v2/capabilities`) khi tải trang và khi người dùng chuyển sang chế độ Backend.
   - Hiển thị 3 trạng thái kèm màu sắc trực quan:
@@ -57,6 +61,7 @@ Theo yêu cầu phân công đồ án Sprint 2:
   - Hỗ trợ nút "Hủy yêu cầu" trong màn hình chờ `PlanningLoadingView`.
   - Tăng sequence counter để vô hiệu hóa callback và gọi `AbortController.abort()` ngắt ngay kết nối HTTP.
   - Trả người dùng về màn hình kết quả cũ (nếu đã có kết quả trước đó) hoặc về form nhập ban đầu an toàn, bảo toàn 100% dữ liệu đã điền.
+- Có nút hủy khi đang replan; đổi nguồn dữ liệu hoặc reset form cũng vô hiệu hóa request đang chạy. Client timeout plan sau 95 giây và chuyển lỗi HTTP `Retry-After` vào thông báo retry.
 - **Bảo toàn 100% kết quả cũ khi tính lại thất bại (Replan Failure Retention):**
   - Khi người dùng bấm tính lại (Replan qua Drawer hoặc Control Bar nhanh) mà lượt tính mới bị lỗi:
     - Hệ thống **giữ nguyên 100%** lịch trình và chi phí của kết quả cũ trên màn hình.
@@ -70,52 +75,94 @@ Theo yêu cầu phân công đồ án Sprint 2:
 
 ---
 
-## 3. Ma trận kiểm thử & Kết quả nghiệm thu (Verification Matrix)
+## 3. Ma trận tự kiểm và bằng chứng hiện có (cập nhật 31/10/2026)
 
 | Mã kiểm thử | Kịch bản kiểm thử | Hành vi kỳ vọng | Kết quả |
 | :--- | :--- | :--- | :---: |
-| **TC-01** | **Chuyển đổi chế độ Mock / Backend** | Nhấp toggle trên Navbar; giao diện cập nhật ngay lập tức sang gọi API hoặc dùng Fixture; không bị reload trang. | **ĐẠT** |
-| **TC-02** | **Đèn báo trạng thái Backend (Handshake)** | Tự động ping `/api/v2/capabilities`. Nếu backend offline: hiển thị `▲ Backend: Chưa kết nối`; nếu online: hiển thị `● Backend: Sẵn sàng`. Bấm nút ping để kiểm tra lại tức thì. | **ĐẠT** |
-| **TC-03** | **Tạo lịch trình qua Backend API** | Gửi form Hà Nội ➔ Ninh Bình (2N1Đ, 4 người, 6tr). Màn hình hiển thị loading 3 bước, gọi `POST /api/v2/plans` và render kết quả đầy đủ với 7 hạng mục chi phí. | **ĐẠT** |
-| **TC-04** | **Fail-Honest khi Backend lỗi / Offline** | Đang ở chế độ Backend nhưng tắt server backend. Khi gửi form, frontend báo lỗi mất kết nối trung thực kèm hướng dẫn chạy uvicorn hoặc chuyển Mock, không tự động fallback giả lập. | **ĐẠT** |
-| **TC-05** | **Bảo toàn kết quả cũ khi Replan lỗi** | Đang xem lịch trình hợp lệ ➔ mở Drawer đổi ngày/ngân sách và tính lại ➔ backend trả lỗi (504 timeout hoặc mất mạng) ➔ kết quả cũ vẫn hiển thị nguyên vẹn 100%, xuất hiện huy hiệu `⚠ Kết quả lượt tính trước đó` và banner thông báo có nút "Thử lại". | **ĐẠT** |
-| **TC-06** | **Hủy yêu cầu đang chạy (Cancel Loading)** | Bấm nút "Hủy yêu cầu" trong màn hình chờ ➔ request bị abort ngay lập tức, sequence counter tăng, quay lại kết quả cũ an toàn mà không sinh lỗi console. | **ĐẠT** |
-| **TC-07** | **Chống Race Condition (Sequence Counter)** | Kích hoạt liên tiếp 2 yêu cầu tính toán; yêu cầu 1 bị trễ trả về sau yêu cầu 2; frontend nhận diện `seq !== requestSeqRef.current` và loại bỏ yêu cầu 1, bảo toàn đúng kết quả của yêu cầu 2. | **ĐẠT** |
-| **TC-08** | **Highlight lỗi trường từ Backend 422** | Backend trả về lỗi `INVALID_INPUT` kèm danh sách `field_errors: [{"field": "days", "message": "Số ngày từ 1-5"}]` ➔ Form giữ nguyên toàn bộ dữ liệu người dùng đã nhập và viền đỏ trường `days`. | **ĐẠT** |
+| **TC-01** | Chuyển chế độ Backend/Mock | Toggle và state chuyển chế độ có trong code; chưa kiểm tra thao tác trên browser. | **Chưa browser-check** |
+| **TC-02** | Capabilities handshake | `GET /api/v2/capabilities` qua Vite proxy trả HTTP 200 và `data_mode=fixture`; chưa kiểm tra màu/hiển thị badge bằng browser. | **API đạt; UI chưa kiểm** |
+| **TC-03** | Tạo kế hoạch từ backend fixture | `POST /api/v2/plans` qua proxy nhận response backend với 7 cost items, `partial/unverified` và warnings `FIXTURE_DATA`, `DRAFT_PLANNER`, `PRICE_DATA_UNAVAILABLE`. Chưa xác nhận render bằng browser; không phải kết quả `complete/feasible`. | **API smoke đạt; UI chưa kiểm** |
+| **TC-04** | Fail-honest khi backend lỗi | Không thấy fallback tự động trong code; có thể dùng `[FAIL-503]` trong interaction server để tạo lỗi có kiểm soát. Chưa chạy thao tác browser. | **Code review; chưa chạy UI** |
+| **TC-05** | Giữ kết quả cũ khi replan lỗi | Đã xác nhận helper trả 503 lần đầu và 200 khi gửi lại cùng request. Chưa kiểm tra giữ kết quả/retry qua browser. | **API probe đạt; UI chưa kiểm** |
+| **TC-06** | Hủy request đang chạy | Đã xác nhận `[SLOW]` trả sau 4 giây; `AbortController` và nút hủy có trong code. Chưa bấm hủy trên browser. | **API probe đạt; UI chưa kiểm** |
+| **TC-07** | Chặn response cũ ghi đè | Mock mode có `race_slow` (4 giây, cố ý bỏ qua abort) và `race_fast` (100 ms); chưa chạy thao tác browser. | **Probe sẵn sàng; chưa chạy UI** |
+| **TC-08** | Backend 422 và lỗi trường | Đã xác nhận API trả HTTP 422 `INVALID_INPUT` với `field_errors` cho `days`/`budget_vnd`; helper cũng có marker `[FAIL-422]`. Chưa kiểm tra viền lỗi trên browser. | **API probe đạt; UI chưa kiểm** |
+
+Các ví dụ POST bổ sung qua proxy: `frontend/src/fixtures/request_one_way.json` trả `no_data/unverified`; `request_round_trip.json` trả `partial/infeasible`. Đây là hành vi của fixture backend hiện tại, không phải lỗi client đã được che bằng mock.
+
+`node --check` cho responder thành công; đã xác nhận `[FAIL-ONCE]` trả 503 rồi 200, `[FAIL-422]` trả field errors, `[SLOW]` chờ 4 giây, và GET/POST qua Vite proxy ở cổng 3001. Chưa thao tác browser nên chưa xác nhận các trạng thái UI và chưa có ảnh/video kiểm thử trong repo.
 
 ---
 
 ## 4. Hướng dẫn chạy thử (Local Run Guide)
 
-### 4.1. Khởi chạy Backend FastAPI (Terminal 1)
-```bash
-# Di chuyển vào thư mục gốc dự án
-cd "SE214-MultiAgent-Travel"
+### 4.1. Khởi chạy Backend fixture (PowerShell, Terminal 1)
+Từ thư mục repo; cài Python 3.11 và dependency một lần nếu máy chưa có `.venv`:
+```powershell
+cd backend
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
 
-# Khởi chạy server FastAPI cổng 8000
-python -m uvicorn app.main:create_app --host 0.0.0.0 --port 8000 --reload
+$env:SE214_ENV = 'development'
+$env:SE214_DATA_MODE = 'fixture'
+$env:SE214_ALLOWED_ORIGINS = 'http://localhost:3000'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
-*Kiểm tra: Truy cập trình duyệt `http://localhost:8000/api/v2/capabilities` trả về JSON trạng thái.*
+Nếu `py -3.11` không tìm thấy Python trên máy Windows, dùng đường dẫn đầy đủ tới Python 3.11 để tạo venv. Không dùng `app.main:create_app`: entrypoint chạy là `app.main:app`.
 
-### 4.2. Khởi chạy Frontend Vite React (Terminal 2)
-```bash
-# Di chuyển vào thư mục frontend
-cd "SE214-MultiAgent-Travel/frontend"
+Kiểm tra `http://127.0.0.1:8000/healthz` và `http://127.0.0.1:8000/api/v2/capabilities`; capabilities phải ghi `data_mode=fixture`.
 
-# Cài đặt thư viện (nếu chưa cài)
+### 4.2. Khởi chạy Frontend Backend mode (PowerShell, Terminal 2)
+Từ thư mục repo:
+```powershell
+cd frontend
 npm install
-
-# Khởi chạy máy chủ phát triển
-npm run dev
+$env:VITE_DEFAULT_DATA_SOURCE = 'backend'
+$env:VITE_API_BASE_URL = ''
+$env:VITE_BACKEND_TARGET = 'http://127.0.0.1:8000'
+npm run dev -- --host 127.0.0.1
 ```
-*Mở trình duyệt tại `http://localhost:3000` (hoặc cổng Vite thông báo). Đèn báo trên Navbar sẽ hiển thị `● Backend: Sẵn sàng`.*
+Mở `http://127.0.0.1:3000`. Để cấu hình lâu dài, đặt cùng ba biến trong `.env.local` (không commit file này). Khi API URL trực tiếp khác origin, cấu hình CORS backend tương ứng; dev proxy ở trên tránh yêu cầu đó.
 
-### 4.3. Kiểm tra bản dựng TypeScript (Production Build)
-```bash
-cd "SE214-MultiAgent-Travel/frontend"
+Smoke request khi frontend đang chạy:
+```powershell
+Invoke-RestMethod http://127.0.0.1:3000/api/v2/capabilities
+Invoke-RestMethod http://127.0.0.1:3000/api/v2/plans -Method Post `
+  -ContentType 'application/json; charset=utf-8' `
+  -InFile ..\backend\examples\v2\plan_request.json
+```
+
+### 4.3. Kiểm thử tương tác có độ trễ/lỗi (tùy chọn)
+Đây là responder local để kiểm tra UI, không phải backend production. Mở Terminal 3:
+```powershell
+cd frontend
+node scripts/mock-backend.cjs
+```
+Script chỉ bind `127.0.0.1:8001`. Dừng Vite rồi khởi động lại với proxy tới responder này:
+```powershell
+$env:VITE_DEFAULT_DATA_SOURCE = 'backend'
+$env:VITE_API_BASE_URL = ''
+$env:VITE_BACKEND_TARGET = 'http://127.0.0.1:8001'
+npm run dev -- --host 127.0.0.1
+```
+Trong form, đặt prefix ở đầu **điểm đến** để chọn tình huống:
+
+| Prefix | Hành vi |
+| --- | --- |
+| `[SLOW]` | Trả kế hoạch sau 4 giây; bấm **Hủy yêu cầu** trước khi hết giờ. |
+| `[FAST]` | Trả kế hoạch sau 100 ms. |
+| `[FAIL-ONCE]` | Lần đầu trả 503, lần gửi lại cùng request trả 200; dùng để kiểm giữ kết quả cũ và retry. |
+| `[FAIL-422]` | Trả lỗi 422 có `field_errors`. |
+| `[FAIL-503]` | Luôn trả lỗi 503. |
+
+Để kiểm response đến sai thứ tự trong UI, chọn chế độ **Dữ liệu mẫu**, có một kết quả hiện trên trang, chọn `race_slow`, rồi lập tức chọn `race_fast`. Kết quả mới phải hiện “Kết quả mới (race_fast)” và không bị thay sau 4 giây bởi response cũ. Các tình huống trên chưa được chạy browser; cần ghi lại kết quả quan sát và ảnh/video sau khi tự kiểm.
+
+### 4.4. Kiểm tra bản dựng TypeScript (Production Build)
+```powershell
+cd frontend
 npm run build
 ```
-*Kết quả: Bản dựng Vite + TypeScript hoàn tất thành công trong ~500ms, 0 lỗi, 0 cảnh báo.*
+Build đã chạy ngày 31/10/2026: `npm run build` thành công (`tsc` và Vite, 58 modules). Build không thay cho kiểm tra tương tác UI.
 
 ---
 
@@ -124,15 +171,17 @@ npm run build
 | Đường dẫn file | Thao tác | Mô tả tóm tắt |
 | :--- | :---: | :--- |
 | `frontend/vite.config.ts` | Sửa | Cấu hình proxy `/api` sang backend `http://localhost:8000` chống CORS. |
-| `frontend/.env` | Thêm | Cấu hình biến môi trường cục bộ cho kết nối API v2. |
-| `frontend/.env.example` | Thêm | Mẫu cấu hình môi trường chuẩn cho các thành viên trong nhóm. |
+| `frontend/.env.example` | Đã có | Mẫu cấu hình API/proxy; `.env`/`.env.local` là file cục bộ và không bàn giao. |
 | `frontend/src/types/plan.ts` | Sửa | Đồng bộ schema lỗi (`field_errors`, `ambiguous_query`, `suggestions`). |
-| `frontend/src/services/planService.ts` | Sửa | Tích hợp base URL động, health check 4s timeout, chuẩn hóa gọi `/api/v2`. |
-| `frontend/src/components/Navbar.tsx` | Sửa | Thêm nút chuyển chế độ Backend/Mock và đèn báo kết nối thời gian thực. |
+| `frontend/src/services/planService.ts` | Sửa | Base URL, health check, POST `/api/v2`, timeout 95s, Retry-After và hai race probes. |
+| `frontend/src/components/Navbar.tsx` | Sửa | Toggle Backend/Mock, badge backend và lựa chọn race probes. |
 | `frontend/src/styles/index.css` | Sửa | Bổ sung styling CSS cho mode switcher và status badge. |
 | `frontend/src/components/PlanResultView.tsx` | Sửa | Thêm prop `isRetainedPreviousPlan` và huy hiệu `⚠ Kết quả lượt tính trước đó`. |
-| `frontend/src/App.tsx` | Sửa | Tích hợp sequence counter chống race condition, xử lý huỷ request, bảo toàn kết quả cũ, bóc tách `field_errors`. |
-| `docs/planning/THU_AN_SPRINT_02_DELIVERABLE.md` | Thêm | Tài liệu báo cáo bàn giao chi tiết Sprint 2 của Thu An. |
+| `frontend/src/App.tsx` | Sửa local | Backend không mở sẵn kết quả mock; abort/reset/source switch và retry replan dùng request vừa lỗi. |
+| `frontend/src/components/PlanningLoadingView.tsx` | Sửa local | Backend loading không hiển thị tiến trình agent mô phỏng. |
+| `frontend/src/components/ReplanControlBar.tsx` | Sửa local | Bổ sung nút hủy khi đang tính lại. |
+| `frontend/scripts/mock-backend.cjs` | Sửa local | Responder loopback cổng 8001 với prefix delay/lỗi cho kiểm thử browser. |
+| `docs/planning/THU_AN_SPRINT_02_DELIVERABLE.md` | Cập nhật | Sửa ma trận, run guide và giới hạn theo bằng chứng kiểm tra thực tế. |
 
 ---
 
@@ -141,11 +190,15 @@ npm run build
 1. `e66462e` — `feat(frontend): thiet lap ket noi api v2, proxy va dong bo schema loi (Issue 14 Giai doan 1)`
 2. `6b309fc` — `feat(frontend): them switcher che do backend va mock kem den bao ket noi (Issue 14 Giai doan 2)`
 3. `1f6c26b` — `feat(frontend): chong race condition, huy request va giu ket qua cu khi tinh lai loi (Issue 14 Giai doan 3)`
+4. `cac3b6d` — `docs(planning): them bao cao ban giao sprint 2 cua thu an task 14`
+5. `61a9a23` — `chore(frontend): them script mock backend api v2 phuc vu chay thu local`
+
+Tại thời điểm cập nhật, nhánh local có 5 commit trên `develop`; 6 file frontend đang có thay đổi chưa commit. Chưa có upstream cho nhánh này và chưa có PR.
 
 ---
 
 ## 7. Kế hoạch phối hợp tiếp theo
 
-- **Mở Pull Request:** Mở PR từ nhánh `feat/14-frontend-backend-integration` vào nhánh `develop`.
-- **Phối hợp với Hướng (`@thqhuong`):** Rà soát mã nguồn PR và tiến hành merge vào `develop`.
-- **Phối hợp với Nguyễn Huy (`@WuyWuy`):** Khi logic LangGraph Multi-Agent được tích hợp hoàn chỉnh phía backend, tiến hành chạy thử end-to-end với dữ liệu POI và ma trận di chuyển thời gian thực.
+- Tự kiểm trên browser các TC-01–TC-08, đặc biệt replan lỗi/giữ kết quả, hủy, hai response đảo thứ tự và highlight lỗi 422; lưu ảnh/video ngắn nếu được yêu cầu.
+- Commit các thay đổi local, push nhánh và mở PR vào `develop`; nhờ Hướng review trước khi merge.
+- Phối hợp Huy/Hướng khi có thay đổi contract. Fixture draft hiện tại chưa tạo itinerary `complete/feasible`; đây là giới hạn backend cần ghi khi demo, không tự thay bằng response mock.

@@ -19,7 +19,9 @@ export type MockScenario =
   | 'error_503_unavailable'
   | 'error_503_resource_budget'
   | 'error_504_timeout'
-  | 'error_500_internal';
+  | 'error_500_internal'
+  | 'race_slow'
+  | 'race_fast';
 
 export interface CapabilitiesResponse {
   status: string;
@@ -37,7 +39,7 @@ export interface CapabilitiesResponse {
 
 class PlanService {
   private apiBaseUrl: string;
-  private useMock: boolean = true;
+  private useMock: boolean = false;
   private currentScenario: MockScenario = 'complete_feasible';
   private mockDelayMs: number = 1800; // Simulate agent planning latency
 
@@ -65,16 +67,19 @@ class PlanService {
   /**
    * Health check and capabilities handshake with Backend
    */
-  public async checkBackendHealth(): Promise<{ ok: boolean; message: string; dataMode?: string }> {
+  public async checkBackendHealth(signal?: AbortSignal): Promise<{ ok: boolean; message: string; dataMode?: string }> {
     try {
       const url = `${this.apiBaseUrl}/api/v2/capabilities`;
-      const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(4000) });
+      const timeoutSignal = AbortSignal.timeout(4000);
+      const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+      const res = await fetch(url, { method: 'GET', signal: requestSignal });
       if (!res.ok) {
         return { ok: false, message: `Backend phản hồi mã HTTP ${res.status}` };
       }
       const data = await res.json();
       return { ok: true, message: 'Backend sẵn sàng', dataMode: data.data_mode };
     } catch (err: any) {
+      if (signal?.aborted) return { ok: false, message: 'Đã hủy kiểm tra backend' };
       return { ok: false, message: err?.message || 'Không thể kết nối Backend' };
     }
   }
@@ -187,24 +192,47 @@ class PlanService {
     const scenario = overrideScenario || this.currentScenario;
 
     if (this.useMock) {
-      // Simulate network / processing delay with cancellation support
+      const isSlowRaceProbe = scenario === 'race_slow';
+      const delayMs = isSlowRaceProbe ? 4000 : scenario === 'race_fast' ? 100 : this.mockDelayMs;
+
+      // The slow race probe deliberately ignores abort so the App sequence guard
+      // can be exercised when a newer response wins first.
       await new Promise<void>((resolve, reject) => {
-        if (signal?.aborted) {
+        if (signal?.aborted && !isSlowRaceProbe) {
           reject(new DOMException('Yêu cầu đã bị hủy', 'AbortError'));
           return;
         }
 
         const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', abortRequest);
           resolve();
-        }, this.mockDelayMs);
+        }, delayMs);
 
-        signal?.addEventListener('abort', () => {
+        const abortRequest = () => {
           clearTimeout(timer);
           reject(new DOMException('Yêu cầu đã bị hủy', 'AbortError'));
-        });
+        };
+        if (!isSlowRaceProbe) signal?.addEventListener('abort', abortRequest, { once: true });
       });
 
       switch (scenario) {
+        case 'race_slow':
+        case 'race_fast': {
+          const raceResult: PlanResponse = {
+            ...mockFixtures.responses.completeFeasible,
+            request_id: `interaction-${scenario}-${Date.now()}`,
+            generated_at: new Date().toISOString(),
+            resolved_locations: {
+              ...mockFixtures.responses.completeFeasible.resolved_locations,
+              destination: {
+                ...mockFixtures.responses.completeFeasible.resolved_locations.destination,
+                name: scenario === 'race_fast' ? 'Kết quả mới (race_fast)' : 'Kết quả cũ (race_slow)',
+              },
+            },
+          };
+          return raceResult;
+        }
+
         case 'complete_feasible':
           return {
             ...mockFixtures.responses.completeFeasible,
@@ -271,6 +299,8 @@ class PlanService {
 
     // Live API call with robust fail-honest network error handling
     let res: Response;
+    const timeoutSignal = AbortSignal.timeout(95_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     try {
       res = await fetch(`${this.apiBaseUrl}/api/v2/plans`, {
         method: 'POST',
@@ -278,11 +308,25 @@ class PlanService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(request),
-        signal,
+        signal: requestSignal,
       });
     } catch (networkErr: any) {
-      if (networkErr.name === 'AbortError') {
+      if (signal?.aborted) {
         throw networkErr;
+      }
+      if (timeoutSignal.aborted) {
+        throw {
+          status: 504,
+          data: {
+            request_id: `err-${Date.now()}`,
+            error: {
+              code: 'REQUEST_DEADLINE_EXCEEDED',
+              message: 'Backend chưa trả kết quả trong thời hạn chờ 95 giây. Bạn có thể gửi lại yêu cầu.',
+              retryable: true,
+              details: null,
+            },
+          },
+        } as ApiError;
       }
       const apiErr: ApiError = {
         status: 0,
@@ -303,6 +347,21 @@ class PlanService {
     try {
       body = await res.json();
     } catch {
+      if (signal?.aborted) throw new DOMException('Yêu cầu đã bị hủy', 'AbortError');
+      if (timeoutSignal.aborted) {
+        throw {
+          status: 504,
+          data: {
+            request_id: `err-${Date.now()}`,
+            error: {
+              code: 'REQUEST_DEADLINE_EXCEEDED',
+              message: 'Backend chưa trả kết quả trong thời hạn chờ 95 giây. Bạn có thể gửi lại yêu cầu.',
+              retryable: true,
+              details: null,
+            },
+          },
+        } as ApiError;
+      }
       const apiErr: ApiError = {
         status: res.status,
         data: {
@@ -321,9 +380,16 @@ class PlanService {
     if (!res.ok) {
       const retryAfterHeader = res.headers.get('Retry-After');
       const retryAfterSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) || undefined : undefined;
+      const errorData = body as ErrorEnvelope;
+      if (retryAfterSeconds && errorData?.error) {
+        errorData.error.details = {
+          ...(errorData.error.details || {}),
+          retry_after_seconds: retryAfterSeconds,
+        };
+      }
       const apiErr: ApiError = {
         status: res.status,
-        data: body as ErrorEnvelope,
+        data: errorData,
         retryAfterSeconds,
       };
       throw apiErr;

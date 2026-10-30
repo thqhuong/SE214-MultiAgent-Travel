@@ -113,6 +113,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <option value="complete_feasible">Hà Nội → Ninh Bình (Đầy đủ &amp; Khả thi)</option>
                   <option value="partial_unverified">Đà Nẵng → Hội An (Thiếu dữ liệu giá vé)</option>
                 </optgroup>
+                <optgroup label="Kiểm tra response đến sai thứ tự">
+                  <option value="race_slow">Race probe: response cũ chậm (4 giây)</option>
+                  <option value="race_fast">Race probe: response mới nhanh</option>
+                </optgroup>
                 <optgroup label="Kịch bản Vi phạm (Feasibility Violation - HTTP 200)">
                   <option value="infeasible_budget">Hà Nội → Sa Pa (Vượt ngân sách nhóm)</option>
                   <option value="infeasible_time">Hà Nội ↔ Sa Pa 1N (Vượt trần thời gian di chuyển)</option>
