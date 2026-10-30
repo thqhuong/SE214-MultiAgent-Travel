@@ -1,8 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { PlanRequest, PlanResponse, ErrorEnvelope, AmbiguitySuggestion } from './types/plan';
 import { mockFixtures } from './fixtures';
 import { planService, MockScenario } from './services/planService';
-import { Navbar } from './components/Navbar';
+import { Navbar, BackendStatus } from './components/Navbar';
 import { TripInputForm } from './components/TripInputForm';
 import { PlanningLoadingView } from './components/PlanningLoadingView';
 import { PlanResultView } from './components/PlanResultView';
@@ -14,6 +14,17 @@ import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
 type ViewMode = 'FORM' | 'LOADING' | 'RESULT';
 
 export const App: React.FC = () => {
+  // Data source mode: 'backend' (/api/v2 live/fixture backend) or 'mock' (pure frontend fixtures)
+  const [dataSourceMode, setDataSourceMode] = useState<'backend' | 'mock'>(() =>
+    planService.isUsingMock() ? 'mock' : 'backend'
+  );
+
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>({
+    isChecking: false,
+    isOnline: false,
+    message: 'Chưa kiểm tra',
+  });
+
   const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
   const [viewMode, setViewMode] = useState<ViewMode>('RESULT');
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
@@ -41,6 +52,36 @@ export const App: React.FC = () => {
     field: 'origin' | 'destination';
     suggestions: AmbiguitySuggestion[];
   } | null>(null);
+
+  /**
+   * Health check / ping to backend
+   */
+  const checkBackendStatus = async () => {
+    setBackendStatus((prev) => ({ ...prev, isChecking: true }));
+    const result = await planService.checkBackendHealth();
+    setBackendStatus({
+      isChecking: false,
+      isOnline: result.ok,
+      message: result.message,
+      dataMode: result.dataMode,
+    });
+  };
+
+  useEffect(() => {
+    if (dataSourceMode === 'backend') {
+      checkBackendStatus();
+    }
+  }, [dataSourceMode]);
+
+  const handleDataSourceModeChange = (mode: 'backend' | 'mock') => {
+    setDataSourceMode(mode);
+    planService.setUseMock(mode === 'mock');
+    setReplanErrorEnvelope(null);
+    setServerBannerError(null);
+    if (mode === 'backend') {
+      checkBackendStatus();
+    }
+  };
 
   /**
    * Switch scenarios from the Navbar dropdown
@@ -289,6 +330,10 @@ export const App: React.FC = () => {
   return (
     <div className="app-container">
       <Navbar
+        dataSourceMode={dataSourceMode}
+        onDataSourceModeChange={handleDataSourceModeChange}
+        backendStatus={backendStatus}
+        onRefreshBackendStatus={checkBackendStatus}
         currentScenario={currentScenario}
         onScenarioChange={handleScenarioChange}
         onReset={handleResetToForm}
