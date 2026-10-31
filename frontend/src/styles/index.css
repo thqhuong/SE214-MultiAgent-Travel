@@ -38,7 +38,7 @@
 
   /* Typography */
   --font-sans:     "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display:  "Lora", Georgia, serif;
+  --font-display:  "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono:     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Hình khối & Bo góc mềm mại */
@@ -1388,11 +1388,13 @@ h4 { font-size: 15px; font-weight: 600; }
 }
 
 .chip-option[aria-pressed="true"],
-.chip-option.is-active {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
+.chip-option.is-active,
+.chip-option.active {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #FFFFFF !important;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
 }
 
 /* Stepper số người */

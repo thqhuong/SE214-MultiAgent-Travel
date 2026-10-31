@@ -343,8 +343,51 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             {mergedErrors.destination && <span className="form-error-msg">{mergedErrors.destination}</span>}
           </div>
 
-          {/* Trip Type */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 4' }}>
+          {/* Row 2: Days & Travelers — Rộng rãi, thoáng đãng, không bị chật chội */}
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+            <label className="form-label">Số ngày (1 – 5 ngày) *</label>
+            <div className="chip-group">
+              {[1, 2, 3, 4, 5].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`chip-option ${days === d ? 'is-active' : ''}`}
+                  aria-pressed={days === d}
+                  onClick={() => setDays(d)}
+                >
+                  {d}N
+                </button>
+              ))}
+            </div>
+            {mergedErrors.days && <span className="form-error-msg">{mergedErrors.days}</span>}
+          </div>
+
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+            <label className="form-label">Số người tham gia (1 – 10) *</label>
+            <div className="stepper">
+              <button
+                type="button"
+                onClick={() => setTravelers((prev) => Math.max(1, prev - 1))}
+                disabled={travelers <= 1}
+                aria-label="Giảm số người"
+              >
+                &minus;
+              </button>
+              <output>{travelers} người</output>
+              <button
+                type="button"
+                onClick={() => setTravelers((prev) => Math.min(10, prev + 1))}
+                disabled={travelers >= 10}
+                aria-label="Tăng số người"
+              >
+                &#43;
+              </button>
+            </div>
+            {mergedErrors.travelers && <span className="form-error-msg">{mergedErrors.travelers}</span>}
+          </div>
+
+          {/* Row 3: Trip Type & Budget */}
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label className="form-label">Loại chuyến đi</label>
             <div className="segmented">
               <button
@@ -369,52 +412,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             </span>
           </div>
 
-          {/* Days (Chip Group 1N–5N) */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 4' }}>
-            <label className="form-label">Số ngày (1 – 5 ngày) *</label>
-            <div className="chip-group">
-              {[1, 2, 3, 4, 5].map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  className={`chip-option ${days === d ? 'is-active' : ''}`}
-                  aria-pressed={days === d}
-                  onClick={() => setDays(d)}
-                >
-                  {d}N
-                </button>
-              ))}
-            </div>
-            {mergedErrors.days && <span className="form-error-msg">{mergedErrors.days}</span>}
-          </div>
-
-          {/* Travelers (Stepper Counter 1–10) */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 4' }}>
-            <label className="form-label">Số người tham gia (1 – 10) *</label>
-            <div className="stepper">
-              <button
-                type="button"
-                onClick={() => setTravelers((prev) => Math.max(1, prev - 1))}
-                disabled={travelers <= 1}
-                aria-label="Giảm số người"
-              >
-                &minus;
-              </button>
-              <output>{travelers} người</output>
-              <button
-                type="button"
-                onClick={() => setTravelers((prev) => Math.min(10, prev + 1))}
-                disabled={travelers >= 10}
-                aria-label="Tăng số người"
-              >
-                &#43;
-              </button>
-            </div>
-            {mergedErrors.travelers && <span className="form-error-msg">{mergedErrors.travelers}</span>}
-          </div>
-
-          {/* Budget VND */}
-          <div className="form-field" style={{ gridColumn: 'span 12' }}>
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
             <input
               type="number"
