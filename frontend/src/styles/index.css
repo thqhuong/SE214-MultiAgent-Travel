@@ -1,57 +1,57 @@
 /* ==========================================================================
-   SE214 Travel Planner — Design System & UI/UX Upgrade
-   Travel Tech Modern Aesthetic — Be Vietnam Pro + Lora
-   Pure CSS, Accessible, Zero external CSS library dependency
+   SE214 Travel Planner — Design System & Modern UI/UX Palette
+   Clean, Crisp, High-Tech Travel Aesthetic (Slate & Vibrant Ocean Blue)
+   Zero yellow/muddy tones, Pure CSS, Accessible, High Contrast
    ========================================================================== */
 
 :root {
-  /* Nền & bề mặt */
-  --bg:            #FAF7F2;   /* nền trang ấm */
-  --surface:       #FFFFFF;   /* card / panel */
-  --surface-alt:   #F5F1EA;   /* nền phụ: đoạn di chuyển, ô input, chip */
+  /* Nền & Bề mặt — Sạch sẽ, sáng sủa, sắc nét (Slate 50 / Pure White) */
+  --bg:            #F8FAFC;   /* Nền trang sáng, thanh lịch, tinh tế (Slate 50) */
+  --surface:       #FFFFFF;   /* Card & Panel trắng tinh khiết */
+  --surface-alt:   #F1F5F9;   /* Nền phụ (Slate 100): Input, chặng di chuyển, chip */
 
-  /* Chữ & Phân cấp */
-  --ink:           #1E2A2F;   /* chữ chính */
-  --ink-2:         #4A5A62;   /* chữ phụ */
-  --ink-muted:     #7A878E;   /* nhãn, ghi chú nhỏ */
+  /* Chữ & Phân cấp (Slate Hierarchy) */
+  --ink:           #0F172A;   /* Chữ chính đậm nét, sắc sảo (Slate 900) */
+  --ink-2:         #334155;   /* Chữ phụ, mô tả (Slate 700) */
+  --ink-muted:     #64748B;   /* Nhãn, chú thích, căn cứ (Slate 500) */
 
-  /* Màu chủ đạo: Teal biển */
-  --primary:       #0E7C86;
-  --primary-hover: #0B666E;
-  --primary-soft:  #E3F2F3;   /* nền chip/selected */
-  --primary-ink:   #08545B;   /* chữ trên nền primary-soft */
+  /* Màu chủ đạo: Vibrant Ocean Blue (Xanh biển công nghệ hiện đại) */
+  --primary:       #2563EB;   /* Blue 600 năng động, hiện đại */
+  --primary-hover: #1D4ED8;   /* Blue 700 */
+  --primary-soft:  #EFF6FF;   /* Blue 50: Nền nhẹ nhàng cho chip/selected */
+  --primary-ink:   #1E40AF;   /* Blue 800: Chữ trên nền primary-soft */
 
-  /* Màu nhấn: Vàng đèn lồng (tiết kiệm) */
-  --accent:        #E8A33D;
-  --accent-soft:   #FDF1DC;
+  /* Màu nhấn: Cyan / Amber tinh tế */
+  --accent:        #0284C7;   /* Sky Blue */
+  --accent-soft:   #F0F9FF;   /* Sky 50 */
 
   /* Trạng thái */
-  --warn-bg:       #FFF6E5;
-  --warn-line:     #F2D9A6;
-  --warn-ink:      #8A5A00;
-  --ok:            #2E9E6B;
-  --ok-soft:       #E4F5EC;
+  --warn-bg:       #FFFBEB;   /* Amber 50 */
+  --warn-line:     #FDE68A;   /* Amber 200 */
+  --warn-ink:      #B45309;   /* Amber 700 */
+  --ok:            #10B981;   /* Emerald 500 */
+  --ok-soft:       #ECFDF5;   /* Emerald 50 */
 
-  /* Đường kẻ & Viền */
-  --line:          #EBE5DA;
-  --line-strong:   #D9D1C2;
+  /* Đường kẻ & Viền sắc sảo */
+  --line:          #E2E8F0;   /* Slate 200: Viền thanh thoát */
+  --line-strong:   #CBD5E1;   /* Slate 300: Viền nổi bật/hover */
 
   /* Typography */
   --font-sans:     "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display:  "Lora", Georgia, serif;
   --font-mono:     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Hình khối & Bo góc */
+  /* Hình khối & Bo góc mềm mại */
   --radius-xs:     4px;
   --radius-sm:     8px;
   --radius:        14px;
   --radius-lg:     20px;
   --radius-pill:   9999px;
 
-  /* Đổ bóng nhẹ nhàng */
-  --shadow-sm:     0 1px 2px rgba(30, 42, 47, 0.05);
-  --shadow:        0 4px 16px rgba(30, 42, 47, 0.07);
-  --shadow-lg:     0 12px 32px rgba(30, 42, 47, 0.12);
+  /* Đổ bóng hiện đại (Subtle elevation) */
+  --shadow-sm:     0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --shadow:        0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  --shadow-lg:     0 12px 32px -4px rgba(15, 23, 42, 0.12);
 
   /* Thang khoảng cách (4px grid) */
   --s-1: 4px;
@@ -83,8 +83,8 @@
   --color-brand: var(--primary);
   --color-brand-light: var(--primary-soft);
   --color-feasible-bg: var(--ok-soft);
-  --color-feasible-ink: #166534;
-  --color-feasible-border: #BBF7D0;
+  --color-feasible-ink: #065F46;
+  --color-feasible-border: #A7F3D0;
   --color-infeasible-bg: #FEF2F2;
   --color-infeasible-ink: #991B1B;
   --color-infeasible-border: #FECACA;
@@ -173,9 +173,9 @@ h4 { font-size: 15px; font-weight: 600; }
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(250, 247, 242, 0.88);
-  backdrop-filter: saturate(1.4) blur(10px);
-  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: saturate(1.8) blur(12px);
+  -webkit-backdrop-filter: saturate(1.8) blur(12px);
   border-bottom: 1px solid var(--line);
   height: 64px;
   display: flex;
@@ -193,7 +193,7 @@ h4 { font-size: 15px; font-weight: 600; }
   gap: var(--s-4);
 }
 
-/* Logo monogram: Primary teal */
+/* Logo monogram: Modern Ocean Blue */
 .navbar-brand {
   display: flex;
   align-items: center;
@@ -213,7 +213,7 @@ h4 { font-size: 15px; font-weight: 600; }
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 18px;
-  box-shadow: 0 2px 6px rgba(14, 124, 134, 0.25);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
 }
 
 .brand-title, .app-title {
@@ -324,7 +324,7 @@ h4 { font-size: 15px; font-weight: 600; }
   padding: 0 18px;
   font-weight: 600;
   font-size: 14px;
-  box-shadow: 0 2px 8px rgba(14, 124, 134, 0.2);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -345,7 +345,7 @@ h4 { font-size: 15px; font-weight: 600; }
 .btn-secondary {
   background: transparent;
   color: var(--primary);
-  border: 1px solid var(--primary-soft);
+  border: 1px solid #DBEAFE;
   border-radius: 10px;
   height: 40px;
   padding: 0 16px;
@@ -452,21 +452,21 @@ h4 { font-size: 15px; font-weight: 600; }
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  background: var(--surface-alt);
-  border: 1px dashed var(--line-strong);
+  background: #F0F9FF;
+  border: 1px dashed #BAE6FD;
   border-radius: 10px;
   font-size: 13px;
-  color: var(--ink-2);
+  color: #0369A1;
   margin: var(--s-4) 0;
 }
 
 .fixture-note svg {
-  color: var(--accent);
+  color: var(--primary);
   flex: none;
 }
 
 .fixture-note strong {
-  color: var(--ink);
+  color: #0C4A6E;
   font-weight: 600;
 }
 
@@ -486,7 +486,7 @@ h4 { font-size: 15px; font-weight: 600; }
   box-shadow: var(--shadow);
   isolation: isolate;
   margin-bottom: var(--s-5);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .hero__img, .dossier-hero-bg {
@@ -497,16 +497,21 @@ h4 { font-size: 15px; font-weight: 600; }
   height: 100%;
   object-fit: cover;
   object-position: center 40%;
-  filter: saturate(1.05) brightness(1.02);
+  filter: saturate(1.08) brightness(1.02);
 }
 
-/* Scrim / Overlay: CHỈ phủ nửa dưới để ảnh sáng và thoáng đãng */
+/* Scrim / Overlay: Phủ Slate gradient hiện đại ở nửa dưới */
 .hero::after, .dossier-hero-scrim {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(to top, rgba(10, 38, 43, 0.82) 0%, rgba(10, 38, 43, 0.38) 45%, rgba(10, 38, 43, 0) 75%);
+  background: linear-gradient(
+    to top,
+    rgba(15, 23, 42, 0.88) 0%,
+    rgba(15, 23, 42, 0.42) 50%,
+    rgba(15, 23, 42, 0) 80%
+  );
 }
 
 .hero__content, .dossier-hero-content {
@@ -528,7 +533,7 @@ h4 { font-size: 15px; font-weight: 600; }
   line-height: 1.15;
   margin: 0 0 var(--s-2);
   color: #FFFFFF;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
 }
 
 .hero__meta, .dossier-hero-meta {
@@ -538,7 +543,7 @@ h4 { font-size: 15px; font-weight: 600; }
   gap: 6px 14px;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.95);
 }
 
 .dossier-hero-meta-dot, .hero__meta > * + *::before {
@@ -547,7 +552,7 @@ h4 { font-size: 15px; font-weight: 600; }
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.6);
   margin-right: 14px;
   vertical-align: middle;
 }
@@ -569,8 +574,8 @@ h4 { font-size: 15px; font-weight: 600; }
   font-size: 12px;
   font-weight: 600;
   color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.32);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -580,7 +585,7 @@ h4 { font-size: 15px; font-weight: 600; }
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: #38BDF8; /* Sky 400 */
 }
 
 /* ==========================================================================
@@ -622,7 +627,7 @@ h4 { font-size: 15px; font-weight: 600; }
   border-color: var(--primary) !important;
   color: #FFFFFF !important;
   font-weight: 600;
-  box-shadow: 0 4px 12px rgba(14, 124, 134, 0.28);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
 }
 
 /* ==========================================================================
@@ -679,7 +684,7 @@ h4 { font-size: 15px; font-weight: 600; }
   top: 0;
   bottom: 0;
   width: 2px;
-  background: var(--line-strong);
+  background: var(--line);
 }
 
 .tl-rail--dashed::before {
@@ -714,11 +719,11 @@ h4 { font-size: 15px; font-weight: 600; }
 }
 
 .tl-item[data-type="food"] .tl-dot {
-  border-color: var(--accent);
+  border-color: #F97316; /* Orange 500 */
 }
 
 .tl-item[data-type="stay"] .tl-dot {
-  border-color: #6366F1;
+  border-color: #6366F1; /* Indigo 500 */
 }
 
 /* Card Điểm dừng */
@@ -806,10 +811,10 @@ h4 { font-size: 15px; font-weight: 600; }
 
 .tag--depart { background: var(--surface-alt); color: var(--ink-2); }
 .tag--visit  { background: var(--primary-soft); color: var(--primary-ink); }
-.tag--food   { background: var(--accent-soft); color: var(--warn-ink); }
-.tag--stay   { background: #EEF2FF; color: #3730A3; }
+.tag--food   { background: #FFF7ED; color: #C2410C; }
+.tag--stay   { background: #EEF2FF; color: #4338CA; }
 
-.badge-feasible   { background-color: var(--ok-soft); color: #166534; border: 1px solid #BBF7D0; }
+.badge-feasible   { background-color: var(--ok-soft); color: #065F46; border: 1px solid #A7F3D0; }
 .badge-infeasible { background-color: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
 .badge-unverified { background-color: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); }
 .badge-neutral    { background-color: var(--surface-alt); color: var(--ink-2); border: 1px solid var(--line); }
@@ -886,13 +891,13 @@ h4 { font-size: 15px; font-weight: 600; }
   color: var(--ink-muted);
 }
 
-/* Card Dự toán tổng cộng */
+/* Card Dự toán tổng cộng: Gradient xanh dương dịu hiện đại */
 .total, .budget-total-hero {
   margin-top: var(--s-4);
   padding: var(--s-4) var(--s-5);
   border-radius: var(--radius);
-  background: linear-gradient(180deg, var(--primary-soft) 0%, #FFFFFF 100%);
-  border: 1px solid #CFE7E9;
+  background: linear-gradient(180deg, #F0F7FF 0%, #FFFFFF 100%);
+  border: 1px solid #DBEAFE;
   box-shadow: var(--shadow-sm);
 }
 
@@ -940,8 +945,8 @@ h4 { font-size: 15px; font-weight: 600; }
 
 .chip--ok {
   background: var(--ok-soft);
-  color: #1E7A50;
-  border: 1px solid #BBF7D0;
+  color: #065F46;
+  border: 1px solid #A7F3D0;
 }
 
 .chip--danger {
@@ -967,7 +972,7 @@ h4 { font-size: 15px; font-weight: 600; }
   padding: var(--s-3) var(--s-4);
   background: var(--warn-bg);
   border: 1px solid var(--warn-line);
-  border-left: 4px solid var(--accent);
+  border-left: 4px solid #F59E0B;
   border-radius: var(--radius-sm);
   color: var(--warn-ink);
   font-size: 13px;
@@ -1090,7 +1095,7 @@ h4 { font-size: 15px; font-weight: 600; }
 }
 
 .check--ok svg { color: var(--ok); }
-.check--warn svg { color: var(--accent); }
+.check--warn svg { color: #F59E0B; }
 
 .validator__toggle {
   margin-top: var(--s-3);
@@ -1149,9 +1154,9 @@ h4 { font-size: 15px; font-weight: 600; }
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(20, 32, 36, 0.45);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   justify-content: flex-end;
   animation: fadeIn 0.2s ease-out;
@@ -1212,7 +1217,7 @@ h4 { font-size: 15px; font-weight: 600; }
   display: flex;
   gap: var(--s-3);
   justify-content: flex-end;
-  box-shadow: 0 -6px 16px rgba(30, 42, 47, 0.05);
+  box-shadow: 0 -6px 16px rgba(15, 23, 42, 0.05);
   z-index: 10;
 }
 
@@ -1352,7 +1357,7 @@ h4 { font-size: 15px; font-weight: 600; }
 .segmented button.is-active,
 .segmented-option.active {
   background: #FFFFFF;
-  color: var(--primary-ink);
+  color: var(--primary);
   font-weight: 700;
   box-shadow: var(--shadow-sm);
 }
@@ -1386,7 +1391,7 @@ h4 { font-size: 15px; font-weight: 600; }
 .chip-option.is-active {
   background: var(--primary-soft);
   border-color: var(--primary);
-  color: var(--primary-ink);
+  color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
 
@@ -1464,7 +1469,7 @@ h4 { font-size: 15px; font-weight: 600; }
   color: #FFFFFF;
   border-color: var(--primary);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(14, 124, 134, 0.25);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
 }
 
 /* Card container */
