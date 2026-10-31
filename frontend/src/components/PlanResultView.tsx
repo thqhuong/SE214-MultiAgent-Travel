@@ -282,27 +282,20 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               Định mức {request.travelers} người &middot; {request.days} ngày &middot; Không có chi phí ẩn
             </p>
 
-            {/* Total Budget Hero Box */}
+            {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
             <section className="total">
-              <div className="total__label">Dự toán tổng cộng (VND)</div>
-
-              <div className="total__status">
+              <div className="total__head">
+                <span className="total__label">Dự toán chi phí</span>
                 {plan.budget?.within_budget === false ? (
-                  <span className="chip chip--danger">⚠️ Vượt ngân sách trần</span>
+                  <span className="chip chip--danger">⚠️ Vượt ngân sách</span>
                 ) : plan.budget?.within_budget === true ? (
-                  <span className="chip chip--ok">✓ Thỏa mãn hạn mức ngân sách</span>
+                  <span className="chip chip--ok">✓ Trong ngân sách</span>
                 ) : (
-                  <span className="chip chip--warn">Chưa thể kết luận</span>
+                  <span className="chip chip--warn">Chưa đủ dữ liệu</span>
                 )}
               </div>
 
-              <div
-                className="total__value money"
-                style={{
-                  fontSize: plan.budget?.total_range_vnd ? '24px' : '18px',
-                  wordBreak: 'break-word',
-                }}
-              >
+              <div className="total__value money">
                 {plan.budget?.total_range_vnd
                   ? formatRange(plan.budget.total_range_vnd)
                   : plan.budget?.known_subtotal_range_vnd
@@ -311,9 +304,10 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               </div>
 
               <div className="total__note">
-                {!plan.budget?.total_range_vnd
-                  ? 'Khoản đã ước tính · còn thiếu một số khoản chi phí bắt buộc'
-                  : 'Đã bao gồm tất cả các khoản chi phí dự kiến theo định mức'}
+                <span>Ngân sách nhóm: <strong>{formatVnd(request.budget_vnd)}</strong></span>
+                {!plan.budget?.total_range_vnd && (
+                  <span>&middot; Tạm tính khoản đã rõ giá</span>
+                )}
               </div>
             </section>
 
