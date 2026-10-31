@@ -64,6 +64,11 @@ export const App: React.FC = () => {
       return;
     }
 
+    const reqToUse = scenario === 'complete_feasible_2d2p' ? mockFixtures.requests.roundTrip2d2p : currentRequest;
+    if (scenario === 'complete_feasible_2d2p') {
+      setCurrentRequest(mockFixtures.requests.roundTrip2d2p);
+    }
+
     // Cancel any previous in-flight request
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -75,7 +80,7 @@ export const App: React.FC = () => {
     if (viewMode === 'RESULT' && currentPlan) {
       setIsRecalculating(true);
       try {
-        const res = await planService.generatePlan(currentRequest, scenario, controller.signal);
+        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
         setCurrentPlan(res);
         setIsRecalculating(false);
       } catch (err: any) {
@@ -99,7 +104,7 @@ export const App: React.FC = () => {
     } else {
       setViewMode('LOADING');
       try {
-        const res = await planService.generatePlan(currentRequest, scenario, controller.signal);
+        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
         setCurrentPlan(res);
         setViewMode('RESULT');
       } catch (err: any) {
@@ -345,6 +350,7 @@ export const App: React.FC = () => {
               onEditCriteria={() => setIsEditDrawerOpen(true)}
               onExport={handleExport}
               isRecalculating={isRecalculating}
+              isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
             />
           </>
         )}

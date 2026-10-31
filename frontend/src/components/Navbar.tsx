@@ -35,7 +35,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               onChange={(e) => onScenarioChange(e.target.value as MockScenario)}
             >
               <optgroup label="Kịch bản Hợp lệ (HTTP 200)">
-                <option value="complete_feasible">Hà Nội → Ninh Bình (Đầy đủ &amp; Khả thi)</option>
+                <option value="complete_feasible">Hà Nội → Ninh Bình (4 người, 6 triệu)</option>
+                <option value="complete_feasible_2d2p">TC-01: 2 người, 2 ngày (2.460.000đ / 3 triệu)</option>
                 <option value="partial_unverified">Đà Nẵng → Hội An (Thiếu dữ liệu giá vé)</option>
               </optgroup>
               <optgroup label="Kịch bản Vi phạm (Feasibility Violation - HTTP 200)">
