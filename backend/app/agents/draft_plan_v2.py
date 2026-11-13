@@ -5,25 +5,22 @@ owners can integrate. It is replaced by the team's Coordinator flow (issue #9) t
 PlanBuilderV2 port. It never reports `feasible`: there is no independent validator yet.
 """
 
-import math
 import time
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Protocol
 
+from app.core.budget_v2 import BudgetCalculator, CostCatalog
 from app.core.catalog_v2 import SOURCE_GEO, SOURCE_ROUTE, CatalogPoi, PlaceCatalog
 from app.models.contracts_v2 import (
     Assumption,
     BudgetSummaryV2,
-    CostItem,
     Explanation,
     ItineraryDayV2,
     Leg,
     ModeSelection,
-    MoneyRange,
     PlanRequestV2,
     PlanResponseV2,
-    QuantityBasis,
     ResolvedLocationsV2,
     ResolvedPlaceV2,
     ResourceUsage,
@@ -57,19 +54,39 @@ def _to_clock(minutes: int) -> str:
 
 
 class DraftPlanService:
-    def __init__(self, catalog: PlaceCatalog) -> None:
+    def __init__(
+        self,
+        catalog: PlaceCatalog,
+        cost_catalog: CostCatalog | None = None,
+        max_pois_per_day: int = MAX_POIS_PER_DAY,
+    ) -> None:
         self.catalog = catalog
+        self.cost_catalog = cost_catalog
+        self.max_pois_per_day = max_pois_per_day
 
     def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
         started = time.perf_counter()
-        draft = _DraftPlan(self.catalog, request)
+        draft = _DraftPlan(
+            self.catalog,
+            request,
+            cost_catalog=self.cost_catalog,
+            max_pois_per_day=self.max_pois_per_day,
+        )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         return draft.response(request_id, elapsed_ms)
 
 
 class _DraftPlan:
-    def __init__(self, catalog: PlaceCatalog, request: PlanRequestV2) -> None:
+    def __init__(
+        self,
+        catalog: PlaceCatalog,
+        request: PlanRequestV2,
+        cost_catalog: CostCatalog | None = None,
+        max_pois_per_day: int = MAX_POIS_PER_DAY,
+    ) -> None:
         self.catalog = catalog
+        self.cost_catalog = cost_catalog
+        self.max_pois_per_day = max_pois_per_day
         self.request = request
         self.origin = catalog.resolve(request.origin, field="origin")
         self.destination = catalog.resolve(request.destination, field="destination")
@@ -102,7 +119,9 @@ class _DraftPlan:
         self.transport = TransportSelection(
             intercity=self._select_intercity(), local=self._select_local()
         )
-        self.pois = self._rank_pois(catalog.list_pois(self.destination.place_id))
+        self.pois = self._rank_pois(
+            catalog.list_pois(self.destination.place_id), self.max_pois_per_day
+        )
         self.days = self._build_days() if self.pois else []
         self.budget = self._build_budget()
 
@@ -187,10 +206,12 @@ class _DraftPlan:
 
     # ---------- POIs and timeline ----------
 
-    def _rank_pois(self, pois: list[CatalogPoi]) -> list[CatalogPoi]:
+    def _rank_pois(
+        self, pois: list[CatalogPoi], max_pois_per_day: int = MAX_POIS_PER_DAY
+    ) -> list[CatalogPoi]:
         interests = set(self.request.interests)
         ranked = sorted(pois, key=lambda poi: -len(interests & set(poi.categories)))
-        return ranked[: self.request.days * MAX_POIS_PER_DAY]
+        return ranked[: self.request.days * max_pois_per_day]
 
     def _anchor(self, stop_id: str, kind: str, place: ResolvedPlaceV2) -> dict:
         assumption_ids = []
@@ -460,141 +481,40 @@ class _DraftPlan:
 
     # ---------- budget ----------
 
-    def _priced(self, cost_id, category, unit, quantity, basis_refs, price, assumption_id):
-        if price is None:
-            return CostItem(
-                cost_id=cost_id, category=category, basis_refs=basis_refs, quantity=quantity,
-                unit=unit, evidence_level="unavailable",
-            )
-        self.source_ids.add(SOURCE_USER_PRICE)
-        note = self._assume(assumption_id, "price", price.assumption, [SOURCE_USER_PRICE])
-        rng = price.range_vnd
-        return CostItem(
-            cost_id=cost_id, category=category, basis_refs=basis_refs, quantity=quantity,
-            unit=unit, unit_price_range_vnd=rng,
-            amount_range_vnd=MoneyRange(
-                lower=math.ceil(quantity * rng.lower), upper=math.ceil(quantity * rng.upper)
-            ),
-            evidence_level="estimate", source_ids=[SOURCE_USER_PRICE], assumption_ids=[note],
-        )
-
-    def _not_applicable(self, cost_id, category, unit, basis_refs, assumption_id, text):
-        note = self._assume(assumption_id, "not_applicable", text)
-        return CostItem(
-            cost_id=cost_id, category=category, basis_refs=basis_refs, quantity=0, unit=unit,
-            amount_range_vnd=MoneyRange(lower=0, upper=0), evidence_level="not_applicable",
-            assumption_ids=[note],
-        )
-
     def _build_budget(self) -> BudgetSummaryV2:
-        request = self.request
-        prefs = request.cost_preferences
-        prices = request.price_assumptions
-        nights = request.days - 1
-        room_count = math.ceil(request.travelers / prefs.room_people)
-        person_meals = request.travelers * request.days * prefs.meals_per_person_per_day
-        legs = [leg for day in self.days for leg in day.legs]
-        intercity_legs = [leg.leg_id for leg in legs if leg.scope == "intercity"]
-        local_legs = [leg.leg_id for leg in legs if leg.scope == "local"]
-        poi_stops = [s.stop_id for day in self.days for s in day.stops if s.kind == "poi"]
-
-        items: list[CostItem] = []
-        for index, cost_id in enumerate(("C-OUT", "C-RETURN")):
-            if self.same_place:
-                items.append(self._not_applicable(
-                    cost_id, "transport", "group_leg", [], "A-NO-INTERCITY",
-                    "Điểm đi và điểm đến cùng địa danh chuẩn; không có chi phí liên vùng.",
-                ))
-            elif cost_id == "C-RETURN" and request.trip_type == "one_way":
-                items.append(self._not_applicable(
-                    cost_id, "transport", "group_leg", [], "A-ONE-WAY",
-                    "Chuyến một chiều không có chặng trở về; không phát sinh chi phí chiều về.",
-                ))
-            else:
-                refs = intercity_legs[index : index + 1] if self.days else []
-                items.append(self._priced(cost_id, "transport", "group_leg", 1, refs, None, ""))
-        if self.transport.local.selected_mode == "walk":
-            items.append(self._not_applicable(
-                "C-LOCAL", "transport", "group_trip", local_legs, "A-WALK",
-                "Đi bộ không có chi phí vận tải trực tiếp.",
-            ))
-        else:
-            items.append(
-                self._priced("C-LOCAL", "transport", "group_trip", 1, local_legs, None, "")
-            )
-        if nights == 0:
-            items.append(self._not_applicable(
-                "C-STAY", "stay", "room_night", [], "A-NO-NIGHT", "Chuyến 1 ngày có 0 đêm lưu trú.",
-            ))
-        else:
-            self._assume(
-                "A-ROOMS",
-                "quantity",
-                f"Số phòng = ceil({request.travelers}/{prefs.room_people}) = {room_count}; là công "
-                "thức giả định, không phải phòng đã đặt.",
-            )
-            items.append(self._priced(
-                "C-STAY", "stay", "room_night", room_count * nights, [],
-                prices.stay_per_room_night_vnd if prices else None, "A-USER-STAY",
-            ))
-        items.append(self._priced(
-            "C-FOOD", "food", "person_meal", person_meals, [],
-            prices.food_per_person_meal_vnd if prices else None, "A-USER-FOOD",
-        ))
-        items.append(self._priced(
-            "C-ACTIVITY", "activity", "person_visit",
-            request.travelers * len(poi_stops) if self.days else None, poi_stops, None, "",
-        ))
-        items.append(self._priced("C-OTHER", "other", "group_trip", None, [], None, ""))
-
-        missing = [item.cost_id for item in items if item.evidence_level == "unavailable"]
-        priced = [item.amount_range_vnd for item in items if item.amount_range_vnd]
-        subtotal = MoneyRange(
-            lower=sum(r.lower for r in priced), upper=sum(r.upper for r in priced)
+        calculator = BudgetCalculator(self.cost_catalog)
+        resolved = ResolvedLocationsV2(
+            origin=self.origin,
+            destination=self.destination,
+            relation="same_province"
+            if self.origin.province == self.destination.province
+            else "cross_province",
         )
-        complete = not missing
-        if subtotal.lower > request.budget_vnd:
-            within = False
-        elif complete:
-            within = subtotal.upper <= request.budget_vnd
-        else:
-            within = None
-        if missing:
-            self.warnings.append(
-                WarningV2(
-                    code="PRICE_DATA_UNAVAILABLE",
-                    message="Chưa có dữ liệu giá cho một số khoản; chưa kết luận tổng chi phí.",
-                    affected_refs=missing,
-                )
-            )
-        if within is False:
-            self.violations.append(
-                Violation(
-                    code="BUDGET_EXCEEDED",
-                    affected_refs=["budget"],
-                    observed={"known_subtotal_lower_vnd": subtotal.lower} if not complete
-                    else {"total_upper_vnd": subtotal.upper},
-                    limit={"budget_vnd": request.budget_vnd},
-                    message="Dự toán không đạt ngân sách theo cận trên.",
-                )
-            )
-        return BudgetSummaryV2(
-            items=items,
-            quantity_basis=QuantityBasis(
-                room_count=room_count, nights=nights, person_meals=person_meals
-            ),
-            manifest_complete=complete,
-            missing_cost_ids=missing,
-            known_subtotal_range_vnd=subtotal,
-            total_range_vnd=subtotal if complete else None,
-            within_budget=within,
+        res = calculator.calculate(
+            request=self.request,
+            resolved_locations=resolved,
+            transport=self.transport,
+            days=self.days,
         )
+        for a in res.assumptions:
+            self.assumptions[a.assumption_id] = a
+            self.source_ids.update(a.source_ids)
+        self.warnings.extend(res.warnings)
+        self.violations.extend(res.violations)
+        self.unknowns.extend(res.unknowns)
+        self.extra_sources.extend(res.sources)
+        return res.budget
 
     # ---------- response ----------
 
     def _sources(self) -> list[SourceRefV2]:
         sources = self.catalog.sources(self.source_ids)
-        if SOURCE_USER_PRICE in self.source_ids:
+        existing_ids = {s.id for s in sources}
+        for extra in self.extra_sources:
+            if extra.id not in existing_ids:
+                sources.append(extra)
+                existing_ids.add(extra.id)
+        if SOURCE_USER_PRICE in self.source_ids and SOURCE_USER_PRICE not in existing_ids:
             sources.append(
                 SourceRefV2(
                     id=SOURCE_USER_PRICE,
