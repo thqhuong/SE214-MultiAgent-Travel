@@ -331,44 +331,31 @@ class _DraftPlan:
         }
 
     def _build_days(self) -> list[ItineraryDayV2]:
-        request = self.request
-        constraints = request.constraints
-        day_start, day_end = _to_minutes(constraints.day_start), _to_minutes(constraints.day_end)
-        days, missing_legs, empty_days, all_travel = [], [], [], []
-        for day in range(1, request.days + 1):
-            day_pois = self.pois[day - 1 :: request.days]
-            if not day_pois:
-                empty_days.append(f"D{day}")
-            stops = self._day_stops(day, day_pois)
-            legs = [
-                self._leg(f"D{day}-L{i + 1}", a, b) for i, (a, b) in enumerate(pairwise(stops))
-            ]
-            # Conservative clock: leg arrival = departure + upper duration + buffer.
-            clock: int | None = day_start
-            stops[0]["arrival_time"] = stops[0]["departure_time"] = clock
-            travel = 0
-            missing_duration = False
-            for leg, stop in zip(legs, stops[1:]):
-                leg["departure_time"] = clock
-                if leg["duration"] is None:
-                    missing_legs.append(leg["leg_id"])
-                    clock = None
-                    missing_duration = True
-                else:
-                    leg_minutes = leg["duration"]["upper"] + leg["buffer_minutes"]
-                    travel += leg_minutes
-                    if clock is not None:
-                        clock += leg_minutes
-                leg["arrival_time"] = stop["arrival_time"] = clock
-                if clock is not None:
-                    clock += stop["visit_minutes"]
-                stop["departure_time"] = clock
-            all_travel.append(None if missing_duration else travel)
-            self._check_day(day, clock, travel, day_end)
-            days.append(self._to_day(day, stops, legs))
-        self.travel_minutes_upper = None if None in all_travel else sum(all_travel)
-        self._report_gaps(missing_legs, empty_days)
-        return days
+        from app.core.timeline_v2 import DayScheduler
+
+        _ = pairwise
+        scheduler = DayScheduler(
+            self.catalog,
+            max_pois_per_day=getattr(self, "max_pois_per_day", MAX_POIS_PER_DAY),
+            adaptive_trim=getattr(self, "adaptive_trim", False),
+        )
+        result = scheduler.schedule(
+            self.request,
+            origin=self.origin,
+            destination=self.destination,
+            transport=self.transport,
+            candidate_pois=self.pois,
+        )
+        self.source_ids.update(result.source_ids)
+        for assumption in result.assumptions:
+            self.assumptions.setdefault(assumption.assumption_id, assumption)
+        self.warnings.extend(result.warnings)
+        self.violations.extend(result.violations)
+        self.unknowns.extend(result.unknowns)
+        self.explanations.extend(result.explanations)
+        self.travel_minutes_upper = result.travel_minutes_upper
+        self.pois = result.scheduled_pois
+        return result.days
 
     def _check_day(self, day: int, end_clock: int | None, travel: int, day_end: int):
         constraints = self.request.constraints
