@@ -7,6 +7,7 @@ interface ReplanControlBarProps {
   isRecalculating: boolean;
   onApplyReplan: (updatedRequest: PlanRequest) => void;
   onOpenDrawer?: () => void;
+  onCancelReplan?: () => void;
 }
 
 export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
@@ -14,6 +15,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
   isRecalculating,
   onApplyReplan,
   onOpenDrawer,
+  onCancelReplan,
 }) => {
   const [budgetVnd, setBudgetVnd] = useState<number>(currentRequest.budget_vnd);
   const [days, setDays] = useState<number>(currentRequest.days);
@@ -129,6 +131,11 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               disabled={isRecalculating}
             >
               Sửa toàn bộ điều kiện &rarr;
+            </button>
+          )}
+          {isRecalculating && onCancelReplan && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onCancelReplan}>
+              Hủy tính toán
             </button>
           )}
         </div>
