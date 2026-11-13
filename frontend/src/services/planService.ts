@@ -8,6 +8,7 @@ import { mockFixtures } from '../fixtures';
 
 export type MockScenario =
   | 'complete_feasible'
+  | 'complete_feasible_2d2p'
   | 'partial_unverified'
   | 'infeasible_budget'
   | 'infeasible_time'
@@ -236,6 +237,13 @@ class PlanService {
         case 'complete_feasible':
           return {
             ...mockFixtures.responses.completeFeasible,
+            request_id: `req-${Date.now()}`,
+            generated_at: new Date().toISOString(),
+          };
+
+        case 'complete_feasible_2d2p':
+          return {
+            ...mockFixtures.responses.completeFeasible2d2p,
             request_id: `req-${Date.now()}`,
             generated_at: new Date().toISOString(),
           };

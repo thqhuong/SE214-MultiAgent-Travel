@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PlanRequest } from '../types/plan';
 import { validatePlanRequest } from '../validation/planRequest';
+import { Wallet, CalendarDays, Users } from 'lucide-react';
 
 interface ReplanControlBarProps {
   currentRequest: PlanRequest;
@@ -55,7 +56,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
           style={{
             backgroundColor: 'var(--color-infeasible-bg)',
             border: '1px solid var(--color-infeasible-border)',
-            borderRadius: 'var(--radius-md)',
+            borderRadius: 'var(--radius-sm)',
             padding: '10px 16px',
             marginBottom: '10px',
             fontSize: '0.8125rem',
@@ -66,57 +67,54 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
         </div>
       )}
 
-      {/* Control Bar */}
-      <div className="replan-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-        <div className="replan-bar-left">
-          <span>Tinh chỉnh nhanh:</span>
-        </div>
+      {/* Quick Refinement Bar */}
+      <div className="quickbar">
+        <span className="quickbar__title">Tinh chỉnh nhanh:</span>
 
-        <div className="replan-inputs-row" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <div className="replan-input-group">
-            <label>Ngân sách:</label>
+        <div className="quickbar__fields">
+          <label className="field-inline">
+            <Wallet size={16} />
+            <span>Ngân sách:</span>
             <input
               type="number"
               step={500000}
-              className="replan-mini-input"
-              style={{ width: '130px' }}
+              style={{ width: '110px' }}
               value={budgetVnd}
               onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
               disabled={isRecalculating}
             />
-          </div>
+            <span style={{ fontWeight: 600, color: 'var(--ink-muted)' }}>₫</span>
+          </label>
 
-          <div className="replan-input-group">
-            <label>Số ngày:</label>
+          <label className="field-inline field-inline--small">
+            <CalendarDays size={16} />
+            <span>Số ngày:</span>
             <input
               type="number"
               min={1}
               max={5}
-              className="replan-mini-input"
-              style={{ width: '56px' }}
               value={days}
               onChange={(e) => setDays(parseInt(e.target.value) || 1)}
               disabled={isRecalculating}
             />
-          </div>
+          </label>
 
-          <div className="replan-input-group">
-            <label>Số người:</label>
+          <label className="field-inline field-inline--small">
+            <Users size={16} />
+            <span>Số người:</span>
             <input
               type="number"
               min={1}
               max={10}
-              className="replan-mini-input"
-              style={{ width: '56px' }}
               value={travelers}
               onChange={(e) => setTravelers(parseInt(e.target.value) || 1)}
               disabled={isRecalculating}
             />
-          </div>
+          </label>
 
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn-primary"
             onClick={handleApply}
             disabled={isRecalculating}
           >
@@ -126,7 +124,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
           {onOpenDrawer && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn-secondary"
               onClick={onOpenDrawer}
               disabled={isRecalculating}
             >
@@ -134,7 +132,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
             </button>
           )}
           {isRecalculating && onCancelReplan && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onCancelReplan}>
+            <button type="button" className="btn-secondary" onClick={onCancelReplan}>
               Hủy tính toán
             </button>
           )}

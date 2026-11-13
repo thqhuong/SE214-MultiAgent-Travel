@@ -149,6 +149,11 @@ export const App: React.FC = () => {
       return;
     }
 
+    const reqToUse = scenario === 'complete_feasible_2d2p' ? mockFixtures.requests.roundTrip2d2p : currentRequest;
+    if (scenario === 'complete_feasible_2d2p') {
+      setCurrentRequest(mockFixtures.requests.roundTrip2d2p);
+    }
+
     // Cancel any previous in-flight request
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
@@ -158,7 +163,7 @@ export const App: React.FC = () => {
     if (viewMode === 'RESULT' && currentPlan) {
       setIsRecalculating(true);
       try {
-        const res = await planService.generatePlan(currentRequest, scenario, controller.signal);
+        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
         if (seq !== requestSeqRef.current) return;
         setCurrentPlan(res);
         setIsRecalculating(false);
@@ -184,7 +189,7 @@ export const App: React.FC = () => {
     } else {
       setViewMode('LOADING');
       try {
-        const res = await planService.generatePlan(currentRequest, scenario, controller.signal);
+        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
         if (seq !== requestSeqRef.current) return;
         setCurrentPlan(res);
         setViewMode('RESULT');
@@ -256,7 +261,7 @@ export const App: React.FC = () => {
       let errorMsg = err.data?.error?.message;
       if (!errorMsg) {
         if (err.status === 0 || !navigator.onLine) {
-          errorMsg = 'Không thể kết nối tới Backend (/api/v2). Vui lòng đảm bảo server backend đang chạy (uvicorn app.main:create_app --port 8000) hoặc bấm nút chuyển chế độ \"Dữ liệu mẫu\" trên thanh Navbar.';
+          errorMsg = 'Không thể kết nối tới Backend (/api/v2). Vui lòng đảm bảo server backend đang chạy (uvicorn app.main:app --port 8000) hoặc bấm nút chuyển chế độ \"Dữ liệu mẫu\" trên thanh Navbar.';
         } else {
           errorMsg = `Lỗi máy chủ (${err.status || 500}): Đã xảy ra sự cố khi gọi API tạo lịch trình.`;
         }
@@ -467,7 +472,7 @@ export const App: React.FC = () => {
               onEditCriteria={() => setIsEditDrawerOpen(true)}
               onExport={handleExport}
               isRecalculating={isRecalculating}
-              isRetainedPreviousPlan={!!replanErrorEnvelope}
+              isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
             />
           </>
         )}

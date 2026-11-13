@@ -343,50 +343,17 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             {mergedErrors.destination && <span className="form-error-msg">{mergedErrors.destination}</span>}
           </div>
 
-          {/* Trip Type */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 4' }}>
-            <label className="form-label">Loại chuyến đi</label>
-            <div className="segmented-control">
-              <div
-                className={`segmented-option ${tripType === 'round_trip' ? 'active' : ''}`}
-                onClick={() => setTripType('round_trip')}
-              >
-                Khứ hồi
-              </div>
-              <div
-                className={`segmented-option ${tripType === 'one_way' ? 'active' : ''}`}
-                onClick={() => setTripType('one_way')}
-              >
-                Một chiều
-              </div>
-            </div>
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '4px', display: 'block' }}>
-              Số ngày đã bao gồm thời gian di chuyển đi và về.
-            </span>
-          </div>
-
-          {/* Days (Tabs Button Group 1–5) */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 4' }}>
+          {/* Row 2: Days & Travelers — Rộng rãi, thoáng đãng, không bị chật chội */}
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label className="form-label">Số ngày (1 – 5 ngày) *</label>
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div className="chip-group">
               {[1, 2, 3, 4, 5].map((d) => (
                 <button
                   key={d}
                   type="button"
+                  className={`chip-option ${days === d ? 'is-active' : ''}`}
+                  aria-pressed={days === d}
                   onClick={() => setDays(d)}
-                  style={{
-                    flex: 1,
-                    padding: '8px 0',
-                    textAlign: 'center',
-                    borderRadius: 'var(--radius-sm)',
-                    border: `1.5px solid ${days === d ? 'var(--color-ink)' : 'var(--color-border)'}`,
-                    backgroundColor: days === d ? 'var(--color-paper-warm)' : 'var(--color-surface)',
-                    fontWeight: days === d ? 700 : 500,
-                    fontSize: '0.875rem',
-                    color: 'var(--color-ink)',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
                 >
                   {d}N
                 </button>
@@ -395,40 +362,23 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             {mergedErrors.days && <span className="form-error-msg">{mergedErrors.days}</span>}
           </div>
 
-          {/* Travelers (Stepper Counter 1–10) */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 4' }}>
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label className="form-label">Số người tham gia (1 – 10) *</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="stepper">
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
                 onClick={() => setTravelers((prev) => Math.max(1, prev - 1))}
                 disabled={travelers <= 1}
-                style={{ width: '38px', height: '38px', fontSize: '1.125rem', padding: 0 }}
+                aria-label="Giảm số người"
               >
                 &minus;
               </button>
-              <div
-                style={{
-                  flex: 1,
-                  textAlign: 'center',
-                  fontWeight: 700,
-                  fontSize: '1rem',
-                  color: 'var(--color-ink)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 'var(--radius-sm)',
-                  padding: '8px 12px',
-                  backgroundColor: 'var(--color-surface)',
-                }}
-              >
-                {travelers} người
-              </div>
+              <output>{travelers} người</output>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
                 onClick={() => setTravelers((prev) => Math.min(10, prev + 1))}
                 disabled={travelers >= 10}
-                style={{ width: '38px', height: '38px', fontSize: '1.125rem', padding: 0 }}
+                aria-label="Tăng số người"
               >
                 &#43;
               </button>
@@ -436,8 +386,33 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             {mergedErrors.travelers && <span className="form-error-msg">{mergedErrors.travelers}</span>}
           </div>
 
-          {/* Budget VND */}
-          <div className="form-field" style={{ gridColumn: 'span 12' }}>
+          {/* Row 3: Trip Type & Budget */}
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+            <label className="form-label">Loại chuyến đi</label>
+            <div className="segmented">
+              <button
+                type="button"
+                className={`segmented-option ${tripType === 'round_trip' ? 'active is-active' : ''}`}
+                aria-pressed={tripType === 'round_trip'}
+                onClick={() => setTripType('round_trip')}
+              >
+                Khứ hồi
+              </button>
+              <button
+                type="button"
+                className={`segmented-option ${tripType === 'one_way' ? 'active is-active' : ''}`}
+                aria-pressed={tripType === 'one_way'}
+                onClick={() => setTripType('one_way')}
+              >
+                Một chiều
+              </button>
+            </div>
+            <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '4px', display: 'block' }}>
+              Số ngày đã bao gồm thời gian di chuyển đi và về.
+            </span>
+          </div>
+
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
             <input
               type="number"
@@ -446,9 +421,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               value={budgetVnd}
               onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>
-              <span>Tương đương: <strong>{new Intl.NumberFormat('vi-VN').format(budgetVnd)} đ</strong></span>
-              <span>Không có giá? Hệ thống sẽ ghi &ldquo;Chưa có dữ liệu&rdquo;, không mặc định bằng 0.</span>
+            <div style={{ marginTop: '6px' }}>
+              <div style={{ fontSize: '13px', color: 'var(--primary-ink)', fontWeight: 500 }}>
+                Tương đương: <strong>{new Intl.NumberFormat('vi-VN').format(budgetVnd)} đ</strong>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                Không có giá? Hệ thống sẽ ghi &ldquo;Chưa có dữ liệu&rdquo;, không mặc định bằng 0.
+              </div>
             </div>
             {mergedErrors.budget_vnd && <span className="form-error-msg">{mergedErrors.budget_vnd}</span>}
           </div>

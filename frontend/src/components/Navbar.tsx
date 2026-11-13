@@ -1,5 +1,6 @@
 import React from 'react';
 import { MockScenario } from '../services/planService';
+import { Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 
 export interface BackendStatus {
   isChecking: boolean;
@@ -28,8 +29,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onReset,
 }) => {
   return (
-    <header className="navbar">
-      <div className="navbar-inner">
+    <header className="app-header">
+      <div className="app-header__inner">
         <div className="navbar-brand" onClick={onReset} title="Trang chủ SE214">
           <div className="brand-monogram">
             <span>S</span>
@@ -66,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="backend-status-container" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               {backendStatus.isChecking ? (
                 <span className="badge badge-neutral" style={{ fontSize: '0.75rem' }}>
-                  <span className="spinner" style={{ width: '10px', height: '10px', borderWidth: '1px' }}></span>
+                  <Loader2 size={12} className="animate-spin" />
                   Đang kiểm tra...
                 </span>
               ) : backendStatus.isOnline ? (
@@ -90,12 +91,13 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn-ghost"
                 onClick={onRefreshBackendStatus}
                 title="Kiểm tra lại kết nối backend (port 8000)"
-                style={{ padding: '4px 6px', fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}
+                aria-label="Kiểm tra lại kết nối backend"
+                style={{ padding: '6px 8px', fontSize: '12px' }}
               >
-                ↻
+                <RefreshCw size={13} />
               </button>
             </div>
           )}
@@ -110,7 +112,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onChange={(e) => onScenarioChange(e.target.value as MockScenario)}
               >
                 <optgroup label="Kịch bản Hợp lệ (HTTP 200)">
-                  <option value="complete_feasible">Hà Nội → Ninh Bình (Đầy đủ &amp; Khả thi)</option>
+                  <option value="complete_feasible">Hà Nội → Ninh Bình (4 người, 6 triệu)</option>
+                  <option value="complete_feasible_2d2p">TC-01: 2 người, 2 ngày (2.460.000đ / 3 triệu)</option>
                   <option value="partial_unverified">Đà Nẵng → Hội An (Thiếu dữ liệu giá vé)</option>
                 </optgroup>
                 <optgroup label="Kiểm tra response đến sai thứ tự">
@@ -136,14 +139,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
 
-          <button className="btn btn-secondary btn-sm" onClick={onReset} type="button">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-              <path d="M21 3v5h-5"/>
-              <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>
-              <path d="M8 16H3v5"/>
-            </svg>
-            Nhập lại
+          <button className="btn-ghost" onClick={onReset} type="button">
+            <RotateCcw size={16} />
+            <span>Nhập lại</span>
           </button>
         </div>
       </div>
