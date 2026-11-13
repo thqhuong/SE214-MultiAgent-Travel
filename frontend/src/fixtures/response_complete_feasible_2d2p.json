@@ -446,8 +446,8 @@
       "url": "https://openrouteservice.org",
       "retrieved_at": "2026-10-31T08:00:00+07:00",
       "source_updated_at": "2026-09-01T00:00:00+07:00",
-      "attribution": "OpenRouteService: tuyến đường ô tô/xe máy.",
-      "provenance_mode": "live"
+      "attribution": "Fixture mô phỏng OpenRouteService: tuyến đường ô tô/xe máy.",
+      "provenance_mode": "snapshot"
     },
     {
       "id": "S-OSM-GEO",
@@ -456,8 +456,8 @@
       "url": "https://www.openstreetmap.org",
       "retrieved_at": "2026-10-31T08:00:00+07:00",
       "source_updated_at": null,
-      "attribution": "OpenStreetMap: địa danh & điểm tham quan.",
-      "provenance_mode": "live"
+      "attribution": "Fixture mô phỏng OpenStreetMap: địa danh & điểm tham quan.",
+      "provenance_mode": "snapshot"
     },
     {
       "id": "S-WIKI-TRANGAN",
@@ -466,8 +466,28 @@
       "url": "https://vi.wikipedia.org/wiki/Qu%E1%BA%A7n_th%E1%BB%83_danh_th%E1%BA%AFng_Tr%C3%A0ng_An",
       "retrieved_at": "2026-10-31T08:00:00+07:00",
       "source_updated_at": "2026-08-15T00:00:00+07:00",
-      "attribution": "Wikipedia: dữ liệu danh thắng Tràng An.",
-      "provenance_mode": "live"
+      "attribution": "Fixture Wikipedia: dữ liệu danh thắng Tràng An.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-WIKI-HOALU",
+      "provider": "wikipedia-rag",
+      "kind": "rag",
+      "url": "https://vi.wikipedia.org/wiki/C%E1%BB%91_%C4%91%C3%B4_Hoa_L%C6%B0",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": "2026-08-15T00:00:00+07:00",
+      "attribution": "Fixture Wikipedia: dữ liệu Cố đô Hoa Lư.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-WIKI-BAIDINH",
+      "provider": "wikipedia-rag",
+      "kind": "rag",
+      "url": "https://vi.wikipedia.org/wiki/Ch%C3%B9a_B%C3%A1i_%C4%90%C3%ADnh",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": "2026-08-15T00:00:00+07:00",
+      "attribution": "Fixture Wikipedia: dữ liệu Chùa Bái Đính.",
+      "provenance_mode": "snapshot"
     },
     {
       "id": "S-PRICE-FUEL",
@@ -478,9 +498,63 @@
       "source_updated_at": null,
       "attribution": "Ước tính chi phí nhiên liệu & cầu đường khứ hồi.",
       "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-HOTEL-NB",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Giá tham chiếu phòng khách sạn tiêu chuẩn tại Ninh Bình (fixture TC-01).",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-FOOD-BENCHMARK",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Định mức ăn uống tham chiếu 80.000đ/người/bữa (fixture TC-01).",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-TICKETS-OFFICIAL",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Vé tham quan Tràng An & Hoa Lư theo kịch bản mẫu TC-01.",
+      "provenance_mode": "snapshot"
     }
   ],
   "assumptions": [
+    {
+      "assumption_id": "A-BOAT-TOUR",
+      "kind": "timing",
+      "text": "Thời lượng tham quan Tràng An bao gồm tuyến đò tiêu chuẩn.",
+      "source_ids": ["S-WIKI-TRANGAN"]
+    },
+    {
+      "assumption_id": "A-MEAL-D1",
+      "kind": "timing",
+      "text": "Nghỉ ăn trưa Ngày 1 gần khu vực Tràng An 60 phút.",
+      "source_ids": ["S-FOOD-BENCHMARK"]
+    },
+    {
+      "assumption_id": "A-HOTEL-CHECKIN",
+      "kind": "stay_area",
+      "text": "Nhận phòng dự kiến 60 phút tại trung tâm TP. Ninh Bình.",
+      "source_ids": ["S-HOTEL-NB"]
+    },
+    {
+      "assumption_id": "A-MEAL-D2",
+      "kind": "timing",
+      "text": "Nghỉ ăn trưa Ngày 2 gần khu vực Chùa Bái Đính 75 phút.",
+      "source_ids": ["S-FOOD-BENCHMARK"]
+    },
     {
       "assumption_id": "A-GAS-TOLL",
       "kind": "price",
@@ -491,13 +565,13 @@
       "assumption_id": "A-ROOM-PRICE",
       "kind": "price",
       "text": "Khách sạn tiêu chuẩn cho 2 người tại TP. Ninh Bình: 600.000đ/phòng/đêm.",
-      "source_ids": []
+      "source_ids": ["S-HOTEL-NB"]
     },
     {
       "assumption_id": "A-MEALS-RATE",
       "kind": "price",
       "text": "Định mức ăn uống: 80.000đ/người/bữa cho 2 người trong 2 ngày (12 suất ăn = 960.000đ).",
-      "source_ids": []
+      "source_ids": ["S-FOOD-BENCHMARK"]
     }
   ],
   "rag_citations": [],

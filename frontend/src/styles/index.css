@@ -91,6 +91,13 @@
   --color-unverified-bg: var(--warn-bg);
   --color-unverified-ink: var(--warn-ink);
   --color-unverified-border: var(--warn-line);
+  --radius-md: 10px;
+  --radius-xl: 20px;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --ease-out: var(--ease);
+  --shadow-subtle: var(--shadow-sm);
+  --shadow-floating: var(--shadow-lg);
 }
 
 /* ==========================================================================
@@ -177,7 +184,8 @@ h4 { font-size: 15px; font-weight: 600; }
   backdrop-filter: saturate(1.8) blur(12px);
   -webkit-backdrop-filter: saturate(1.8) blur(12px);
   border-bottom: 1px solid var(--line);
-  height: 64px;
+  min-height: 64px;
+  padding: 8px 0;
   display: flex;
   align-items: center;
 }
@@ -190,7 +198,8 @@ h4 { font-size: 15px; font-weight: 600; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-4);
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-4);
 }
 
 /* Logo monogram: Modern Ocean Blue */
@@ -232,7 +241,8 @@ h4 { font-size: 15px; font-weight: 600; }
 .navbar-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
 }
 
 /* Dropdown kịch bản thử nghiệm: Gọn gàng, bo tròn pill */
@@ -269,6 +279,53 @@ h4 { font-size: 15px; font-weight: 600; }
   cursor: pointer;
   max-width: 320px;
   font-family: inherit;
+}
+
+/* Mode Switcher Segmented Control in Navbar */
+.mode-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--surface-alt);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  gap: 2px;
+}
+
+.mode-toggle-btn {
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all var(--t) var(--ease);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1;
+  white-space: nowrap;
+  font-family: inherit;
+}
+
+.mode-toggle-btn.active {
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+
+.backend-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
 }
 
 /* Nút Ghost / Nhập lại */
@@ -320,7 +377,7 @@ h4 { font-size: 15px; font-weight: 600; }
   color: #FFFFFF;
   border: 1px solid var(--primary);
   border-radius: 10px;
-  height: 40px;
+  min-height: 40px;
   padding: 0 18px;
   font-weight: 600;
   font-size: 14px;
@@ -347,10 +404,26 @@ h4 { font-size: 15px; font-weight: 600; }
   color: var(--primary);
   border: 1px solid #DBEAFE;
   border-radius: 10px;
-  height: 40px;
+  min-height: 40px;
   padding: 0 16px;
   font-weight: 600;
   font-size: 14px;
+}
+
+.btn-secondary.btn-sm,
+.btn-primary.btn-sm {
+  min-height: 32px;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin {
+  animation: spin 1s linear infinite;
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -586,6 +659,16 @@ h4 { font-size: 15px; font-weight: 600; }
   height: 6px;
   border-radius: 50%;
   background: #38BDF8; /* Sky 400 */
+}
+
+.badge-glass--warn {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(253, 230, 138, 0.65);
+  color: #FEF3C7;
+}
+
+.badge-glass--warn::before {
+  display: none;
 }
 
 /* ==========================================================================
@@ -1172,8 +1255,27 @@ h4 { font-size: 15px; font-weight: 600; }
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
   animation: fadeIn 0.2s ease-out;
+}
+
+.modal-overlay--drawer,
+.modal-overlay:has(> .modal) {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.modal-content {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+  width: 100%;
+  max-width: 540px;
+  box-shadow: var(--shadow-lg);
 }
 
 .modal {
@@ -1533,7 +1635,7 @@ h4 { font-size: 15px; font-weight: 600; }
     padding: var(--s-4);
   }
 
-  .navbar-inner {
+  .app-header__inner, .navbar-inner {
     padding: 0 var(--s-4);
   }
 

@@ -87,7 +87,8 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
           <div className="hero__badges">
             {isRetainedPreviousPlan && (
-              <span className="badge-glass" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
+              <span className="badge-glass badge-glass--warn" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
+                <TriangleAlert size={13} />
                 Kết quả lượt tính trước đó
               </span>
             )}
@@ -425,7 +426,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               <div className="check">
                 <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
                 <div>
-                  <b>Trích dẫn nguồn:</b> <span>{plan.sources?.length || 3} căn cứ dữ liệu</span>
+                  <b>Trích dẫn nguồn:</b> <span>{plan.sources?.length ?? 0} căn cứ dữ liệu</span>
                 </div>
               </div>
 

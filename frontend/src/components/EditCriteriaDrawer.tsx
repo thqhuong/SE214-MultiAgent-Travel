@@ -32,7 +32,7 @@ export const EditCriteriaDrawer: React.FC<EditCriteriaDrawerProps> = ({
 
   return (
     <div
-      className="modal-overlay"
+      className="modal-overlay modal-overlay--drawer"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
