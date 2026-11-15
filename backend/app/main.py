@@ -7,7 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.agents.draft_plan_v2 import DraftPlanService, PlanBuilderV2
+from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
+from app.agents.draft_plan_v2 import PlanBuilderV2
 from app.agents.planning_graph import PlanService
 from app.api import v2
 from app.config import Settings
@@ -60,7 +61,7 @@ def create_app(
     app.state.service = PlanService(provider, data_mode=settings.data_mode)
     app.state.data_mode = settings.data_mode
     app.state.catalog_v2 = catalog_v2
-    app.state.plan_builder_v2 = plan_builder_v2 or DraftPlanService(catalog_v2)
+    app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(catalog_v2)
 
     @app.middleware("http")
     async def request_identity(request: Request, call_next):

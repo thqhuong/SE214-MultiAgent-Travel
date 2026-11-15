@@ -75,22 +75,20 @@ Theo yêu cầu phân công đồ án Sprint 2:
 
 ---
 
-## 3. Ma trận tự kiểm và bằng chứng hiện có (cập nhật 31/10/2026)
+## 3. Ma trận tự kiểm và bằng chứng nghiệm thu E2E (Playwright Chromium)
 
-| Mã kiểm thử | Kịch bản kiểm thử | Hành vi kỳ vọng | Kết quả |
+Bộ kiểm thử tự động E2E [`frontend/e2e/sprint2-integration.spec.ts`](../../frontend/e2e/sprint2-integration.spec.ts) (`npm run test:e2e`) đã được thực thi trên trình duyệt Chrome thực tế đối chiếu trực tiếp với cả máy chủ FastAPI `/api/v2` (`CoordinatorPlanServiceV2`, cổng 8000) và responder tương tác (`scripts/mock-backend.cjs`, cổng 8001):
+
+| Mã kiểm thử | Kịch bản kiểm thử | Hành vi kỳ vọng | Kết quả (`playwright test`) |
 | :--- | :--- | :--- | :---: |
-| **TC-01** | Chuyển chế độ Backend/Mock | Toggle và state chuyển chế độ có trong code; chưa kiểm tra thao tác trên browser. | **Chưa browser-check** |
-| **TC-02** | Capabilities handshake | `GET /api/v2/capabilities` qua Vite proxy trả HTTP 200 và `data_mode=fixture`; chưa kiểm tra màu/hiển thị badge bằng browser. | **API đạt; UI chưa kiểm** |
-| **TC-03** | Tạo kế hoạch từ backend fixture | `POST /api/v2/plans` qua proxy nhận response backend với 7 cost items, `partial/unverified` và warnings `FIXTURE_DATA`, `DRAFT_PLANNER`, `PRICE_DATA_UNAVAILABLE`. Người dùng đã xác nhận mở được màn hình kết quả có mục xuất hồ sơ hành trình; không phải kết quả `complete/feasible`. | **API và render UI đạt** |
-| **TC-04** | Fail-honest khi backend lỗi | Không thấy fallback tự động trong code; có thể dùng `[FAIL-503]` trong interaction server để tạo lỗi có kiểm soát. Chưa chạy thao tác browser. | **Code review; chưa chạy UI** |
-| **TC-05** | Giữ kết quả cũ khi replan lỗi | Đã xác nhận helper trả 503 lần đầu và 200 khi gửi lại cùng request. Chưa kiểm tra giữ kết quả/retry qua browser. | **API probe đạt; UI chưa kiểm** |
-| **TC-06** | Hủy request đang chạy | Đã xác nhận `[SLOW]` trả sau 4 giây. Người dùng đã bấm hủy trên UI và xác nhận giao diện quay về màn hình nhập thông tin khi chưa có kết quả trước đó. | **API và thao tác hủy đạt** |
-| **TC-07** | Chặn response cũ ghi đè | Mock mode có `race_slow` (4 giây, cố ý bỏ qua abort) và `race_fast` (100 ms); chưa chạy thao tác browser. | **Probe sẵn sàng; chưa chạy UI** |
-| **TC-08** | Backend 422 và lỗi trường | Đã xác nhận API trả HTTP 422 `INVALID_INPUT` với `field_errors` cho `days`/`budget_vnd`; helper cũng có marker `[FAIL-422]`. Chưa kiểm tra viền lỗi trên browser. | **API probe đạt; UI chưa kiểm** |
-
-Các ví dụ POST bổ sung qua proxy: `frontend/src/fixtures/request_one_way.json` trả `no_data/unverified`; `request_round_trip.json` trả `partial/infeasible`. Đây là hành vi của fixture backend hiện tại, không phải lỗi client đã được che bằng mock.
-
-`node --check` cho responder thành công; đã xác nhận `[FAIL-ONCE]` trả 503 rồi 200, `[FAIL-422]` trả field errors, `[SLOW]` chờ 4 giây, và GET/POST qua Vite proxy ở cổng 3001. Người dùng đã chạy UI, xác nhận màn hình kết quả và thao tác hủy request đầu tiên quay lại form. Các luồng giữ kết quả cũ khi replan lỗi, retry từ banner, 422 hiển thị lỗi trường và response về sai thứ tự vẫn chưa được xác nhận bằng thao tác browser. Ảnh/video không bắt buộc và hiện không có trong repo.
+| **TC-01** | Chuyển chế độ Backend/Mock | Toggle và state chuyển chế độ `🟢 Backend API (/api/v2)` ↔ `🟡 Dữ liệu mẫu` hoạt động chính xác trên trình duyệt. | **ĐẠT (Passed)** |
+| **TC-02** | Capabilities handshake | `GET /api/v2/capabilities` qua Vite proxy trả HTTP 200 và hiển thị huy hiệu xanh `● Backend: Sẵn sàng (fixture)`. | **ĐẠT (Passed)** |
+| **TC-03** | Tạo kế hoạch từ backend `/api/v2` Coordinator | `POST /api/v2/plans` qua proxy nhận response `complete` + `feasible` từ `CoordinatorPlanServiceV2` (tổng chi phí 5.020.000đ / 6.000.000đ, 7 hạng mục chi phí, `PlanValidator`, nút xuất JSON). | **ĐẠT (Passed)** |
+| **TC-04** | Fail-honest khi backend lỗi | Khi gặp `[FAIL-503]`, giao diện hiển thị rõ lỗi 503 `PROVIDER_UNAVAILABLE` trên form và tuyệt đối không âm thầm chuyển sang dữ liệu mẫu. | **ĐẠT (Passed)** |
+| **TC-05** | Giữ kết quả cũ khi replan lỗi & Retry | Khi replan gặp `[FAIL-ONCE]` (503), giữ nguyên 100% kết quả cũ kèm huy hiệu `⚠ Kết quả lượt tính trước đó` và banner lỗi; bấm **Thử lại** sau 1s nhận HTTP 200 và xóa cảnh báo lỗi. | **ĐẠT (Passed)** |
+| **TC-06** | Hủy request đang chạy | Khi gửi `[SLOW]` (trễ 4 giây), bấm **Hủy yêu cầu** trên màn hình chờ ngắt kết nối ngay lập tức và quay về form với dữ liệu nhập được bảo toàn. | **ĐẠT (Passed)** |
+| **TC-07** | Chặn response cũ ghi đè | Kích hoạt `race_slow` (4 giây, bỏ qua abort) rồi chọn ngay `race_fast` (100 ms); sau 4.3 giây giao diện vẫn giữ `Kết quả mới (race_fast)`, không bị response cũ ghi đè. | **ĐẠT (Passed)** |
+| **TC-08** | Backend 422 và lỗi trường | Khi nhận HTTP 422 `INVALID_INPUT` (`[FAIL-422]`), hiển thị banner lỗi máy chủ và thông báo lỗi trực tiếp dưới các trường không hợp lệ (`.form-error-msg`). | **ĐẠT (Passed)** |
 
 ---
 
