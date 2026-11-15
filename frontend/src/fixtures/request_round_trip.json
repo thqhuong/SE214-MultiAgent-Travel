@@ -29,7 +29,7 @@
   "constraints": {
     "day_start": "08:00",
     "day_end": "18:00",
-    "max_daily_travel_minutes": 240,
+    "max_daily_travel_minutes": 360,
     "transfer_buffer_minutes": 15,
     "min_break_minutes_per_day": 60
   },

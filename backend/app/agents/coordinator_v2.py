@@ -1,0 +1,844 @@
+"""Coordinator & Multi-Agent LangGraph workflow for /api/v2 (Issue #9 / SCRUM-22).
+
+Orchestrates:
+  POIAgentV2 -> PlanningAgentV2 -> BudgetAgentV2 -> PlanValidatorV2
+with at most 2 bounded repair rounds (1 initial attempt + 2 repair rounds),
+fingerprint deduplication, domain priority-vector candidate selection, and
+shared request resource accounting (`ResourceLedgerV2`).
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from app.core.budget_v2 import (
+    SOURCE_USER_PRICE,
+    BudgetCalculationResult,
+    BudgetCalculator,
+    CostCatalog,
+    FixtureCostCatalog,
+)
+from app.core.catalog_v2 import SOURCE_GEO, CatalogPoi, PlaceCatalog
+from app.core.timeline_v2 import (
+    MAX_POIS_PER_DAY,
+    DayScheduler,
+    TimelineScheduleResult,
+    rank_and_lock_pois,
+    select_intercity_mode,
+    select_local_mode,
+)
+from app.core.validator_v2 import PlanValidationOutcome, PlanValidatorV2
+from app.models.contracts_v2 import (
+    AllowedChange,
+    Assumption,
+    CandidatePlanV2,
+    Explanation,
+    ItineraryDayV2,
+    MinuteRange,
+    PlanRequestV2,
+    PlanResponseV2,
+    RemainingBudget,
+    RepairRequestV2,
+    ResolvedLocationsV2,
+    ResolvedPlaceV2,
+    ResourceLimits,
+    ResourceUsage,
+    SourceRefV2,
+    TransportSelection,
+    WarningV2,
+)
+
+MAX_REPAIR_ROUNDS = 2
+
+
+@dataclass
+class ResourceLedgerV2:
+    """Tracks request-wide resource caps across initial and repair rounds."""
+
+    limits: ResourceLimits = field(default_factory=ResourceLimits)
+    started_monotonic: float = field(default_factory=time.perf_counter)
+    external_http_calls: int = 0
+    model_calls: int = 0
+    total_tokens: int = 0
+    repair_rounds: int = 0
+
+    def elapsed_ms(self) -> int:
+        return max(0, int((time.perf_counter() - self.started_monotonic) * 1000))
+
+    def remaining_ms(self) -> int:
+        deadline_ms = self.limits.warm_deadline_seconds * 1000
+        return max(0, deadline_ms - self.elapsed_ms())
+
+    def is_exhausted(self) -> bool:
+        return (
+            self.external_http_calls >= self.limits.external_http_calls
+            or self.model_calls >= self.limits.model_calls
+            or self.total_tokens >= self.limits.total_tokens
+            or self.remaining_ms() <= 0
+        )
+
+    def remaining_budget(self) -> RemainingBudget:
+        return RemainingBudget(
+            external_http_calls=max(0, self.limits.external_http_calls - self.external_http_calls),
+            model_calls=max(0, self.limits.model_calls - self.model_calls),
+            total_tokens=max(0, self.limits.total_tokens - self.total_tokens),
+            remaining_ms=self.remaining_ms(),
+            repair_rounds=max(0, MAX_REPAIR_ROUNDS - self.repair_rounds),
+        )
+
+
+@dataclass(frozen=True)
+class POISelectionBundle:
+    """Output of POIAgentV2 discovery, ranking, and range locking."""
+
+    origin: ResolvedPlaceV2
+    destination: ResolvedPlaceV2
+    resolved_locations: ResolvedLocationsV2
+    transport: TransportSelection
+    ranked_pois: list[CatalogPoi]
+    poi_registry: dict[str, MinuteRange]
+
+
+class POIAgentV2:
+    """Agent responsible for resolving locations, transport capability, and locking POI ranges."""
+
+    def __init__(self, catalog: PlaceCatalog) -> None:
+        self.catalog = catalog
+
+    def prepare(self, request: PlanRequestV2) -> POISelectionBundle:
+        origin = self.catalog.resolve(request.origin, field="origin")
+        destination = self.catalog.resolve(request.destination, field="destination")
+        resolved_locations = ResolvedLocationsV2(
+            origin=origin,
+            destination=destination,
+            relation="same_province" if origin.province == destination.province else (
+                "cross_province"
+            ),
+        )
+        transport = TransportSelection(
+            intercity=select_intercity_mode(self.catalog, request, origin, destination),
+            local=select_local_mode(self.catalog, request, destination),
+        )
+        raw_pois = self.catalog.list_pois(destination.place_id)
+        ranked_pois, poi_registry = rank_and_lock_pois(raw_pois, list(request.interests))
+        return POISelectionBundle(
+            origin=origin,
+            destination=destination,
+            resolved_locations=resolved_locations,
+            transport=transport,
+            ranked_pois=ranked_pois,
+            poi_registry=poi_registry,
+        )
+
+
+class BudgetAgentV2:
+    """Agent responsible for generating the 7-item cost manifest and repair advice."""
+
+    def __init__(self, cost_catalog: CostCatalog | None = None) -> None:
+        self.cost_catalog = cost_catalog
+        self.calculator = BudgetCalculator(cost_catalog)
+
+    def evaluate(
+        self,
+        *,
+        request: PlanRequestV2,
+        resolved_locations: ResolvedLocationsV2,
+        transport: TransportSelection,
+        days: list[ItineraryDayV2],
+    ) -> BudgetCalculationResult:
+        return self.calculator.calculate(
+            request=request,
+            resolved_locations=resolved_locations,
+            transport=transport,
+            days=days,
+            include_unknowns=True,
+        )
+
+
+@dataclass
+class EvaluatedCandidate:
+    """Internal candidate snapshot paired with its independent validation outcome."""
+
+    candidate_id: str
+    attempt_index: int
+    fingerprint: tuple
+    schedule_result: TimelineScheduleResult
+    budget_result: BudgetCalculationResult
+    sources: list[SourceRefV2]
+    assumptions: list[Assumption]
+    explanations: list[Explanation]
+    warnings: list[WarningV2]
+    outcome: PlanValidationOutcome
+
+    @property
+    def candidate_plan(self) -> CandidatePlanV2:
+        return CandidatePlanV2(
+            candidate_id=self.candidate_id,
+            days=self.schedule_result.days,
+            transport=self.schedule_result.transport,
+            cost_manifest=self.budget_result.budget,
+            assumptions=self.assumptions,
+            source_ids=[s.id for s in self.sources],
+        )
+
+
+def candidate_fingerprint(days: list[ItineraryDayV2], transport: TransportSelection) -> tuple:
+    """Deterministic fingerprint to prevent repeated repair candidates."""
+    day_tuples = []
+    for day in days:
+        stops_sig = tuple(
+            (s.kind, s.place_id, s.poi_id, s.visit_minutes, s.location_ref_stop_id)
+            for s in day.stops
+        )
+        legs_sig = tuple((leg.scope, leg.mode, leg.route_support) for leg in day.legs)
+        day_tuples.append((day.day_number, stops_sig, legs_sig))
+    return (
+        transport.intercity.selected_mode,
+        transport.local.selected_mode,
+        tuple(day_tuples),
+    )
+
+
+def candidate_priority_key(cand: EvaluatedCandidate) -> tuple:
+    """Domain priority vector (trip-domain-v1.md §3):
+    1. Fewer hard violations
+    2. Fewer required unknowns
+    3. Higher interest match
+    4. Lower total travel minutes (when known)
+    5. More scheduled POIs (when travel time is tied or unknown)
+    6. Lower upper-bound budget
+    """
+    report = cand.outcome.report
+    soft = report.soft_score
+    travel_key = soft.travel_minutes_upper if soft.travel_minutes_upper is not None else 10**9
+    budget_key = (
+        soft.budget_upper_vnd
+        if soft.budget_upper_vnd is not None
+        else cand.budget_result.budget.known_subtotal_range_vnd.upper
+    )
+    return (
+        len(report.violations),
+        len(report.unknowns),
+        -round(soft.interest_match, 3),
+        travel_key,
+        -len(cand.schedule_result.scheduled_pois),
+        budget_key,
+    )
+
+
+class CoordinatorStateV2(TypedDict, total=False):
+    request: PlanRequestV2
+    request_id: str
+    ledger: ResourceLedgerV2
+    poi_bundle: POISelectionBundle
+    attempt_index: int
+    repair_request: RepairRequestV2 | None
+    current_schedule: TimelineScheduleResult
+    current_budget: BudgetCalculationResult
+    seen_fingerprints: set[tuple]
+    best_valid: EvaluatedCandidate | None
+    best_diagnostic: EvaluatedCandidate | None
+    last_candidate: EvaluatedCandidate | None
+    should_repair: bool
+    termination_reason: Literal[
+        "accepted", "no_progress", "repair_limit", "resource_limit", "no_data"
+    ]
+    response: PlanResponseV2
+
+
+class CoordinatorPlanServiceV2:
+    """LangGraph Coordinator connecting POI, Planning, Budget, and PlanValidator for /api/v2."""
+
+    def __init__(
+        self,
+        catalog: PlaceCatalog,
+        *,
+        cost_catalog: CostCatalog | None = None,
+        use_default_cost_catalog: bool = True,
+        max_pois_per_day: int = MAX_POIS_PER_DAY,
+        validator: PlanValidatorV2 | None = None,
+        limits: ResourceLimits | None = None,
+    ) -> None:
+        self.catalog = catalog
+        if cost_catalog is None and use_default_cost_catalog and catalog.data_mode == "fixture":
+            cost_catalog = FixtureCostCatalog()
+        self.cost_catalog = cost_catalog
+        self.max_pois_per_day = max_pois_per_day
+        self.poi_agent = POIAgentV2(catalog)
+        self.budget_agent = BudgetAgentV2(cost_catalog)
+        self.validator = validator or PlanValidatorV2()
+        self.limits = limits or ResourceLimits()
+        self.graph = self._build_graph()
+
+    def _build_graph(self):
+        graph = StateGraph(CoordinatorStateV2)
+        graph.add_node("poi_agent", self._node_poi_agent)
+        graph.add_node("planning_agent", self._node_planning_agent)
+        graph.add_node("budget_agent", self._node_budget_agent)
+        graph.add_node("validator", self._node_validator)
+        graph.add_node("finalize", self._node_finalize)
+
+        graph.add_edge(START, "poi_agent")
+        graph.add_conditional_edges(
+            "poi_agent",
+            self._route_after_poi,
+            {"planning_agent": "planning_agent", "finalize": "finalize"},
+        )
+        graph.add_edge("planning_agent", "budget_agent")
+        graph.add_edge("budget_agent", "validator")
+        graph.add_conditional_edges(
+            "validator",
+            self._route_after_validator,
+            {"planning_agent": "planning_agent", "finalize": "finalize"},
+        )
+        graph.add_edge("finalize", END)
+        return graph.compile()
+
+    @staticmethod
+    def _route_after_poi(state: CoordinatorStateV2) -> str:
+        if state.get("termination_reason") == "no_data":
+            return "finalize"
+        return "planning_agent"
+
+    @staticmethod
+    def _route_after_validator(state: CoordinatorStateV2) -> str:
+        if state.get("should_repair"):
+            return "planning_agent"
+        return "finalize"
+
+    def _node_poi_agent(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        bundle = self.poi_agent.prepare(request)
+        if not bundle.ranked_pois:
+            return {
+                "poi_bundle": bundle,
+                "termination_reason": "no_data",
+                "should_repair": False,
+            }
+        return {
+            "poi_bundle": bundle,
+            "attempt_index": 0,
+            "repair_request": None,
+            "seen_fingerprints": set(),
+            "best_valid": None,
+            "best_diagnostic": None,
+            "last_candidate": None,
+            "should_repair": False,
+        }
+
+    def _node_planning_agent(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        bundle = state["poi_bundle"]
+        attempt = state.get("attempt_index", 0)
+        repair_req = state.get("repair_request")
+
+        candidate_pois, max_per_day, adaptive_trim = self._select_pois_for_attempt(
+            request=request,
+            bundle=bundle,
+            attempt=attempt,
+            repair_req=repair_req,
+        )
+        scheduler = DayScheduler(
+            self.catalog,
+            max_pois_per_day=max_per_day,
+            adaptive_trim=adaptive_trim,
+        )
+        schedule_res = scheduler.schedule(
+            request,
+            origin=bundle.origin,
+            destination=bundle.destination,
+            transport=bundle.transport,
+            candidate_pois=candidate_pois,
+        )
+        return {"current_schedule": schedule_res}
+
+    def _select_pois_for_attempt(
+        self,
+        *,
+        request: PlanRequestV2,
+        bundle: POISelectionBundle,
+        attempt: int,
+        repair_req: RepairRequestV2 | None,
+    ) -> tuple[list[CatalogPoi], int, bool]:
+        ranked = list(bundle.ranked_pois)
+        if attempt == 0 or repair_req is None:
+            return ranked, self.max_pois_per_day, False
+
+        reasons = set(repair_req.reason_codes)
+        interests = set(request.interests)
+        time_exceeded = bool(reasons & {"DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED"})
+        budget_exceeded = "BUDGET_EXCEEDED" in reasons
+
+        if budget_exceeded and not time_exceeded:
+            # Repair Round 1: If we scheduled >1 POI per day, reduce to 1 POI per day first
+            if attempt == 1 and self.max_pois_per_day > 1 and len(ranked) > request.days:
+                return ranked[: request.days], 1, True
+
+            # Repair Round 2 (or Round 1 when max_pois_per_day == 1):
+            # Replace expensive paid POIs with free/lower-cost POIs from the ranked pool
+            def poi_cost_key(poi: CatalogPoi) -> tuple[int, int, str]:
+                unit_upper = 0
+                if self.cost_catalog is not None:
+                    quote = self.cost_catalog.activity_price(
+                        poi.poi_id, bundle.destination.place_id
+                    )
+                    if quote is not None and quote.unit_price_range_vnd is not None:
+                        unit_upper = quote.unit_price_range_vnd.upper
+                overlap = len(interests & set(poi.categories))
+                return (unit_upper, -overlap, poi.poi_id)
+
+            cheaper_pois = sorted(ranked, key=poi_cost_key)
+            return cheaper_pois[: request.days], 1, True
+
+        if time_exceeded:
+            if attempt == 1:
+                # Enable adaptive_trim to drop trailing optional POIs that overflow day window
+                return ranked, self.max_pois_per_day, True
+            # Attempt 2: Pick shortest locked visit duration POIs at 1 POI per day
+            shorter_pois = sorted(
+                ranked,
+                key=lambda p: (
+                    p.visit_minutes_range.lower,
+                    -len(interests & set(p.categories)),
+                    p.poi_id,
+                ),
+            )
+            return shorter_pois[: request.days], 1, True
+
+        return ranked[: request.days], 1, True
+
+    def _node_budget_agent(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        bundle = state["poi_bundle"]
+        schedule_res = state["current_schedule"]
+        budget_res = self.budget_agent.evaluate(
+            request=request,
+            resolved_locations=bundle.resolved_locations,
+            transport=schedule_res.transport,
+            days=schedule_res.days,
+        )
+        return {"current_budget": budget_res}
+
+    def _node_validator(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        ledger = state["ledger"]
+        bundle = state["poi_bundle"]
+        attempt = state.get("attempt_index", 0)
+        schedule_res = state["current_schedule"]
+        budget_res = state["current_budget"]
+        seen_fingerprints = set(state.get("seen_fingerprints", set()))
+        best_valid = state.get("best_valid")
+        best_diagnostic = state.get("best_diagnostic")
+        prev_candidate = state.get("last_candidate")
+
+        candidate_id = f"CP-{attempt + 1}"
+        sources = self._collect_sources(schedule_res, budget_res)
+        assumptions = self._collect_assumptions(schedule_res, budget_res)
+        explanations = list(schedule_res.explanations)
+        warnings = self._collect_warnings(schedule_res, budget_res)
+
+        outcome = self.validator.validate(
+            candidate_id=candidate_id,
+            request=request,
+            resolved_locations=bundle.resolved_locations,
+            transport=schedule_res.transport,
+            days=schedule_res.days,
+            budget=budget_res.budget,
+            poi_registry=bundle.poi_registry,
+            sources=sources,
+            assumptions=assumptions,
+            explanations=explanations,
+            interest_match=schedule_res.interest_match,
+            travel_minutes_upper=schedule_res.travel_minutes_upper,
+            extra_violations=budget_res.violations,
+            extra_unknowns=budget_res.unknowns,
+        )
+
+        fp = candidate_fingerprint(schedule_res.days, schedule_res.transport)
+        is_duplicate_fp = fp in seen_fingerprints
+        seen_fingerprints.add(fp)
+
+        evaluated = EvaluatedCandidate(
+            candidate_id=candidate_id,
+            attempt_index=attempt,
+            fingerprint=fp,
+            schedule_result=schedule_res,
+            budget_result=budget_res,
+            sources=sources,
+            assumptions=assumptions,
+            explanations=explanations,
+            warnings=warnings,
+            outcome=outcome,
+        )
+
+        # Update best_valid and best_diagnostic if candidate is not structurally rejected
+        if not outcome.rejected_from_candidates:
+            if not outcome.report.violations:
+                if best_valid is None or candidate_priority_key(evaluated) < (
+                    candidate_priority_key(best_valid)
+                ):
+                    best_valid = evaluated
+            else:
+                if best_diagnostic is None or (
+                    len(outcome.report.violations),
+                    len(outcome.report.unknowns),
+                    -len(schedule_res.scheduled_pois),
+                    candidate_priority_key(evaluated),
+                ) < (
+                    len(best_diagnostic.outcome.report.violations),
+                    len(best_diagnostic.outcome.report.unknowns),
+                    -len(best_diagnostic.schedule_result.scheduled_pois),
+                    candidate_priority_key(best_diagnostic),
+                ):
+                    best_diagnostic = evaluated
+
+        # Check if we achieved a valid candidate with 0 hard violations
+        if not outcome.report.violations and not outcome.rejected_from_candidates:
+            return {
+                "seen_fingerprints": seen_fingerprints,
+                "best_valid": best_valid,
+                "best_diagnostic": best_diagnostic,
+                "last_candidate": evaluated,
+                "should_repair": False,
+                "termination_reason": "accepted",
+            }
+
+        # Check if this repair attempt failed to make progress over the previous attempt
+        if attempt > 0 and (
+            is_duplicate_fp or not self._made_repair_progress(prev_candidate, evaluated)
+        ):
+            return {
+                "seen_fingerprints": seen_fingerprints,
+                "best_valid": best_valid,
+                "best_diagnostic": best_diagnostic,
+                "last_candidate": evaluated,
+                "should_repair": False,
+                "termination_reason": "no_progress",
+            }
+
+        # Check resource budget before opening another repair round
+        if ledger.is_exhausted():
+            return {
+                "seen_fingerprints": seen_fingerprints,
+                "best_valid": best_valid,
+                "best_diagnostic": best_diagnostic,
+                "last_candidate": evaluated,
+                "should_repair": False,
+                "termination_reason": "resource_limit",
+            }
+
+        # Check if repair ceiling (max 2 repair rounds) has been reached
+        if ledger.repair_rounds >= MAX_REPAIR_ROUNDS:
+            return {
+                "seen_fingerprints": seen_fingerprints,
+                "best_valid": best_valid,
+                "best_diagnostic": best_diagnostic,
+                "last_candidate": evaluated,
+                "should_repair": False,
+                "termination_reason": "repair_limit",
+            }
+
+        repair_req = self._build_repair_request(evaluated, ledger)
+        if not repair_req.allowed_changes:
+            return {
+                "seen_fingerprints": seen_fingerprints,
+                "best_valid": best_valid,
+                "best_diagnostic": best_diagnostic,
+                "last_candidate": evaluated,
+                "should_repair": False,
+                "termination_reason": "no_progress",
+            }
+
+        ledger.repair_rounds += 1
+        return {
+            "attempt_index": attempt + 1,
+            "repair_request": repair_req,
+            "seen_fingerprints": seen_fingerprints,
+            "best_valid": best_valid,
+            "best_diagnostic": best_diagnostic,
+            "last_candidate": evaluated,
+            "should_repair": True,
+        }
+
+    @staticmethod
+    def _made_repair_progress(
+        prev: EvaluatedCandidate | None, current: EvaluatedCandidate
+    ) -> bool:
+        if prev is None:
+            return True
+        prev_v = len(prev.outcome.report.violations)
+        curr_v = len(current.outcome.report.violations)
+        if curr_v < prev_v:
+            return True
+        if curr_v > prev_v:
+            return False
+
+        # Same violation count: check if travel time or budget overrun strictly improved
+        prev_travel = prev.outcome.report.soft_score.travel_minutes_upper
+        curr_travel = current.outcome.report.soft_score.travel_minutes_upper
+        if (
+            prev_travel is not None
+            and curr_travel is not None
+            and curr_travel < prev_travel
+        ):
+            return True
+
+        prev_budget = (
+            prev.budget_result.budget.total_range_vnd.upper
+            if prev.budget_result.budget.total_range_vnd
+            else prev.budget_result.budget.known_subtotal_range_vnd.upper
+        )
+        curr_budget = (
+            current.budget_result.budget.total_range_vnd.upper
+            if current.budget_result.budget.total_range_vnd
+            else current.budget_result.budget.known_subtotal_range_vnd.upper
+        )
+        return curr_budget < prev_budget
+
+    @staticmethod
+    def _build_repair_request(
+        cand: EvaluatedCandidate, ledger: ResourceLedgerV2
+    ) -> RepairRequestV2:
+        violations = cand.outcome.report.violations
+        reason_codes = [v.code for v in violations]
+        allowed: list[AllowedChange] = []
+
+        if any(c in ("DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED") for c in reason_codes):
+            allowed.extend(["remove_optional_poi", "reorder_stops", "adjust_visit_within_range"])
+        if "BUDGET_EXCEEDED" in reason_codes:
+            for change in ("remove_optional_poi", "replace_poi"):
+                if change not in allowed:
+                    allowed.append(change)
+
+        return RepairRequestV2(
+            candidate_id=cand.candidate_id,
+            reason_codes=reason_codes,
+            violations=violations,
+            missing_cost_ids=list(cand.budget_result.budget.missing_cost_ids),
+            allowed_changes=allowed,
+            remaining_budget=ledger.remaining_budget(),
+        )
+
+    def _node_finalize(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        request_id = state["request_id"]
+        ledger = state["ledger"]
+        bundle = state["poi_bundle"]
+        termination_reason = state.get("termination_reason", "accepted")
+
+        if termination_reason == "no_data" or not bundle.ranked_pois:
+            response = self._build_no_data_response(request, request_id, bundle, ledger)
+            return {"response": response}
+
+        chosen = state.get("best_valid") or state.get("best_diagnostic") or state.get(
+            "last_candidate"
+        )
+        assert chosen is not None, "Coordinator must have at least one evaluated candidate"
+
+        total = chosen.budget_result.budget.total_range_vnd
+        chosen_pois = chosen.schedule_result.scheduled_pois
+        summary_exp = Explanation(
+            explanation_id="E-SUMMARY",
+            text=(
+                f"Lịch trình {request.days} ngày từ {bundle.origin.name} đến "
+                f"{bundle.destination.name} với {len(chosen_pois)} điểm tham quan; "
+                + (
+                    f"dự toán {total.lower:,}–{total.upper:,} VND."
+                    if total
+                    else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
+                )
+            ),
+            source_ids=[SOURCE_GEO],
+        )
+        explanations = [summary_exp, *chosen.explanations]
+
+        response = PlanResponseV2(
+            request_id=request_id,
+            generated_at=datetime.now(UTC),
+            status=chosen.outcome.status,
+            feasibility=chosen.outcome.report.feasibility,
+            data_mode=self.catalog.data_mode,
+            resolved_locations=bundle.resolved_locations,
+            transport=chosen.schedule_result.transport,
+            days=chosen.schedule_result.days,
+            budget=chosen.budget_result.budget,
+            sources=chosen.sources,
+            assumptions=chosen.assumptions,
+            rag_citations=[],
+            explanations=explanations,
+            validation=chosen.outcome.report,
+            warnings=chosen.warnings,
+            resource_usage=ResourceUsage(
+                external_http_calls=ledger.external_http_calls,
+                model_calls=ledger.model_calls,
+                total_tokens=ledger.total_tokens,
+                elapsed_ms=ledger.elapsed_ms(),
+                repair_rounds=ledger.repair_rounds,
+                termination_reason=termination_reason,
+            ),
+        )
+        return {"response": response}
+
+    def _build_no_data_response(
+        self,
+        request: PlanRequestV2,
+        request_id: str,
+        bundle: POISelectionBundle,
+        ledger: ResourceLedgerV2,
+    ) -> PlanResponseV2:
+        budget_res = self.budget_agent.evaluate(
+            request=request,
+            resolved_locations=bundle.resolved_locations,
+            transport=bundle.transport,
+            days=[],
+        )
+        source_ids = {SOURCE_GEO}
+        for a in budget_res.assumptions:
+            source_ids.update(a.source_ids)
+        sources = self._merge_sources(source_ids, budget_res.sources)
+        assumptions = list(budget_res.assumptions)
+        warnings = [
+            WarningV2(
+                code="FIXTURE_DATA",
+                message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực "
+                "tiếp.",
+            ),
+            *budget_res.warnings,
+            WarningV2(
+                code="NO_POI_FOUND",
+                message="Không tìm thấy địa điểm có nguồn tại điểm đến trong dữ liệu mẫu.",
+                affected_refs=[bundle.destination.place_id],
+            ),
+        ]
+        outcome = self.validator.validate(
+            candidate_id="CP-1",
+            request=request,
+            resolved_locations=bundle.resolved_locations,
+            transport=bundle.transport,
+            days=[],
+            budget=budget_res.budget,
+            poi_registry=bundle.poi_registry,
+            sources=sources,
+            assumptions=assumptions,
+            explanations=[],
+            interest_match=1.0,
+            travel_minutes_upper=None,
+            extra_violations=budget_res.violations,
+            extra_unknowns=budget_res.unknowns,
+        )
+        explanations = [
+            Explanation(
+                explanation_id="E-SUMMARY",
+                text=(
+                    f"Không tìm thấy điểm tham quan có nguồn tại {bundle.destination.name} "
+                    "để lập lịch trình."
+                ),
+                source_ids=[SOURCE_GEO],
+            )
+        ]
+        return PlanResponseV2(
+            request_id=request_id,
+            generated_at=datetime.now(UTC),
+            status="no_data",
+            feasibility=outcome.report.feasibility,
+            data_mode=self.catalog.data_mode,
+            resolved_locations=bundle.resolved_locations,
+            transport=bundle.transport,
+            days=[],
+            budget=budget_res.budget,
+            sources=sources,
+            assumptions=assumptions,
+            rag_citations=[],
+            explanations=explanations,
+            validation=outcome.report,
+            warnings=warnings,
+            resource_usage=ResourceUsage(
+                external_http_calls=ledger.external_http_calls,
+                model_calls=ledger.model_calls,
+                total_tokens=ledger.total_tokens,
+                elapsed_ms=ledger.elapsed_ms(),
+                repair_rounds=0,
+                termination_reason="no_data",
+            ),
+        )
+
+    def _collect_sources(
+        self,
+        schedule_res: TimelineScheduleResult,
+        budget_res: BudgetCalculationResult,
+    ) -> list[SourceRefV2]:
+        source_ids = set(schedule_res.source_ids) | {SOURCE_GEO}
+        for assumption in budget_res.assumptions:
+            source_ids.update(assumption.source_ids)
+        for item in budget_res.budget.items:
+            source_ids.update(item.source_ids)
+        return self._merge_sources(source_ids, budget_res.sources)
+
+    def _merge_sources(
+        self, source_ids: set[str], extra_sources: list[SourceRefV2]
+    ) -> list[SourceRefV2]:
+        sources = self.catalog.sources(source_ids)
+        existing_ids = {s.id for s in sources}
+        for extra in extra_sources:
+            if extra.id not in existing_ids:
+                sources.append(extra)
+                existing_ids.add(extra.id)
+        if SOURCE_USER_PRICE in source_ids and SOURCE_USER_PRICE not in existing_ids:
+            sources.append(
+                SourceRefV2(
+                    id=SOURCE_USER_PRICE,
+                    provider="user",
+                    kind="price",
+                    retrieved_at=datetime.now(UTC),
+                    attribution="Giá do người dùng nhập; là ước tính, không phải giá đã xác minh.",
+                    provenance_mode="user",
+                )
+            )
+        return sources
+
+    @staticmethod
+    def _collect_assumptions(
+        schedule_res: TimelineScheduleResult,
+        budget_res: BudgetCalculationResult,
+    ) -> list[Assumption]:
+        by_id: dict[str, Assumption] = {}
+        for item in schedule_res.assumptions:
+            by_id.setdefault(item.assumption_id, item)
+        for item in budget_res.assumptions:
+            by_id[item.assumption_id] = item
+        return list(by_id.values())
+
+    def _collect_warnings(
+        self,
+        schedule_res: TimelineScheduleResult,
+        budget_res: BudgetCalculationResult,
+    ) -> list[WarningV2]:
+        warnings: list[WarningV2] = []
+        if self.catalog.data_mode == "fixture":
+            warnings.append(
+                WarningV2(
+                    code="FIXTURE_DATA",
+                    message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu "
+                    "trực tiếp.",
+                )
+            )
+        warnings.extend(schedule_res.warnings)
+        warnings.extend(budget_res.warnings)
+        return warnings
+
+    def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
+        ledger = ResourceLedgerV2(limits=self.limits)
+        result = self.graph.invoke(
+            {
+                "request": request,
+                "request_id": request_id,
+                "ledger": ledger,
+            },
+            config={"recursion_limit": 25},
+        )
+        return result["response"]

@@ -1,17 +1,19 @@
 # Ví dụ gửi/nhận `/api/v2` (issue #11)
 
-> **Dữ liệu mẫu tự dựng (dev fixture), không phải kết quả tra cứu trực tiếp.** Lịch trình trong `plan_response*.json` là **kết quả tạm** do `DraftPlanService` dựng để ghép thử. Khi luồng Coordinator (issue #9) xong, kết quả sẽ do luồng đó tính, còn shape vẫn giữ theo [contract v1](../../../docs/architecture/api-contract-v1.md).
+> **Dữ liệu mẫu tự dựng (dev fixture), không phải kết quả tra cứu trực tiếp.** Lịch trình trong `plan_response*.json` hiện đã được tính qua luồng **`CoordinatorPlanServiceV2`** (Issue #9) kết hợp `TimelineScheduler` (Issue #10), `BudgetCalculator` (Issue #12) và `PlanValidatorV2` (Issue #9), giữ đúng shape theo [contract v1](../../../docs/architecture/api-contract-v1.md).
 
 | File | Lệnh tạo | Ghi chú |
 | --- | --- | --- |
 | `capabilities_response.json` | `GET /api/v2/capabilities` | `supported` nghĩa là fixture có số liệu cho **một vài** cặp địa danh. coach/train/flight là `unavailable`. |
 | `search_response.json` | `GET /api/v2/places/search?q=ninh binh` | Tìm không phân biệt dấu. |
 | `plan_request.json` | — | Hà Nội → Ninh Bình, 2 ngày, ô tô + xe máy. |
-| `plan_response.json` | `POST /api/v2/plans` với request trên | `partial` + `unverified`: thiếu giá, chưa có validator. |
-| `plan_response_coach_missing_duration.json` | như trên, `intercity=coach` | Chặng liên tỉnh `unavailable`, giờ phụ thuộc là `null`. Thời gian ô tô chỉ nằm trong `explanations` (E-ROAD-REF). |
+| `plan_response.json` | `POST /api/v2/plans` với request trên | `complete` + `feasible`: đã qua Coordinator v2, BudgetCalculator và PlanValidatorV2. |
+| `plan_response_coach_missing_duration.json` | như trên, `intercity=coach` | Chặng liên tỉnh `unavailable`, giờ phụ thuộc là `null`, `partial` + `unverified`. Thời gian ô tô chỉ nằm trong `explanations` (E-ROAD-REF). |
 | `error_422_invalid_input.json` | `days=0`, `budget_vnd=-1` | `details.field_errors[]` có thông báo tiếng Việt. |
 | `error_422_location_ambiguous.json` | `destination="Hòa Bình"` không có tỉnh | `details.suggestions[]` có cùng dạng với modal chọn địa danh ở frontend. |
 | `budget_examples_v2.json` | — | 3 kịch bản tự kiểm Issue #12 (đủ ngân sách 2.460.000đ, vượt ngân sách 1 triệu, thiếu giá nghỉ 1.960.000đ). |
+| `timeline_examples_v2.json` | — | 3 kịch bản tự kiểm Issue #10 (lịch 2D2P hợp lệ, khung giờ bất khả thi, thiếu thời gian xe khách). |
+| `coordinator_examples_v2.json` | — | 3 kịch bản tự kiểm Issue #9 (`TC-09-01` khả thi 2D2P 2.660.000đ, `TC-09-02` bất khả thi ngân sách sau 2 vòng repair, `TC-09-03` thiếu giá lưu trú `partial`/`unverified`). |
 
 `request_id`, `generated_at`, `retrieved_at` và `elapsed_ms` thay đổi ở mỗi lần gọi. Test `test_examples_match_current_api` kiểm tra các phần còn lại khớp với API hiện tại.
 

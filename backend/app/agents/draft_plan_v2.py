@@ -1,32 +1,33 @@
 """Temporary /api/v2 plan builder for integration (issue #11).
 
-It only arranges catalog data into the contract shape so the frontend, Planning and Budget
-owners can integrate. It is replaced by the team's Coordinator flow (issue #9) through the
-PlanBuilderV2 port. It never reports `feasible`: there is no independent validator yet.
+It arranges catalog data into the contract shape so the frontend, Planning and Budget
+owners can integrate. In production/coordinator flows (issue #9), `CoordinatorPlanServiceV2`
+implements the same `PlanBuilderV2` port with independent validation and bounded repair.
 """
 
 import time
-from datetime import UTC, datetime, timedelta
-from itertools import pairwise
+from datetime import UTC, datetime
 from typing import Protocol
 
 from app.core.budget_v2 import BudgetCalculator, CostCatalog
-from app.core.catalog_v2 import SOURCE_GEO, SOURCE_ROUTE, CatalogPoi, PlaceCatalog
+from app.core.catalog_v2 import SOURCE_GEO, CatalogPoi, PlaceCatalog
+from app.core.timeline_v2 import (
+    DayScheduler,
+    select_intercity_mode,
+    select_local_mode,
+)
 from app.models.contracts_v2 import (
     Assumption,
     BudgetSummaryV2,
     Explanation,
     ItineraryDayV2,
-    Leg,
     ModeSelection,
     PlanRequestV2,
     PlanResponseV2,
     ResolvedLocationsV2,
-    ResolvedPlaceV2,
     ResourceUsage,
     SoftScore,
     SourceRefV2,
-    Stop,
     TransportSelection,
     UnknownRequirement,
     ValidationReport,
@@ -42,15 +43,6 @@ class PlanBuilderV2(Protocol):
     """Port for POST /api/v2/plans; the Coordinator flow implements the same method."""
 
     def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2: ...
-
-
-def _to_minutes(clock: str) -> int:
-    hours, minutes = clock.split(":")
-    return int(hours) * 60 + int(minutes)
-
-
-def _to_clock(minutes: int) -> str:
-    return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
 class DraftPlanService:
@@ -125,86 +117,11 @@ class _DraftPlan:
         self.days = self._build_days() if self.pois else []
         self.budget = self._build_budget()
 
-    # ---------- helpers ----------
-
-    def _assume(self, assumption_id: str, kind: str, text: str, sources=()) -> str:
-        self.source_ids.update(sources)
-        self.assumptions.setdefault(
-            assumption_id,
-            Assumption(assumption_id=assumption_id, kind=kind, text=text, source_ids=list(sources)),
-        )
-        return assumption_id
-
-    # ---------- transport ----------
-
     def _select_intercity(self) -> ModeSelection:
-        requested = self.request.transport.intercity.preference
-        if self.same_place:
-            return ModeSelection(
-                requested_mode=requested,
-                selected_mode="car" if requested == "suggest" else requested,
-                route_support="not_applicable",
-                reason="Điểm đi và điểm đến cùng địa danh chuẩn; không có chặng liên vùng.",
-            )
-        origin, destination = self.origin.place_id, self.destination.place_id
-        if requested == "suggest":
-            for mode in ("car", "motorbike", "coach", "train", "flight"):
-                if self.catalog.intercity_route(origin, destination, mode):
-                    return ModeSelection(
-                        requested_mode=requested,
-                        selected_mode=mode,
-                        route_support="supported",
-                        reason=f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian tuyến cho mode này.",
-                    )
-            return ModeSelection(
-                requested_mode=requested,
-                selected_mode="car",
-                route_support="unavailable",
-                reason="Dữ liệu mẫu không có tuyến liên vùng; tạm hiển thị ô tô, chưa xác minh.",
-            )
-        supported = self.catalog.intercity_route(origin, destination, requested) is not None
-        return ModeSelection(
-            requested_mode=requested,
-            selected_mode=requested,
-            route_support="supported" if supported else "unavailable",
-            reason=(
-                "Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ dữ liệu mẫu."
-                if supported
-                else "Phương tiện do người dùng chọn; dữ liệu mẫu chưa có thời gian cho mode này."
-            ),
-        )
+        return select_intercity_mode(self.catalog, self.request, self.origin, self.destination)
 
     def _select_local(self) -> ModeSelection:
-        requested = self.request.transport.local.preference
-        area = self.destination.place_id
-        if requested == "suggest":
-            for mode in ("walk", "motorbike", "car"):
-                if self.catalog.local_route(area, mode):
-                    return ModeSelection(
-                        requested_mode=requested,
-                        selected_mode=mode,
-                        route_support="supported",
-                        reason=f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian nội vùng.",
-                    )
-            return ModeSelection(
-                requested_mode=requested,
-                selected_mode="car",
-                route_support="unavailable",
-                reason="Dữ liệu mẫu không có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh.",
-            )
-        supported = self.catalog.local_route(area, requested) is not None
-        return ModeSelection(
-            requested_mode=requested,
-            selected_mode=requested,
-            route_support="supported" if supported else "unavailable",
-            reason=(
-                "Phương tiện tại chỗ do người dùng chọn; dùng thời gian nội vùng của dữ liệu mẫu."
-                if supported
-                else "Phương tiện tại chỗ do người dùng chọn; dữ liệu mẫu chưa có thời gian."
-            ),
-        )
-
-    # ---------- POIs and timeline ----------
+        return select_local_mode(self.catalog, self.request, self.destination)
 
     def _rank_pois(
         self, pois: list[CatalogPoi], max_pois_per_day: int = MAX_POIS_PER_DAY
@@ -213,148 +130,7 @@ class _DraftPlan:
         ranked = sorted(pois, key=lambda poi: -len(interests & set(poi.categories)))
         return ranked[: self.request.days * max_pois_per_day]
 
-    def _anchor(self, stop_id: str, kind: str, place: ResolvedPlaceV2) -> dict:
-        assumption_ids = []
-        if kind == "stay_area_anchor":
-            assumption_ids.append(
-                self._assume(
-                    "A-STAY-AREA",
-                    "stay_area",
-                    f"Khu vực lưu trú dùng tọa độ đại diện của {place.name}; chưa chọn chỗ nghỉ "
-                    "thực.",
-                    [SOURCE_GEO],
-                )
-            )
-        return {
-            "stop_id": stop_id, "kind": kind, "place_id": place.place_id, "name": place.name,
-            "coordinates": place.coordinates, "visit_minutes": 0,
-            "source_ids": list(place.source_ids), "assumption_ids": assumption_ids,
-            "_location": place.place_id,
-        }
-
-    def _poi_stop(self, stop_id: str, poi: CatalogPoi) -> dict:
-        self.source_ids.update(poi.source_ids)
-        dwell = self._assume(
-            "A-DWELL",
-            "timing",
-            "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
-            list(poi.source_ids),
-        )
-        access = self._assume(
-            "A-ACCESS",
-            "access",
-            "Giả định POI tiếp cận được trong giờ đặt lịch; dữ liệu mẫu không có giờ mở cửa.",
-            list(poi.source_ids),
-        )
-        return {
-            "stop_id": stop_id, "kind": "poi", "poi_id": poi.poi_id, "name": poi.name,
-            "coordinates": poi.coordinates, "visit_minutes": poi.visit_minutes_range.lower,
-            "visit_minutes_range": poi.visit_minutes_range, "source_ids": list(poi.source_ids),
-            "assumption_ids": [access, dwell], "_location": poi.poi_id,
-        }
-
-    def _break_stop(self, stop_id: str, ref: dict) -> dict:
-        minutes = self.request.constraints.min_break_minutes_per_day
-        note = self._assume(
-            "A-BREAK",
-            "timing",
-            f"Nghỉ/ăn uống {minutes} phút tại cùng khu vực điểm trước; không tự chọn quán cụ thể.",
-        )
-        return {
-            "stop_id": stop_id, "kind": "break", "location_ref_stop_id": ref["stop_id"],
-            "name": f"Nghỉ và ăn uống gần {ref['name']}", "visit_minutes": minutes,
-            "assumption_ids": [note], "_location": ref["_location"],
-        }
-
-    def _day_stops(self, day: int, day_pois: list[CatalogPoi]) -> list[dict]:
-        prefix = f"D{day}-S"
-        stops: list[dict] = []
-
-        def add(builder, *args):
-            stops.append(builder(f"{prefix}{len(stops) + 1}", *args))
-
-        if day == 1:
-            add(self._anchor, "origin_anchor", self.origin)
-            if not self.same_place:
-                add(self._anchor, "destination_anchor", self.destination)
-        else:
-            add(self._anchor, "stay_area_anchor", self.destination)
-        for index, poi in enumerate(day_pois):
-            add(self._poi_stop, poi)
-            if index == 0 and self.request.constraints.min_break_minutes_per_day > 0:
-                add(self._break_stop, stops[-1])
-        if day < self.request.days:
-            add(self._anchor, "stay_area_anchor", self.destination)
-        elif self.request.trip_type == "round_trip":
-            if not self.same_place:
-                add(self._anchor, "destination_anchor", self.destination)
-            add(self._anchor, "origin_anchor", self.origin)
-        else:
-            add(self._anchor, "destination_anchor", self.destination)
-        return stops
-
-    def _leg(self, leg_id: str, start: dict, end: dict) -> dict:
-        local = self.transport.local.selected_mode
-        leg = {"leg_id": leg_id, "from_stop_id": start["stop_id"], "to_stop_id": end["stop_id"]}
-        if start["_location"] == end["_location"]:
-            same = self._assume(
-                "A-SAME-LOCATION",
-                "timing",
-                "Hai điểm liên tiếp cùng vị trí; không phát sinh di chuyển (same_location).",
-            )
-            return leg | {
-                "scope": "local", "mode": local, "route_support": "supported",
-                "distance_meters": 0, "duration": {"lower": 0, "upper": 0}, "buffer_minutes": 0,
-                "source_ids": [], "assumption_ids": [same],
-            }
-        places = {start["_location"], end["_location"]}
-        intercity = not self.same_place and places == {
-            self.origin.place_id,
-            self.destination.place_id,
-        }
-        if intercity:
-            mode = self.transport.intercity.selected_mode
-            route = self.catalog.intercity_route(start["_location"], end["_location"], mode)
-        else:
-            mode = local
-            route = self.catalog.local_route(self.destination.place_id, mode)
-        buffer = self.request.constraints.transfer_buffer_minutes
-        assumption_ids = [
-            self._assume(
-                "A-BUFFER",
-                "timing",
-                f"Dành thêm {buffer} phút mỗi chặng có di chuyển; dùng cận trên thời gian tuyến.",
-            )
-        ]
-        if not intercity:
-            assumption_ids.append(
-                self._assume(
-                    "A-LOCAL-AREA",
-                    "timing",
-                    "Mọi chặng nội vùng trong dữ liệu mẫu dùng cùng một khoảng thời gian điển "
-                    "hình của khu vực; không phải tuyến thật.",
-                    [SOURCE_ROUTE],
-                )
-            )
-        leg |= {
-            "scope": "intercity" if intercity else "local", "mode": mode,
-            "buffer_minutes": buffer, "assumption_ids": assumption_ids,
-        }
-        if route is None:
-            return leg | {
-                "route_support": "unavailable", "distance_meters": None, "duration": None,
-                "source_ids": [],
-            }
-        self.source_ids.update(route.source_ids)
-        return leg | {
-            "route_support": "supported", "distance_meters": route.distance_meters,
-            "duration": route.duration_minutes.model_dump(), "source_ids": list(route.source_ids),
-        }
-
     def _build_days(self) -> list[ItineraryDayV2]:
-        from app.core.timeline_v2 import DayScheduler
-
-        _ = pairwise
         scheduler = DayScheduler(
             self.catalog,
             max_pois_per_day=getattr(self, "max_pois_per_day", MAX_POIS_PER_DAY),
@@ -377,109 +153,6 @@ class _DraftPlan:
         self.travel_minutes_upper = result.travel_minutes_upper
         self.pois = result.scheduled_pois
         return result.days
-
-    def _check_day(self, day: int, end_clock: int | None, travel: int, day_end: int):
-        constraints = self.request.constraints
-        if end_clock is not None and end_clock > day_end:
-            self.violations.append(
-                Violation(
-                    code="DAY_WINDOW_EXCEEDED",
-                    affected_refs=[f"D{day}"],
-                    observed={"end_time_minutes": end_clock},
-                    limit={"day_end": constraints.day_end},
-                    message=f"Ngày {day} kết thúc sau {constraints.day_end}.",
-                )
-            )
-        if travel > constraints.max_daily_travel_minutes:
-            self.violations.append(
-                Violation(
-                    code="DAILY_TRAVEL_CAP_EXCEEDED",
-                    affected_refs=[f"D{day}"],
-                    observed={"known_travel_minutes_upper": travel},
-                    limit={"max_daily_travel_minutes": constraints.max_daily_travel_minutes},
-                    message=f"Các chặng đã có dữ liệu của ngày {day} vượt giới hạn di chuyển "
-                    "theo cận trên.",
-                )
-            )
-
-    def _report_gaps(self, missing_legs: list[str], empty_days: list[str]) -> None:
-        if missing_legs:
-            self.warnings.append(
-                WarningV2(
-                    code="ROUTE_MODE_UNSUPPORTED",
-                    message="Chưa có thời gian di chuyển cho phương tiện đã chọn ở một số chặng; "
-                    "giờ phụ thuộc các chặng này để trống.",
-                    affected_refs=missing_legs,
-                )
-            )
-            self.unknowns.append(
-                UnknownRequirement(
-                    code="ROUTE_DURATION_MISSING",
-                    affected_refs=missing_legs,
-                    requirement="Thời gian chặng theo đúng phương tiện đã chọn.",
-                    message="Không lấy thời gian ô tô thay cho phương tiện khác.",
-                )
-            )
-            self._road_reference()
-        if empty_days:
-            self.warnings.append(
-                WarningV2(
-                    code="INSUFFICIENT_POI",
-                    message="Chưa đủ địa điểm có nguồn để lấp đầy tất cả các ngày.",
-                    affected_refs=empty_days,
-                )
-            )
-
-    def _road_reference(self) -> None:
-        mode = self.transport.intercity.selected_mode
-        if self.same_place or mode == "car" or self.transport.intercity.route_support != (
-            "unavailable"
-        ):
-            return
-        car = self.catalog.intercity_route(self.origin.place_id, self.destination.place_id, "car")
-        if car is None:
-            return
-        self.source_ids.update(car.source_ids)
-        self.explanations.append(
-            Explanation(
-                explanation_id="E-ROAD-REF",
-                text=(
-                    f"Tham khảo đường bộ bằng ô tô: khoảng {car.distance_meters // 1000} km, "
-                    f"{car.duration_minutes.lower}–{car.duration_minutes.upper} phút. Số liệu "
-                    f"này không dùng làm thời gian của '{mode}'."
-                ),
-                source_ids=list(car.source_ids),
-            )
-        )
-
-    def _to_day(self, day: int, stops: list[dict], legs: list[dict]) -> ItineraryDayV2:
-        def clock(value):
-            return None if value is None or value >= 24 * 60 else _to_clock(value)
-
-        start = self.request.start_date
-        return ItineraryDayV2(
-            day_number=day,
-            date=start + timedelta(days=day - 1) if start else None,
-            stops=[
-                Stop(
-                    **{k: v for k, v in s.items() if not k.startswith("_") and "time" not in k},
-                    arrival_time=clock(s["arrival_time"]),
-                    departure_time=clock(s["departure_time"]),
-                )
-                for s in stops
-            ],
-            legs=[
-                Leg(
-                    **{k: v for k, v in leg.items() if k != "duration" and "time" not in k},
-                    duration_minutes_range=leg["duration"],
-                    departure_time=clock(leg["departure_time"]),
-                    arrival_time=clock(leg["arrival_time"]),
-                )
-                for leg in legs
-            ],
-        )
-
-    # ---------- budget ----------
 
     def _build_budget(self) -> BudgetSummaryV2:
         calculator = BudgetCalculator(self.cost_catalog)
@@ -504,8 +177,6 @@ class _DraftPlan:
         self.unknowns.extend(res.unknowns)
         self.extra_sources.extend(res.sources)
         return res.budget
-
-    # ---------- response ----------
 
     def _sources(self) -> list[SourceRefV2]:
         sources = self.catalog.sources(self.source_ids)

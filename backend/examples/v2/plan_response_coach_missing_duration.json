@@ -1,6 +1,6 @@
 {
-  "request_id": "24394696-ca6e-4a0b-92cb-4486b469ff54",
-  "generated_at": "2026-10-29T05:03:04.990209Z",
+  "request_id": "464fb2f1-3682-413c-94c6-a733cfdc25b3",
+  "generated_at": "2026-11-15T17:49:10.116274Z",
   "timezone": "Asia/Ho_Chi_Minh",
   "status": "partial",
   "feasibility": "unverified",
@@ -600,11 +600,21 @@
         "required": true,
         "quantity": 1.0,
         "unit": "group_trip",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-LOCAL-MOTORBIKE"
+        ]
       },
       {
         "cost_id": "C-STAY",
@@ -613,11 +623,21 @@
         "required": true,
         "quantity": 1.0,
         "unit": "room_night",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 500000,
+          "upper": 500000
+        },
+        "amount_range_vnd": {
+          "lower": 500000,
+          "upper": 500000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-STAY"
+        ]
       },
       {
         "cost_id": "C-FOOD",
@@ -626,11 +646,21 @@
         "required": true,
         "quantity": 12.0,
         "unit": "person_meal",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 80000,
+          "upper": 80000
+        },
+        "amount_range_vnd": {
+          "lower": 960000,
+          "upper": 960000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-FOOD"
+        ]
       },
       {
         "cost_id": "C-ACTIVITY",
@@ -645,23 +675,35 @@
         "quantity": 8.0,
         "unit": "person_visit",
         "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "amount_range_vnd": {
+          "lower": 600000,
+          "upper": 600000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-ACTIVITY"
+        ]
       },
       {
         "cost_id": "C-OTHER",
         "category": "other",
         "basis_refs": [],
         "required": true,
-        "quantity": null,
+        "quantity": 0.0,
         "unit": "group_trip",
         "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "not_applicable",
         "source_ids": [],
-        "assumption_ids": []
+        "assumption_ids": [
+          "A-NO-OTHER"
+        ]
       }
     ],
     "quantity_basis": {
@@ -672,16 +714,11 @@
     "manifest_complete": false,
     "missing_cost_ids": [
       "C-OUT",
-      "C-RETURN",
-      "C-LOCAL",
-      "C-STAY",
-      "C-FOOD",
-      "C-ACTIVITY",
-      "C-OTHER"
+      "C-RETURN"
     ],
     "known_subtotal_range_vnd": {
-      "lower": 0,
-      "upper": 0
+      "lower": 2060000,
+      "upper": 2060000
     },
     "total_range_vnd": null,
     "within_budget": null
@@ -692,7 +729,7 @@
       "provider": "dev-fixture",
       "kind": "geocoding",
       "url": null,
-      "retrieved_at": "2026-10-29T05:03:04.918404Z",
+      "retrieved_at": "2026-11-15T17:49:10.072614Z",
       "source_updated_at": null,
       "attribution": "Địa danh và tọa độ xấp xỉ tự dựng để phát triển; không phải geocode trực tiếp.",
       "provenance_mode": "snapshot"
@@ -702,7 +739,7 @@
       "provider": "dev-fixture",
       "kind": "poi",
       "url": null,
-      "retrieved_at": "2026-10-29T05:03:04.918404Z",
+      "retrieved_at": "2026-11-15T17:49:10.072614Z",
       "source_updated_at": null,
       "attribution": "POI tổng hợp tự dựng để thử; không khẳng định địa điểm thực hoặc giờ mở cửa.",
       "provenance_mode": "snapshot"
@@ -712,9 +749,19 @@
       "provider": "dev-fixture",
       "kind": "route",
       "url": null,
-      "retrieved_at": "2026-10-29T05:03:04.918404Z",
+      "retrieved_at": "2026-11-15T17:49:10.072614Z",
       "source_updated_at": null,
       "attribution": "Thời gian/quãng đường tự dựng để thử; không phải định tuyến hay lịch vận tải.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-FX-PRICE",
+      "provider": "dev-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-11-15T17:49:10.075745Z",
+      "source_updated_at": null,
+      "attribution": "Giả định giá tự dựng để phát triển; không phải báo giá thị trường.",
       "provenance_mode": "snapshot"
     }
   ],
@@ -770,9 +817,47 @@
       "source_ids": []
     },
     {
+      "assumption_id": "A-PRICE-LOCAL-MOTORBIKE",
+      "kind": "price",
+      "text": "Chi phí đi lại nội vùng bằng xe máy tại Ninh Bình giả định không tính thêm phí riêng (đã bao gồm trong chi phí phương tiện cá nhân).",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
       "assumption_id": "A-ROOMS",
       "kind": "quantity",
       "text": "Số phòng = ceil(2/2) = 1; là công thức giả định, không phải phòng đã đặt.",
+      "source_ids": []
+    },
+    {
+      "assumption_id": "A-PRICE-STAY",
+      "kind": "price",
+      "text": "Khách sạn tiêu chuẩn 2 người tại Ninh Bình ước tính 500.000đ/phòng/đêm.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-PRICE-FOOD",
+      "kind": "price",
+      "text": "Định mức ăn uống tại Ninh Bình ước tính 80.000đ/người/bữa.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-PRICE-ACTIVITY",
+      "kind": "price",
+      "text": "Vé tham quan điểm văn hóa Ninh Bình ước tính 100.000đ/người.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-NO-OTHER",
+      "kind": "not_applicable",
+      "text": "Dữ liệu mẫu không phát sinh chi phí khác ngoài các khoản đã liệt kê.",
       "source_ids": []
     }
   ],
@@ -780,7 +865,7 @@
   "explanations": [
     {
       "explanation_id": "E-SUMMARY",
-      "text": "Lịch tạm 2 ngày từ Hà Nội đến Ninh Bình với 4 điểm tham quan mẫu; chưa đủ dữ liệu giá để kết luận tổng chi phí.",
+      "text": "Lịch trình 2 ngày từ Hà Nội đến Ninh Bình với 4 điểm tham quan; chưa đủ dữ liệu giá để kết luận tổng chi phí.",
       "source_ids": [
         "S-FX-GEO"
       ],
@@ -798,15 +883,18 @@
     }
   ],
   "validation": {
-    "candidate_id": "DRAFT-1",
+    "candidate_id": "CP-1",
     "feasibility": "unverified",
     "violations": [],
     "unknowns": [
       {
-        "code": "DRAFT_NOT_VALIDATED",
-        "affected_refs": [],
-        "requirement": "Validator độc lập kiểm ràng buộc cứng.",
-        "message": "Chưa có validator nên không kết luận lịch khả thi."
+        "code": "COST_QUOTES_MISSING",
+        "affected_refs": [
+          "C-OUT",
+          "C-RETURN"
+        ],
+        "requirement": "Dữ liệu giá hoặc giả định chi phí cho tất cả các khoản bắt buộc.",
+        "message": "Các khoản chi phí còn thiếu chưa xác định được tổng chi phí."
       },
       {
         "code": "ROUTE_DURATION_MISSING",
@@ -831,11 +919,6 @@
       "affected_refs": []
     },
     {
-      "code": "DRAFT_PLANNER",
-      "message": "Lịch trình là kết quả tạm do API dựng để ghép thử; chưa qua luồng Coordinator/validator của nhóm.",
-      "affected_refs": []
-    },
-    {
       "code": "ROUTE_MODE_UNSUPPORTED",
       "message": "Chưa có thời gian di chuyển cho phương tiện đã chọn ở một số chặng; giờ phụ thuộc các chặng này để trống.",
       "affected_refs": [
@@ -848,12 +931,7 @@
       "message": "Chưa có dữ liệu giá cho một số khoản; chưa kết luận tổng chi phí.",
       "affected_refs": [
         "C-OUT",
-        "C-RETURN",
-        "C-LOCAL",
-        "C-STAY",
-        "C-FOOD",
-        "C-ACTIVITY",
-        "C-OTHER"
+        "C-RETURN"
       ]
     }
   ],
@@ -861,7 +939,7 @@
     "external_http_calls": 0,
     "model_calls": 0,
     "total_tokens": 0,
-    "elapsed_ms": 1,
+    "elapsed_ms": 2,
     "repair_rounds": 0,
     "termination_reason": "accepted"
   }
