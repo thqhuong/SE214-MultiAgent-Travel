@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
@@ -24,6 +24,7 @@ from app.core.budget_v2 import (
     FixtureCostCatalog,
 )
 from app.core.catalog_v2 import SOURCE_GEO, CatalogPoi, PlaceCatalog
+from app.core.errors import ProviderNotConfigured, ProviderQuotaExhausted
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
     DayScheduler,
@@ -37,6 +38,7 @@ from app.models.contracts_v2 import (
     AllowedChange,
     Assumption,
     CandidatePlanV2,
+    ChunkRef,
     Explanation,
     ItineraryDayV2,
     MinuteRange,
@@ -54,6 +56,8 @@ from app.models.contracts_v2 import (
 )
 
 MAX_REPAIR_ROUNDS = 2
+MAX_POI_QUERIES = 6
+EvalMode = Literal["H", "L", "M0", "M1"]
 
 
 @dataclass
@@ -66,6 +70,8 @@ class ResourceLedgerV2:
     model_calls: int = 0
     total_tokens: int = 0
     repair_rounds: int = 0
+    poi_queries: int = 0
+    simulated_http_calls: int = 0
 
     def elapsed_ms(self) -> int:
         return max(0, int((time.perf_counter() - self.started_monotonic) * 1000))
@@ -73,6 +79,44 @@ class ResourceLedgerV2:
     def remaining_ms(self) -> int:
         deadline_ms = self.limits.warm_deadline_seconds * 1000
         return max(0, deadline_ms - self.elapsed_ms())
+
+    def record_http_call(self, count: int = 1, *, simulated: bool = False) -> None:
+        if count < 0:
+            raise ValueError("HTTP call count increment must be non-negative")
+        self.external_http_calls += count
+        if simulated:
+            self.simulated_http_calls += count
+
+    def record_poi_query(self, count: int = 1, *, simulated: bool = False) -> None:
+        if count < 0:
+            raise ValueError("POI query count increment must be non-negative")
+        if self.poi_queries + count > MAX_POI_QUERIES:
+            raise ValueError(
+                f"POI query cap exceeded ({self.poi_queries + count} > {MAX_POI_QUERIES})"
+            )
+        self.poi_queries += count
+        self.record_http_call(count, simulated=simulated)
+
+    def record_model_call(
+        self,
+        *,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        count_as_http: bool = True,
+    ) -> None:
+        """Record one LLM generation attempt; model calls are a subset of external HTTP calls."""
+        self.model_calls += 1
+        self.total_tokens += max(0, input_tokens) + max(0, output_tokens)
+        if count_as_http:
+            self.record_http_call(1)
+
+    def can_make_model_call(self, estimated_tokens: int = 0) -> bool:
+        return (
+            self.model_calls < self.limits.model_calls
+            and (self.total_tokens + max(0, estimated_tokens)) <= self.limits.total_tokens
+            and self.external_http_calls < self.limits.external_http_calls
+            and self.remaining_ms() > 0
+        )
 
     def is_exhausted(self) -> bool:
         return (
@@ -82,14 +126,40 @@ class ResourceLedgerV2:
             or self.remaining_ms() <= 0
         )
 
-    def remaining_budget(self) -> RemainingBudget:
+    def remaining_budget(self, *, max_repair_rounds: int = MAX_REPAIR_ROUNDS) -> RemainingBudget:
         return RemainingBudget(
             external_http_calls=max(0, self.limits.external_http_calls - self.external_http_calls),
             model_calls=max(0, self.limits.model_calls - self.model_calls),
             total_tokens=max(0, self.limits.total_tokens - self.total_tokens),
             remaining_ms=self.remaining_ms(),
-            repair_rounds=max(0, MAX_REPAIR_ROUNDS - self.repair_rounds),
+            repair_rounds=max(0, max_repair_rounds - self.repair_rounds),
         )
+
+
+class LLMPlannerPortV2(Protocol):
+    """Plug-in port for LLM-backed schedule generation (L / M0 / M1 modes, SCRUM-28)."""
+
+    def propose_schedule(
+        self,
+        request: PlanRequestV2,
+        *,
+        bundle: POISelectionBundle,
+        attempt: int,
+        repair_request: RepairRequestV2 | None,
+        ledger: ResourceLedgerV2,
+    ) -> TimelineScheduleResult: ...
+
+
+class RAGRetrieverPortV2(Protocol):
+    """Plug-in port for SQLite FTS5/BM25 citation retrieval (M1 mode, SCRUM-38)."""
+
+    def retrieve(
+        self,
+        request: PlanRequestV2,
+        *,
+        bundle: POISelectionBundle,
+        ledger: ResourceLedgerV2,
+    ) -> list[ChunkRef]: ...
 
 
 @dataclass(frozen=True)
@@ -263,6 +333,11 @@ class CoordinatorPlanServiceV2:
         max_pois_per_day: int = MAX_POIS_PER_DAY,
         validator: PlanValidatorV2 | None = None,
         limits: ResourceLimits | None = None,
+        eval_mode: EvalMode = "M1",
+        llm_planner: LLMPlannerPortV2 | None = None,
+        rag_retriever: RAGRetrieverPortV2 | None = None,
+        max_repair_rounds: int | None = None,
+        emit_model_warning: bool = False,
     ) -> None:
         self.catalog = catalog
         if cost_catalog is None and use_default_cost_catalog and catalog.data_mode == "fixture":
@@ -273,6 +348,14 @@ class CoordinatorPlanServiceV2:
         self.budget_agent = BudgetAgentV2(cost_catalog)
         self.validator = validator or PlanValidatorV2()
         self.limits = limits or ResourceLimits()
+        self.eval_mode: EvalMode = eval_mode
+        self.llm_planner = llm_planner
+        self.rag_retriever = rag_retriever
+        if max_repair_rounds is None:
+            self.max_repair_rounds = 0 if eval_mode == "M0" else MAX_REPAIR_ROUNDS
+        else:
+            self.max_repair_rounds = max(0, min(MAX_REPAIR_ROUNDS, max_repair_rounds))
+        self.emit_model_warning = emit_model_warning
         self.graph = self._build_graph()
 
     def _build_graph(self):
@@ -331,12 +414,15 @@ class CoordinatorPlanServiceV2:
             "should_repair": False,
         }
 
-    def _node_planning_agent(self, state: CoordinatorStateV2) -> dict:
-        request = state["request"]
-        bundle = state["poi_bundle"]
-        attempt = state.get("attempt_index", 0)
-        repair_req = state.get("repair_request")
-
+    def _run_heuristic_schedule(
+        self,
+        *,
+        request: PlanRequestV2,
+        bundle: POISelectionBundle,
+        attempt: int,
+        repair_req: RepairRequestV2 | None,
+        extra_warning: WarningV2 | None = None,
+    ) -> TimelineScheduleResult:
         candidate_pois, max_per_day, adaptive_trim = self._select_pois_for_attempt(
             request=request,
             bundle=bundle,
@@ -354,6 +440,64 @@ class CoordinatorPlanServiceV2:
             destination=bundle.destination,
             transport=bundle.transport,
             candidate_pois=candidate_pois,
+        )
+        if extra_warning is not None:
+            schedule_res.warnings.append(extra_warning)
+        return schedule_res
+
+    def _node_planning_agent(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        bundle = state["poi_bundle"]
+        ledger = state["ledger"]
+        attempt = state.get("attempt_index", 0)
+        repair_req = state.get("repair_request")
+
+        if (
+            self.eval_mode in ("L", "M0", "M1")
+            and self.llm_planner is not None
+            and ledger.can_make_model_call()
+        ):
+            try:
+                schedule_res = self.llm_planner.propose_schedule(
+                    request,
+                    bundle=bundle,
+                    attempt=attempt,
+                    repair_request=repair_req,
+                    ledger=ledger,
+                )
+                return {"current_schedule": schedule_res}
+            except (ProviderNotConfigured, ProviderQuotaExhausted):
+                fallback_warning = WarningV2(
+                    code="MODEL_UNAVAILABLE",
+                    message="Adapter mô hình tạm thời không khả dụng; hệ thống chuyển sang bộ "
+                    "lập lịch an toàn.",
+                )
+                return {
+                    "current_schedule": self._run_heuristic_schedule(
+                        request=request,
+                        bundle=bundle,
+                        attempt=attempt,
+                        repair_req=repair_req,
+                        extra_warning=fallback_warning,
+                    )
+                }
+
+        extra_warning = None
+        if (
+            self.emit_model_warning
+            and self.eval_mode in ("L", "M0", "M1")
+            and self.llm_planner is None
+        ):
+            extra_warning = WarningV2(
+                code="MODEL_UNAVAILABLE",
+                message="Chưa cấu hình adapter LLM; hệ thống dùng bộ lập lịch heuristic an toàn.",
+            )
+        schedule_res = self._run_heuristic_schedule(
+            request=request,
+            bundle=bundle,
+            attempt=attempt,
+            repair_req=repair_req,
+            extra_warning=extra_warning,
         )
         return {"current_schedule": schedule_res}
 
@@ -532,8 +676,8 @@ class CoordinatorPlanServiceV2:
                 "termination_reason": "resource_limit",
             }
 
-        # Check if repair ceiling (max 2 repair rounds) has been reached
-        if ledger.repair_rounds >= MAX_REPAIR_ROUNDS:
+        # Check if repair ceiling (max 2 repair rounds, or 0 for M0) has been reached
+        if ledger.repair_rounds >= self.max_repair_rounds:
             return {
                 "seen_fingerprints": seen_fingerprints,
                 "best_valid": best_valid,
@@ -543,7 +687,9 @@ class CoordinatorPlanServiceV2:
                 "termination_reason": "repair_limit",
             }
 
-        repair_req = self._build_repair_request(evaluated, ledger)
+        repair_req = self._build_repair_request(
+            evaluated, ledger, max_repair_rounds=self.max_repair_rounds
+        )
         if not repair_req.allowed_changes:
             return {
                 "seen_fingerprints": seen_fingerprints,
@@ -602,7 +748,10 @@ class CoordinatorPlanServiceV2:
 
     @staticmethod
     def _build_repair_request(
-        cand: EvaluatedCandidate, ledger: ResourceLedgerV2
+        cand: EvaluatedCandidate,
+        ledger: ResourceLedgerV2,
+        *,
+        max_repair_rounds: int = MAX_REPAIR_ROUNDS,
     ) -> RepairRequestV2:
         violations = cand.outcome.report.violations
         reason_codes = [v.code for v in violations]
@@ -621,7 +770,7 @@ class CoordinatorPlanServiceV2:
             violations=violations,
             missing_cost_ids=list(cand.budget_result.budget.missing_cost_ids),
             allowed_changes=allowed,
-            remaining_budget=ledger.remaining_budget(),
+            remaining_budget=ledger.remaining_budget(max_repair_rounds=max_repair_rounds),
         )
 
     def _node_finalize(self, state: CoordinatorStateV2) -> dict:
@@ -639,6 +788,12 @@ class CoordinatorPlanServiceV2:
             "last_candidate"
         )
         assert chosen is not None, "Coordinator must have at least one evaluated candidate"
+
+        rag_citations: list[ChunkRef] = []
+        if self.eval_mode == "M1" and self.rag_retriever is not None:
+            rag_citations = list(
+                self.rag_retriever.retrieve(request, bundle=bundle, ledger=ledger)
+            )
 
         total = chosen.budget_result.budget.total_range_vnd
         chosen_pois = chosen.schedule_result.scheduled_pois
@@ -669,7 +824,7 @@ class CoordinatorPlanServiceV2:
             budget=chosen.budget_result.budget,
             sources=chosen.sources,
             assumptions=chosen.assumptions,
-            rag_citations=[],
+            rag_citations=rag_citations,
             explanations=explanations,
             validation=chosen.outcome.report,
             warnings=chosen.warnings,
