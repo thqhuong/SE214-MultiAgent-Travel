@@ -91,3 +91,42 @@ class OutsideVietnam(ApiError):
             "Điểm xuất phát và điểm đến phải thuộc Việt Nam.",
             details={"field": field},
         )
+
+
+class RequestLimitReached(ApiError):
+    """HTTP 429 admission/rate cap error with Retry-After support."""
+
+    def __init__(self, *, retry_after_seconds: int = 5) -> None:
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(
+            429,
+            "REQUEST_LIMIT_REACHED",
+            "Máy chủ đang xử lý tối đa số yêu cầu lập lịch đồng thời. Vui lòng thử lại sau.",
+            retryable=True,
+            details={"retry_after_seconds": retry_after_seconds},
+        )
+
+
+class ResourceBudgetExhausted(ApiError):
+    """HTTP 503 error when request-wide resource limits are exhausted."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            503,
+            "RESOURCE_BUDGET_EXHAUSTED",
+            "Yêu cầu đã dùng hết ngân sách tài nguyên cho phép trước khi tạo được lịch trình "
+            "hợp lệ.",
+            retryable=False,
+        )
+
+
+class RequestDeadlineExceeded(ApiError):
+    """HTTP 504 error when request exceeds the warm 90s processing deadline."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            504,
+            "REQUEST_DEADLINE_EXCEEDED",
+            "Yêu cầu vượt quá thời gian xử lý tối đa (90 giây). Vui lòng thử lại.",
+            retryable=True,
+        )

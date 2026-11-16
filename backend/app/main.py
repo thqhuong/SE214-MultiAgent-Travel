@@ -12,6 +12,7 @@ from app.agents.draft_plan_v2 import PlanBuilderV2
 from app.agents.planning_graph import PlanService
 from app.api import v2
 from app.config import Settings
+from app.core.admission_v2 import PlanAdmissionController
 from app.core.catalog_v2 import FixtureCatalog, PlaceCatalog, UnconfiguredLiveCatalog
 from app.core.errors import ApiError
 from app.core.providers import FixturePlacesProvider, PlacesProvider, UnconfiguredLiveProvider
@@ -31,6 +32,7 @@ def create_app(
     provider: PlacesProvider | None = None,
     catalog_v2: PlaceCatalog | None = None,
     plan_builder_v2: PlanBuilderV2 | None = None,
+    admission_v2: PlanAdmissionController | None = None,
 ) -> FastAPI:
     """plan_builder_v2 lets the Coordinator flow replace the draft builder without route changes."""
     settings = settings or Settings.from_env()
@@ -62,6 +64,7 @@ def create_app(
     app.state.data_mode = settings.data_mode
     app.state.catalog_v2 = catalog_v2
     app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(catalog_v2)
+    app.state.admission_v2 = admission_v2 or PlanAdmissionController(max_concurrent_plans=2)
 
     @app.middleware("http")
     async def request_identity(request: Request, call_next):
@@ -72,6 +75,8 @@ def create_app(
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError):
+        retry_after = getattr(error, "retry_after_seconds", None)
+        headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
         return JSONResponse(
             status_code=error.status_code,
             content=_error_body(
@@ -81,6 +86,7 @@ def create_app(
                 error.retryable,
                 error.details,
             ),
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
