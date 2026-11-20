@@ -366,5 +366,9 @@ def test_eval_manifest_json_exists_and_matches_sha256_hashes():
     recorded_hashes: dict[str, str] = manifest["sha256_hashes"]
     assert len(recorded_hashes) >= 8
     paths = [BACKEND_DIR / rel for rel in recorded_hashes]
-    computed = compute_manifest_hashes(paths, base_dir=BACKEND_DIR)
+    computed = compute_manifest_hashes(
+        paths,
+        base_dir=BACKEND_DIR,
+        normalize_newlines=True,
+    )
     assert computed == recorded_hashes

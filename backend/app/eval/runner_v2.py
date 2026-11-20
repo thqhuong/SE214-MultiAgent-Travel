@@ -123,6 +123,7 @@ def compute_manifest_hashes(
     paths: list[Path],
     *,
     base_dir: Path | None = None,
+    normalize_newlines: bool = False,
 ) -> dict[str, str]:
     """Compute SHA-256 hex digests for locked evaluation fixtures, corpus, and manifests."""
     hashes: dict[str, str] = {}
@@ -130,7 +131,10 @@ def compute_manifest_hashes(
         resolved = path.resolve()
         if not resolved.is_file():
             raise FileNotFoundError(f"Manifest target is not a file: {path}")
-        digest = hashlib.sha256(resolved.read_bytes()).hexdigest()
+        payload = resolved.read_bytes()
+        if normalize_newlines:
+            payload = payload.replace(b"\r\n", b"\n")
+        digest = hashlib.sha256(payload).hexdigest()
         if base_dir is not None:
             key = resolved.relative_to(base_dir.resolve()).as_posix()
         else:

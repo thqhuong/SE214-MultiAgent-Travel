@@ -478,7 +478,11 @@ def generate_eval_manifest(output_path: Path | None = None) -> dict:
         BACKEND_DIR / "app" / "eval" / "cases_v1.py",
         BACKEND_DIR / "app" / "eval" / "runner_v2.py",
     ]
-    hashes = compute_manifest_hashes(fixture_files + eval_modules, base_dir=BACKEND_DIR)
+    hashes = compute_manifest_hashes(
+        fixture_files + eval_modules,
+        base_dir=BACKEND_DIR,
+        normalize_newlines=True,
+    )
     limits = ResourceLimits()
     corpus = load_corpus_gold()
     manifest = {
