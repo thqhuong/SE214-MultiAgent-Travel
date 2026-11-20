@@ -33,6 +33,13 @@ class EvalCaseSpec:
     expected_status: Literal["complete", "partial", "no_data"] | None = None
     expected_feasibility: Literal["feasible", "unverified", "infeasible"] | None = None
     expected_error_code: str | None = None
+    catalog: PlaceCatalog | None = None
+    cost_catalog: CostCatalog | None = None
+    use_default_cost_catalog: bool = True
+    expected_total_vnd: int | None = None
+    expected_violation_codes: tuple[str, ...] = ()
+    expected_unknown_codes: tuple[str, ...] = ()
+    forbidden_rag_chunk_ids: tuple[str, ...] = ()
 
 
 @dataclass
@@ -116,6 +123,7 @@ def compute_manifest_hashes(
     paths: list[Path],
     *,
     base_dir: Path | None = None,
+    normalize_newlines: bool = False,
 ) -> dict[str, str]:
     """Compute SHA-256 hex digests for locked evaluation fixtures, corpus, and manifests."""
     hashes: dict[str, str] = {}
@@ -123,7 +131,10 @@ def compute_manifest_hashes(
         resolved = path.resolve()
         if not resolved.is_file():
             raise FileNotFoundError(f"Manifest target is not a file: {path}")
-        digest = hashlib.sha256(resolved.read_bytes()).hexdigest()
+        payload = resolved.read_bytes()
+        if normalize_newlines:
+            payload = payload.replace(b"\r\n", b"\n")
+        digest = hashlib.sha256(payload).hexdigest()
         if base_dir is not None:
             key = resolved.relative_to(base_dir.resolve()).as_posix()
         else:
@@ -224,8 +235,32 @@ class EvaluationRunnerV2:
         run_index: int,
         service: CoordinatorPlanServiceV2,
     ) -> tuple[EvalRunRecord, int]:
+        active_service = service
+        if (
+            spec.catalog is not None
+            or spec.cost_catalog is not None
+            or not spec.use_default_cost_catalog
+        ):
+            active_service = CoordinatorPlanServiceV2(
+                spec.catalog or service.catalog,
+                cost_catalog=(
+                    spec.cost_catalog
+                    if spec.cost_catalog is not None
+                    else (service.cost_catalog if spec.use_default_cost_catalog else None)
+                ),
+                use_default_cost_catalog=spec.use_default_cost_catalog,
+                max_pois_per_day=service.max_pois_per_day,
+                validator=service.validator,
+                limits=service.limits,
+                eval_mode=service.eval_mode,
+                llm_planner=service.llm_planner,
+                rag_retriever=service.rag_retriever,
+                max_repair_rounds=service.max_repair_rounds,
+                emit_model_warning=service.emit_model_warning,
+            )
+
         try:
-            response = service.plan(spec.request, request_id=run_id)
+            response = active_service.plan(spec.request, request_id=run_id)
         except ApiError as err:
             passed = (
                 spec.expected_error_code is not None
@@ -261,7 +296,24 @@ class EvaluationRunnerV2:
             spec.expected_feasibility is None
             or response.feasibility == spec.expected_feasibility
         )
-        passed = spec.expected_error_code is None and status_ok and feas_ok
+        total_ok = spec.expected_total_vnd is None or (
+            response.budget.total_range_vnd is not None
+            and response.budget.total_range_vnd.upper == spec.expected_total_vnd
+        )
+        violations_ok = set(spec.expected_violation_codes) <= set(violation_codes)
+        unknowns_ok = set(spec.expected_unknown_codes) <= set(unknown_codes)
+        rag_ok = not any(
+            c.chunk_id in spec.forbidden_rag_chunk_ids for c in response.rag_citations
+        )
+        passed = (
+            spec.expected_error_code is None
+            and status_ok
+            and feas_ok
+            and total_ok
+            and violations_ok
+            and unknowns_ok
+            and rag_ok
+        )
 
         record = EvalRunRecord(
             run_id=run_id,
