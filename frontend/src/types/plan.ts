@@ -276,6 +276,7 @@ export interface PlanResponse {
   rag_citations: ChunkRef[];
   explanations: Explanation[];
   validation: ValidationReport;
+  validation_findings?: Array<Pick<Violation, 'code' | 'message'> & { requirement?: string }>;
   warnings: PlanWarning[];
   resource_usage: ResourceUsage;
 }

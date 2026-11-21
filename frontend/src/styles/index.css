@@ -1691,3 +1691,71 @@ h4 { font-size: 15px; font-weight: 600; }
     grid-template-columns: 1fr;
   }
 }
+
+.plan-result {
+  --ink-muted: #475569;
+  overflow-wrap: anywhere;
+}
+
+.plan-result .hero::after {
+  background: linear-gradient(to top, #0f172aeb, #0f172ab3);
+}
+
+.plan-result .badge-glass {
+  background: #263449;
+}
+
+.plan-result .day-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.plan-result .day-tab {
+  max-width: 100%;
+}
+
+.citations {
+  margin-block: var(--s-5);
+  color: var(--ink);
+}
+
+.citations h2 {
+  font-size: 1.25rem;
+}
+
+.citations ul {
+  list-style: none;
+  padding: 0;
+}
+
+.citations li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--s-4);
+  margin-block: var(--s-2);
+}
+
+.citations h3, .validator__head h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.citations blockquote {
+  margin: var(--s-3) 0;
+  border-left: 3px solid var(--line);
+  padding-left: var(--s-3);
+}
+
+.citations p, .finding-list p {
+  margin-block: var(--s-2);
+}
+
+.citations a {
+  color: #075985;
+  text-decoration: underline;
+}
+
+.finding-list {
+  padding-inline-start: 1.25rem;
+}
