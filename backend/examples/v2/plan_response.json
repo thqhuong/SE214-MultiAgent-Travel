@@ -1,9 +1,9 @@
 {
-  "request_id": "19dce446-333c-490d-8c88-a14c8618b1b9",
-  "generated_at": "2026-10-29T05:03:04.981450Z",
+  "request_id": "f1335b1b-f433-4727-ae91-f05eb29243f6",
+  "generated_at": "2026-11-15T17:49:10.109207Z",
   "timezone": "Asia/Ho_Chi_Minh",
-  "status": "partial",
-  "feasibility": "unverified",
+  "status": "complete",
+  "feasibility": "feasible",
   "data_mode": "fixture",
   "resolved_locations": {
     "origin": {
@@ -573,11 +573,21 @@
         "required": true,
         "quantity": 1.0,
         "unit": "group_leg",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 300000,
+          "upper": 300000
+        },
+        "amount_range_vnd": {
+          "lower": 300000,
+          "upper": 300000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-INTERCITY-CAR"
+        ]
       },
       {
         "cost_id": "C-RETURN",
@@ -588,11 +598,21 @@
         "required": true,
         "quantity": 1.0,
         "unit": "group_leg",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 300000,
+          "upper": 300000
+        },
+        "amount_range_vnd": {
+          "lower": 300000,
+          "upper": 300000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-INTERCITY-CAR"
+        ]
       },
       {
         "cost_id": "C-LOCAL",
@@ -610,11 +630,21 @@
         "required": true,
         "quantity": 1.0,
         "unit": "group_trip",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-LOCAL-MOTORBIKE"
+        ]
       },
       {
         "cost_id": "C-STAY",
@@ -623,11 +653,21 @@
         "required": true,
         "quantity": 1.0,
         "unit": "room_night",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 500000,
+          "upper": 500000
+        },
+        "amount_range_vnd": {
+          "lower": 500000,
+          "upper": 500000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-STAY"
+        ]
       },
       {
         "cost_id": "C-FOOD",
@@ -636,11 +676,21 @@
         "required": true,
         "quantity": 12.0,
         "unit": "person_meal",
-        "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "unit_price_range_vnd": {
+          "lower": 80000,
+          "upper": 80000
+        },
+        "amount_range_vnd": {
+          "lower": 960000,
+          "upper": 960000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-FOOD"
+        ]
       },
       {
         "cost_id": "C-ACTIVITY",
@@ -655,23 +705,35 @@
         "quantity": 8.0,
         "unit": "person_visit",
         "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
-        "source_ids": [],
-        "assumption_ids": []
+        "amount_range_vnd": {
+          "lower": 600000,
+          "upper": 600000
+        },
+        "evidence_level": "estimate",
+        "source_ids": [
+          "S-FX-PRICE"
+        ],
+        "assumption_ids": [
+          "A-PRICE-ACTIVITY"
+        ]
       },
       {
         "cost_id": "C-OTHER",
         "category": "other",
         "basis_refs": [],
         "required": true,
-        "quantity": null,
+        "quantity": 0.0,
         "unit": "group_trip",
         "unit_price_range_vnd": null,
-        "amount_range_vnd": null,
-        "evidence_level": "unavailable",
+        "amount_range_vnd": {
+          "lower": 0,
+          "upper": 0
+        },
+        "evidence_level": "not_applicable",
         "source_ids": [],
-        "assumption_ids": []
+        "assumption_ids": [
+          "A-NO-OTHER"
+        ]
       }
     ],
     "quantity_basis": {
@@ -679,22 +741,17 @@
       "nights": 1,
       "person_meals": 12
     },
-    "manifest_complete": false,
-    "missing_cost_ids": [
-      "C-OUT",
-      "C-RETURN",
-      "C-LOCAL",
-      "C-STAY",
-      "C-FOOD",
-      "C-ACTIVITY",
-      "C-OTHER"
-    ],
+    "manifest_complete": true,
+    "missing_cost_ids": [],
     "known_subtotal_range_vnd": {
-      "lower": 0,
-      "upper": 0
+      "lower": 2660000,
+      "upper": 2660000
     },
-    "total_range_vnd": null,
-    "within_budget": null
+    "total_range_vnd": {
+      "lower": 2660000,
+      "upper": 2660000
+    },
+    "within_budget": true
   },
   "sources": [
     {
@@ -702,7 +759,7 @@
       "provider": "dev-fixture",
       "kind": "geocoding",
       "url": null,
-      "retrieved_at": "2026-10-29T05:03:04.918404Z",
+      "retrieved_at": "2026-11-15T17:49:10.072614Z",
       "source_updated_at": null,
       "attribution": "Địa danh và tọa độ xấp xỉ tự dựng để phát triển; không phải geocode trực tiếp.",
       "provenance_mode": "snapshot"
@@ -712,7 +769,7 @@
       "provider": "dev-fixture",
       "kind": "poi",
       "url": null,
-      "retrieved_at": "2026-10-29T05:03:04.918404Z",
+      "retrieved_at": "2026-11-15T17:49:10.072614Z",
       "source_updated_at": null,
       "attribution": "POI tổng hợp tự dựng để thử; không khẳng định địa điểm thực hoặc giờ mở cửa.",
       "provenance_mode": "snapshot"
@@ -722,9 +779,19 @@
       "provider": "dev-fixture",
       "kind": "route",
       "url": null,
-      "retrieved_at": "2026-10-29T05:03:04.918404Z",
+      "retrieved_at": "2026-11-15T17:49:10.072614Z",
       "source_updated_at": null,
       "attribution": "Thời gian/quãng đường tự dựng để thử; không phải định tuyến hay lịch vận tải.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-FX-PRICE",
+      "provider": "dev-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-11-15T17:49:10.075745Z",
+      "source_updated_at": null,
+      "attribution": "Giả định giá tự dựng để phát triển; không phải báo giá thị trường.",
       "provenance_mode": "snapshot"
     }
   ],
@@ -780,17 +847,86 @@
       "source_ids": []
     },
     {
+      "assumption_id": "A-PRICE-INTERCITY-CAR",
+      "kind": "price",
+      "text": "Chi phí di chuyển ô tô liên vùng Hà Nội – Ninh Bình ước tính 300.000đ/chuyến/chiều.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-PRICE-LOCAL-MOTORBIKE",
+      "kind": "price",
+      "text": "Chi phí đi lại nội vùng bằng xe máy tại Ninh Bình giả định không tính thêm phí riêng (đã bao gồm trong chi phí phương tiện cá nhân).",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
       "assumption_id": "A-ROOMS",
       "kind": "quantity",
       "text": "Số phòng = ceil(2/2) = 1; là công thức giả định, không phải phòng đã đặt.",
       "source_ids": []
+    },
+    {
+      "assumption_id": "A-PRICE-STAY",
+      "kind": "price",
+      "text": "Khách sạn tiêu chuẩn 2 người tại Ninh Bình ước tính 500.000đ/phòng/đêm.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-PRICE-FOOD",
+      "kind": "price",
+      "text": "Định mức ăn uống tại Ninh Bình ước tính 80.000đ/người/bữa.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-PRICE-ACTIVITY",
+      "kind": "price",
+      "text": "Vé tham quan điểm văn hóa Ninh Bình ước tính 100.000đ/người.",
+      "source_ids": [
+        "S-FX-PRICE"
+      ]
+    },
+    {
+      "assumption_id": "A-NO-OTHER",
+      "kind": "not_applicable",
+      "text": "Dữ liệu mẫu không phát sinh chi phí khác ngoài các khoản đã liệt kê.",
+      "source_ids": []
     }
   ],
-  "rag_citations": [],
+  "rag_citations": [
+    {
+      "citation_id": "CIT-FX-NB-01",
+      "document_id": "DOC-FX-NB-01",
+      "chunk_id": "CHK-FX-NB-01",
+      "corpus_version": "v1.0-dev-fixture",
+      "title": "Lưu ý tham quan danh thắng Tràng An – Ninh Bình",
+      "source_url": "https://dulichninhbinh.vn/trang-an-notes",
+      "license": "CC-BY-4.0",
+      "source_updated_at": "2026-10-15T00:00:00Z",
+      "excerpt": "Khi tham quan khu vực sinh thái và bến thuyền tại Ninh Bình, du khách nên mang nón rộng vành, nước uống cá nhân và tuân thủ hướng dẫn an toàn đường thủy."
+    },
+    {
+      "citation_id": "CIT-FX-NB-02",
+      "document_id": "DOC-FX-NB-02",
+      "chunk_id": "CHK-FX-NB-02",
+      "corpus_version": "v1.0-dev-fixture",
+      "title": "Quy tắc trang phục tại khu di tích Cố đô Hoa Lư",
+      "source_url": "https://dulichninhbinh.vn/hoa-lu-heritage",
+      "license": "CC-BY-4.0",
+      "source_updated_at": "2026-10-15T00:00:00Z",
+      "excerpt": "Khu di tích lịch sử và đền thờ tại Ninh Bình khuyến nghị trang phục lịch sự, giữ trật tự và không chạm vào hiện vật bảo tồn."
+    }
+  ],
   "explanations": [
     {
       "explanation_id": "E-SUMMARY",
-      "text": "Lịch tạm 2 ngày từ Hà Nội đến Ninh Bình với 4 điểm tham quan mẫu; chưa đủ dữ liệu giá để kết luận tổng chi phí.",
+      "text": "Lịch trình 2 ngày từ Hà Nội đến Ninh Bình với 4 điểm tham quan; dự toán 2,660,000–2,660,000 VND.",
       "source_ids": [
         "S-FX-GEO"
       ],
@@ -799,21 +935,14 @@
     }
   ],
   "validation": {
-    "candidate_id": "DRAFT-1",
-    "feasibility": "unverified",
+    "candidate_id": "CP-1",
+    "feasibility": "feasible",
     "violations": [],
-    "unknowns": [
-      {
-        "code": "DRAFT_NOT_VALIDATED",
-        "affected_refs": [],
-        "requirement": "Validator độc lập kiểm ràng buộc cứng.",
-        "message": "Chưa có validator nên không kết luận lịch khả thi."
-      }
-    ],
+    "unknowns": [],
     "soft_score": {
       "interest_match": 0.75,
       "travel_minutes_upper": 620,
-      "budget_upper_vnd": null
+      "budget_upper_vnd": 2660000
     }
   },
   "warnings": [
@@ -821,31 +950,13 @@
       "code": "FIXTURE_DATA",
       "message": "Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực tiếp.",
       "affected_refs": []
-    },
-    {
-      "code": "DRAFT_PLANNER",
-      "message": "Lịch trình là kết quả tạm do API dựng để ghép thử; chưa qua luồng Coordinator/validator của nhóm.",
-      "affected_refs": []
-    },
-    {
-      "code": "PRICE_DATA_UNAVAILABLE",
-      "message": "Chưa có dữ liệu giá cho một số khoản; chưa kết luận tổng chi phí.",
-      "affected_refs": [
-        "C-OUT",
-        "C-RETURN",
-        "C-LOCAL",
-        "C-STAY",
-        "C-FOOD",
-        "C-ACTIVITY",
-        "C-OTHER"
-      ]
     }
   ],
   "resource_usage": {
     "external_http_calls": 0,
     "model_calls": 0,
     "total_tokens": 0,
-    "elapsed_ms": 1,
+    "elapsed_ms": 6,
     "repair_rounds": 0,
     "termination_reason": "accepted"
   }

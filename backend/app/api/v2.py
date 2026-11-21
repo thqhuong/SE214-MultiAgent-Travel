@@ -73,4 +73,10 @@ def search_places(
 
 @router.post("/plans", response_model=PlanResponseV2)
 def create_plan(plan: PlanRequestV2, request: Request) -> PlanResponseV2:
+    admission = getattr(request.app.state, "admission_v2", None)
+    if admission is not None:
+        with admission.acquire_slot():
+            return request.app.state.plan_builder_v2.plan(
+                plan, request_id=request.state.request_id
+            )
     return request.app.state.plan_builder_v2.plan(plan, request_id=request.state.request_id)

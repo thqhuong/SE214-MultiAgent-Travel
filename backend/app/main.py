@@ -7,14 +7,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.agents.draft_plan_v2 import DraftPlanService, PlanBuilderV2
+from app.agents.coordinator_v2 import CoordinatorPlanServiceV2, RAGRetrieverPortV2
+from app.agents.draft_plan_v2 import PlanBuilderV2
 from app.agents.planning_graph import PlanService
 from app.api import v2
 from app.config import Settings
+from app.core.admission_v2 import PlanAdmissionController
 from app.core.catalog_v2 import FixtureCatalog, PlaceCatalog, UnconfiguredLiveCatalog
 from app.core.errors import ApiError
 from app.core.providers import FixturePlacesProvider, PlacesProvider, UnconfiguredLiveProvider
 from app.models.contracts import PlanRequest, PlanResponse, SearchResponse
+from app.services.rag_fts5_v2 import SqliteFts5RagRetriever
 
 
 def _error_body(code: str, message: str, request_id: str, retryable: bool, details: dict):
@@ -30,6 +33,8 @@ def create_app(
     provider: PlacesProvider | None = None,
     catalog_v2: PlaceCatalog | None = None,
     plan_builder_v2: PlanBuilderV2 | None = None,
+    admission_v2: PlanAdmissionController | None = None,
+    rag_retriever: RAGRetrieverPortV2 | None = None,
 ) -> FastAPI:
     """plan_builder_v2 lets the Coordinator flow replace the draft builder without route changes."""
     settings = settings or Settings.from_env()
@@ -60,7 +65,20 @@ def create_app(
     app.state.service = PlanService(provider, data_mode=settings.data_mode)
     app.state.data_mode = settings.data_mode
     app.state.catalog_v2 = catalog_v2
-    app.state.plan_builder_v2 = plan_builder_v2 or DraftPlanService(catalog_v2)
+    active_rag = (
+        rag_retriever
+        if rag_retriever is not None
+        else (
+            SqliteFts5RagRetriever.from_default_dev_corpus()
+            if settings.data_mode == "fixture"
+            else None
+        )
+    )
+    app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(
+        catalog_v2,
+        rag_retriever=active_rag,
+    )
+    app.state.admission_v2 = admission_v2 or PlanAdmissionController(max_concurrent_plans=2)
 
     @app.middleware("http")
     async def request_identity(request: Request, call_next):
@@ -71,6 +89,8 @@ def create_app(
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError):
+        retry_after = getattr(error, "retry_after_seconds", None)
+        headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
         return JSONResponse(
             status_code=error.status_code,
             content=_error_body(
@@ -80,6 +100,7 @@ def create_app(
                 error.retryable,
                 error.details,
             ),
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)

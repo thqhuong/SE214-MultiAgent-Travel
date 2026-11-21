@@ -17,10 +17,12 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from app.models.contracts_v2 import (
+    AllowedChange,
     Assumption,
     BudgetSummaryV2,
     CostItem,
     ItineraryDayV2,
+    Leg,
     MoneyRange,
     PlanRequestV2,
     QuantityBasis,
@@ -71,6 +73,29 @@ class CostCatalog(Protocol):
     def sources(self, source_ids: set[str]) -> list[SourceRefV2]: ...
 
 
+@dataclass(frozen=True)
+class PoiCostDriver:
+    """Scheduled POI cost driver ranked for upper-budget repair."""
+
+    poi_id: str
+    stop_ids: tuple[str, ...]
+    unit_upper_vnd: int
+    group_upper_vnd: int
+
+
+@dataclass(frozen=True)
+class UpperBudgetRepairHints:
+    """Actionable cost-reduction signals for Coordinator/Planning repair rounds."""
+
+    overrun_upper_vnd: int
+    conservative_upper_only: bool
+    mandatory_floor_lower_vnd: int
+    reducible_activity_upper_vnd: int
+    unrecoverable_by_poi_trim: bool
+    suggested_changes: tuple[AllowedChange, ...]
+    poi_cost_drivers: tuple[PoiCostDriver, ...]
+
+
 @dataclass
 class BudgetCalculationResult:
     """Result of budget calculation ready to embed in PlanResponseV2."""
@@ -81,6 +106,11 @@ class BudgetCalculationResult:
     warnings: list[WarningV2]
     violations: list[Violation]
     unknowns: list[UnknownRequirement]
+    repair_hints: UpperBudgetRepairHints | None = None
+
+
+def _is_zero_distance_local_leg(leg: Leg) -> bool:
+    return leg.distance_meters == 0 or "A-SAME-LOCATION" in leg.assumption_ids
 
 
 @cache
@@ -300,7 +330,8 @@ class BudgetCalculator:
         # Extract refs from itinerary days
         legs = [leg for day in days for leg in day.legs]
         intercity_legs = [leg.leg_id for leg in legs if leg.scope == "intercity"]
-        local_legs = [leg.leg_id for leg in legs if leg.scope == "local"]
+        local_leg_objs = [leg for leg in legs if leg.scope == "local"]
+        local_legs = [leg.leg_id for leg in local_leg_objs]
         poi_stops = [s.stop_id for day in days for s in day.stops if s.kind == "poi"]
 
         items: list[CostItem] = []
@@ -494,7 +525,38 @@ class BudgetCalculator:
             quote = (
                 self.cost_catalog.local_price(dest_id, local_mode) if self.cost_catalog else None
             )
-            if quote and quote.evidence_level == "not_applicable":
+            if quote is None:
+                items.append(
+                    CostItem(
+                        cost_id="C-LOCAL",
+                        category="transport",
+                        basis_refs=local_legs,
+                        required=True,
+                        quantity=None if not days else 1.0,
+                        unit="group_trip",
+                        evidence_level="unavailable",
+                    )
+                )
+            elif not days:
+                aid = record_assumption(
+                    "A-NO-LOCAL-ITINERARY",
+                    "not_applicable",
+                    "Chưa có lịch trình ngày nên chưa phát sinh chặng di chuyển nội vùng.",
+                )
+                items.append(
+                    CostItem(
+                        cost_id="C-LOCAL",
+                        category="transport",
+                        basis_refs=[],
+                        required=True,
+                        quantity=0,
+                        unit=quote.unit,
+                        amount_range_vnd=MoneyRange(lower=0, upper=0),
+                        evidence_level="not_applicable",
+                        assumption_ids=[aid],
+                    )
+                )
+            elif quote.evidence_level == "not_applicable":
                 aid = record_assumption(
                     quote.assumption_id or "A-LOCAL-INCLUDED",
                     "not_applicable",
@@ -513,65 +575,110 @@ class BudgetCalculator:
                         assumption_ids=[aid],
                     )
                 )
-            elif quote and quote.unit == "group_trip" and quote.unit_price_range_vnd:
-                aid = record_assumption(
-                    quote.assumption_id or "A-PRICE-LOCAL",
-                    "price",
-                    quote.assumption_text or "Chi phí nội vùng trọn gói ước tính.",
-                    quote.source_ids,
-                )
-                amount = (
-                    quote.amount_range_vnd
-                    if quote.amount_range_vnd is not None
-                    else self.multiply_money_range(1, quote.unit_price_range_vnd)
-                )
-                items.append(
-                    CostItem(
-                        cost_id="C-LOCAL",
-                        category="transport",
-                        basis_refs=local_legs,
-                        required=True,
-                        quantity=1.0,
-                        unit=quote.unit,
-                        unit_price_range_vnd=quote.unit_price_range_vnd,
-                        amount_range_vnd=amount,
-                        evidence_level=quote.evidence_level,
-                        source_ids=list(quote.source_ids),
-                        assumption_ids=[aid],
-                    )
-                )
-            elif quote and quote.unit == "group_leg" and quote.unit_price_range_vnd:
-                # Count actual travel legs (excluding 0m legs)
+            elif quote.unit == "group_trip" and quote.unit_price_range_vnd:
                 actual_local_legs = [
-                    leg.leg_id
-                    for day in days
-                    for leg in day.legs
-                    if leg.scope == "local"
-                    and (leg.distance_meters is None or leg.distance_meters > 0)
+                    leg.leg_id for leg in local_leg_objs if not _is_zero_distance_local_leg(leg)
                 ]
-                qty = float(len(actual_local_legs)) if actual_local_legs else float(len(local_legs))
-                aid = record_assumption(
-                    quote.assumption_id or "A-PRICE-LOCAL",
-                    "price",
-                    quote.assumption_text or "Chi phí ô tô/xe máy nội vùng theo chặng.",
-                    quote.source_ids,
-                )
-                amount = self.multiply_money_range(qty, quote.unit_price_range_vnd)
-                items.append(
-                    CostItem(
-                        cost_id="C-LOCAL",
-                        category="transport",
-                        basis_refs=local_legs,
-                        required=True,
-                        quantity=qty,
-                        unit=quote.unit,
-                        unit_price_range_vnd=quote.unit_price_range_vnd,
-                        amount_range_vnd=amount,
-                        evidence_level=quote.evidence_level,
-                        source_ids=list(quote.source_ids),
-                        assumption_ids=[aid],
+                if local_leg_objs and not actual_local_legs:
+                    aid = record_assumption(
+                        "A-LOCAL-SAME-LOCATION",
+                        "price",
+                        "Các chặng nội vùng đều cùng vị trí (0 km); chi phí nội vùng 0 đồng.",
+                        quote.source_ids,
                     )
-                )
+                    items.append(
+                        CostItem(
+                            cost_id="C-LOCAL",
+                            category="transport",
+                            basis_refs=local_legs,
+                            required=True,
+                            quantity=0.0,
+                            unit=quote.unit,
+                            unit_price_range_vnd=quote.unit_price_range_vnd,
+                            amount_range_vnd=MoneyRange(lower=0, upper=0),
+                            evidence_level=quote.evidence_level,
+                            source_ids=list(quote.source_ids),
+                            assumption_ids=[aid],
+                        )
+                    )
+                else:
+                    aid = record_assumption(
+                        quote.assumption_id or "A-PRICE-LOCAL",
+                        "price",
+                        quote.assumption_text or "Chi phí nội vùng trọn gói ước tính.",
+                        quote.source_ids,
+                    )
+                    amount = (
+                        quote.amount_range_vnd
+                        if quote.amount_range_vnd is not None
+                        else self.multiply_money_range(1, quote.unit_price_range_vnd)
+                    )
+                    items.append(
+                        CostItem(
+                            cost_id="C-LOCAL",
+                            category="transport",
+                            basis_refs=local_legs,
+                            required=True,
+                            quantity=1.0,
+                            unit=quote.unit,
+                            unit_price_range_vnd=quote.unit_price_range_vnd,
+                            amount_range_vnd=amount,
+                            evidence_level=quote.evidence_level,
+                            source_ids=list(quote.source_ids),
+                            assumption_ids=[aid],
+                        )
+                    )
+            elif quote.unit == "group_leg" and quote.unit_price_range_vnd:
+                # Count actual travel legs (excluding 0m / same_location legs; no fallback to 0m)
+                actual_local_legs = [
+                    leg.leg_id for leg in local_leg_objs if not _is_zero_distance_local_leg(leg)
+                ]
+                if not actual_local_legs:
+                    aid = record_assumption(
+                        "A-LOCAL-SAME-LOCATION",
+                        "price",
+                        "Các chặng nội vùng đều cùng vị trí (0 km); chi phí nội vùng 0 đồng.",
+                        quote.source_ids,
+                    )
+                    items.append(
+                        CostItem(
+                            cost_id="C-LOCAL",
+                            category="transport",
+                            basis_refs=local_legs,
+                            required=True,
+                            quantity=0.0,
+                            unit=quote.unit,
+                            unit_price_range_vnd=quote.unit_price_range_vnd,
+                            amount_range_vnd=MoneyRange(lower=0, upper=0),
+                            evidence_level=quote.evidence_level,
+                            source_ids=list(quote.source_ids),
+                            assumption_ids=[aid],
+                        )
+                    )
+                else:
+                    qty = float(len(actual_local_legs))
+                    aid = record_assumption(
+                        quote.assumption_id or "A-PRICE-LOCAL",
+                        "price",
+                        quote.assumption_text or "Chi phí ô tô/xe máy nội vùng theo chặng.",
+                        quote.source_ids,
+                    )
+                    amount = self.multiply_money_range(qty, quote.unit_price_range_vnd)
+                    items.append(
+                        CostItem(
+                            cost_id="C-LOCAL",
+                            category="transport",
+                            basis_refs=local_legs,
+                            required=True,
+                            quantity=qty,
+                            unit=quote.unit,
+                            unit_price_range_vnd=quote.unit_price_range_vnd,
+                            amount_range_vnd=amount,
+                            evidence_level=quote.evidence_level,
+                            source_ids=list(quote.source_ids),
+                            assumption_ids=[aid],
+                        )
+                    )
             else:
                 items.append(
                     CostItem(
@@ -580,7 +687,7 @@ class BudgetCalculator:
                         basis_refs=local_legs,
                         required=True,
                         quantity=1.0,
-                        unit="group_trip",
+                        unit=quote.unit,
                         evidence_level="unavailable",
                     )
                 )
@@ -751,6 +858,7 @@ class BudgetCalculator:
                 )
 
         # 6. C-ACTIVITY
+        poi_stop_quotes: list[tuple[str, str, int, int]] = []
         if not days or not poi_stops:
             items.append(
                 CostItem(
@@ -777,6 +885,14 @@ class BudgetCalculator:
                                 all_quoted = False
                                 break
                             poi_quotes.append(pq)
+                            poi_stop_quotes.append(
+                                (
+                                    stop.poi_id,
+                                    stop.stop_id,
+                                    pq.unit_price_range_vnd.upper,
+                                    math.ceil(request.travelers * pq.unit_price_range_vnd.upper),
+                                )
+                            )
                 if all_quoted and len(poi_quotes) == len(poi_stops):
                     # Each POI is visited by `travelers` people
                     total_lower = sum(
@@ -953,6 +1069,7 @@ class BudgetCalculator:
                     )
                 )
 
+        repair_hints: UpperBudgetRepairHints | None = None
         if within is False:
             violations.append(
                 Violation(
@@ -964,6 +1081,19 @@ class BudgetCalculator:
                     limit={"budget_vnd": budget_limit},
                     message="Dự toán không đạt ngân sách theo cận trên.",
                 )
+            )
+            repair_hints = self._build_upper_budget_repair_hints(
+                items=items,
+                subtotal=subtotal,
+                complete=complete,
+                budget_limit=budget_limit,
+                origin_id=origin_id,
+                dest_id=dest_id,
+                same_place=same_place,
+                transport=transport,
+                poi_stop_quotes=poi_stop_quotes,
+                poi_stop_count=len(poi_stops),
+                days_count=request.days,
             )
 
         summary = BudgetSummaryV2(
@@ -999,4 +1129,122 @@ class BudgetCalculator:
             warnings=warnings,
             violations=violations,
             unknowns=unknowns,
+            repair_hints=repair_hints,
         )
+
+    def _build_upper_budget_repair_hints(
+        self,
+        *,
+        items: list[CostItem],
+        subtotal: MoneyRange,
+        complete: bool,
+        budget_limit: int,
+        origin_id: str,
+        dest_id: str,
+        same_place: bool,
+        transport: TransportSelection,
+        poi_stop_quotes: list[tuple[str, str, int, int]],
+        poi_stop_count: int,
+        days_count: int,
+    ) -> UpperBudgetRepairHints:
+        """Build upper-budget repair hints while keeping all mandatory cost obligations."""
+        relevant_upper = subtotal.upper if complete else subtotal.lower
+        overrun_upper_vnd = max(0, relevant_upper - budget_limit)
+        conservative_upper_only = subtotal.lower <= budget_limit < relevant_upper
+
+        mandatory_floor_lower_vnd = sum(
+            item.amount_range_vnd.lower
+            for item in items
+            if item.cost_id != "C-ACTIVITY" and item.amount_range_vnd is not None
+        )
+        reducible_activity_upper_vnd = sum(
+            item.amount_range_vnd.upper
+            for item in items
+            if item.cost_id == "C-ACTIVITY" and item.amount_range_vnd is not None
+        )
+        unrecoverable_by_poi_trim = mandatory_floor_lower_vnd > budget_limit
+
+        grouped: dict[str, list[tuple[str, int, int]]] = {}
+        for poi_id, stop_id, unit_upper, group_upper in poi_stop_quotes:
+            grouped.setdefault(poi_id, []).append((stop_id, unit_upper, group_upper))
+
+        drivers = tuple(
+            sorted(
+                (
+                    PoiCostDriver(
+                        poi_id=poi_id,
+                        stop_ids=tuple(entry[0] for entry in entries),
+                        unit_upper_vnd=max(entry[1] for entry in entries),
+                        group_upper_vnd=sum(entry[2] for entry in entries),
+                    )
+                    for poi_id, entries in grouped.items()
+                ),
+                key=lambda d: (-d.group_upper_vnd, -d.unit_upper_vnd, d.poi_id),
+            )
+        )
+
+        suggested: list[AllowedChange] = []
+        if any(d.group_upper_vnd > 0 for d in drivers):
+            suggested.append("replace_poi")
+        if (
+            poi_stop_count > days_count or any(d.group_upper_vnd > 0 for d in drivers)
+        ) and "remove_optional_poi" not in suggested:
+            suggested.append("remove_optional_poi")
+
+        if self._has_cheaper_suggested_mode(
+            origin_id=origin_id,
+            dest_id=dest_id,
+            same_place=same_place,
+            transport=transport,
+        ):
+            suggested.append("change_suggested_mode")
+
+        return UpperBudgetRepairHints(
+            overrun_upper_vnd=overrun_upper_vnd,
+            conservative_upper_only=conservative_upper_only,
+            mandatory_floor_lower_vnd=mandatory_floor_lower_vnd,
+            reducible_activity_upper_vnd=reducible_activity_upper_vnd,
+            unrecoverable_by_poi_trim=unrecoverable_by_poi_trim,
+            suggested_changes=tuple(suggested),
+            poi_cost_drivers=drivers,
+        )
+
+    def _has_cheaper_suggested_mode(
+        self,
+        *,
+        origin_id: str,
+        dest_id: str,
+        same_place: bool,
+        transport: TransportSelection,
+    ) -> bool:
+        if self.cost_catalog is None:
+            return False
+        if not same_place and transport.intercity.requested_mode == "suggest":
+            current_q = self.cost_catalog.intercity_price(
+                origin_id, dest_id, transport.intercity.selected_mode
+            )
+            current_upper = (
+                current_q.unit_price_range_vnd.upper
+                if current_q and current_q.unit_price_range_vnd
+                else None
+            )
+            if current_upper is not None:
+                for alt_mode in ("walk", "motorbike", "coach", "train", "car"):
+                    if alt_mode == transport.intercity.selected_mode:
+                        continue
+                    alt_q = self.cost_catalog.intercity_price(origin_id, dest_id, alt_mode)
+                    if (
+                        alt_q
+                        and alt_q.unit_price_range_vnd
+                        and alt_q.unit_price_range_vnd.upper < current_upper
+                    ):
+                        return True
+        if transport.local.requested_mode == "suggest" and transport.local.selected_mode != "walk":
+            current_q = self.cost_catalog.local_price(dest_id, transport.local.selected_mode)
+            if (
+                current_q
+                and current_q.unit_price_range_vnd
+                and current_q.unit_price_range_vnd.upper > 0
+            ):
+                return True
+        return False

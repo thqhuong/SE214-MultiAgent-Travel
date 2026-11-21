@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
 from app.config import Settings
 from app.core.catalog_v2 import FixtureCatalog
 from app.main import create_app
@@ -64,8 +65,9 @@ def test_search_then_plan_follows_contract(client):
     plan = response.json()
     assert plan["request_id"] == response.headers["X-Request-ID"]
     assert plan["data_mode"] == "fixture"
-    assert plan["feasibility"] == plan["validation"]["feasibility"] != "feasible"
-    assert {"FIXTURE_DATA", "DRAFT_PLANNER"} <= {w["code"] for w in plan["warnings"]}
+    assert plan["status"] == "complete"
+    assert plan["feasibility"] == plan["validation"]["feasibility"] == "feasible"
+    assert "FIXTURE_DATA" in {w["code"] for w in plan["warnings"]}
     assert [day["day_number"] for day in plan["days"]] == [1, 2]
 
     sources, assumptions, stops = all_ids(plan)
@@ -212,8 +214,16 @@ def test_destination_without_poi_is_no_data(client):
     assert "NO_POI_FOUND" in {w["code"] for w in plan["warnings"]}
 
 
-def test_budget_quantities_and_missing_prices_stay_null(client):
-    plan = client.post("/api/v2/plans", json=plan_body(travelers=3)).json()
+def test_budget_quantities_and_missing_prices_stay_null():
+    no_price_client = TestClient(
+        create_app(
+            settings=Settings(environment="test", data_mode="fixture"),
+            plan_builder_v2=CoordinatorPlanServiceV2(
+                FixtureCatalog(), use_default_cost_catalog=False
+            ),
+        )
+    )
+    plan = no_price_client.post("/api/v2/plans", json=plan_body(travelers=3)).json()
     budget = plan["budget"]
     assert budget["quantity_basis"] == {"room_count": 2, "nights": 1, "person_meals": 18}
     assert budget["manifest_complete"] is False
@@ -279,3 +289,21 @@ def test_examples_match_current_api(client):
     for key in expected:
         if key not in volatile:
             assert actual[key] == expected[key], key
+
+
+def test_api_v2_rag_citations_and_abstention(client):
+    # Indexed destination (Ninh Bình) returns valid ChunkRef citations
+    nb_res = client.post("/api/v2/plans", json=plan_body())
+    assert nb_res.status_code == 200
+    nb_citations = nb_res.json()["rag_citations"]
+    assert len(nb_citations) == 2
+    assert all(c["license"] and c["source_url"] for c in nb_citations)
+
+    # Unindexed destination (Hội An) abstains cleanly with []
+    ha_body = plan_body(
+        origin={"query": "Đà Nẵng", "province": "Đà Nẵng"},
+        destination={"query": "Hội An", "province": "Quảng Nam"},
+    )
+    ha_res = client.post("/api/v2/plans", json=ha_body)
+    assert ha_res.status_code == 200
+    assert ha_res.json()["rag_citations"] == []
