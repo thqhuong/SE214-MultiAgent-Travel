@@ -1,0 +1,613 @@
+{
+  "request_id": "plan-hanoi-ninhbinh-2d2p-2460k",
+  "generated_at": "2026-10-31T08:00:00+07:00",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "complete",
+  "feasibility": "feasible",
+  "data_mode": "fixture",
+  "resolved_locations": {
+    "origin": {
+      "place_id": "P-HN",
+      "name": "Hà Nội",
+      "province": "Hà Nội",
+      "country_code": "VN",
+      "coordinates": [105.8542, 21.0285],
+      "source_ids": ["S-OSM-GEO"]
+    },
+    "destination": {
+      "place_id": "P-NB",
+      "name": "Ninh Bình",
+      "province": "Ninh Bình",
+      "country_code": "VN",
+      "coordinates": [105.9744, 20.2506],
+      "source_ids": ["S-OSM-GEO"]
+    },
+    "relation": "cross_province"
+  },
+  "transport": {
+    "intercity": {
+      "requested_mode": "car",
+      "selected_mode": "car",
+      "route_support": "supported",
+      "reason": "Tuyến đường cao tốc Hà Nội – Ninh Bình hỗ trợ ô tô với thời gian ước tính 1h30m."
+    },
+    "local": {
+      "requested_mode": "motorbike",
+      "selected_mode": "motorbike",
+      "route_support": "supported",
+      "reason": "Di chuyển linh hoạt giữa các danh thắng bằng xe máy thuê tại TP. Ninh Bình."
+    }
+  },
+  "days": [
+    {
+      "day_number": 1,
+      "date": null,
+      "theme": "Khám phá danh thắng Tràng An & Cố đô Hoa Lư",
+      "stops": [
+        {
+          "stop_id": "D1-S1",
+          "kind": "origin_anchor",
+          "place_id": "P-HN",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Xuất phát tại Hà Nội",
+          "coordinates": [105.8542, 21.0285],
+          "arrival_time": "07:30",
+          "departure_time": "07:45",
+          "visit_minutes": 15,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": ["S-OSM-GEO"],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D1-S2",
+          "kind": "poi",
+          "place_id": null,
+          "poi_id": "POI-TRANGAN",
+          "location_ref_stop_id": null,
+          "name": "Quần thể danh thắng Tràng An",
+          "coordinates": [105.9189, 20.2536],
+          "arrival_time": "09:15",
+          "departure_time": "12:15",
+          "visit_minutes": 180,
+          "visit_minutes_range": {"lower": 120, "upper": 240},
+          "opening_hours": "07:00 - 17:00",
+          "source_ids": ["S-WIKI-TRANGAN"],
+          "assumption_ids": ["A-BOAT-TOUR"]
+        },
+        {
+          "stop_id": "D1-S3",
+          "kind": "break",
+          "place_id": null,
+          "poi_id": null,
+          "location_ref_stop_id": "D1-S2",
+          "name": "Ăn trưa đặc sản dê núi Ninh Bình",
+          "coordinates": [105.9250, 20.2560],
+          "arrival_time": "12:30",
+          "departure_time": "13:30",
+          "visit_minutes": 60,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": [],
+          "assumption_ids": ["A-MEAL-D1"]
+        },
+        {
+          "stop_id": "D1-S4",
+          "kind": "stay_area_anchor",
+          "place_id": "P-NB",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Nhận phòng tại Khu vực TP. Ninh Bình",
+          "coordinates": [105.9744, 20.2506],
+          "arrival_time": "13:45",
+          "departure_time": "14:45",
+          "visit_minutes": 60,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": ["S-OSM-GEO"],
+          "assumption_ids": ["A-HOTEL-CHECKIN"]
+        },
+        {
+          "stop_id": "D1-S5",
+          "kind": "poi",
+          "place_id": null,
+          "poi_id": "POI-HOALU",
+          "location_ref_stop_id": null,
+          "name": "Cố đô Hoa Lư",
+          "coordinates": [105.9048, 20.2842],
+          "arrival_time": "15:05",
+          "departure_time": "17:05",
+          "visit_minutes": 120,
+          "visit_minutes_range": {"lower": 90, "upper": 150},
+          "opening_hours": "07:00 - 17:30",
+          "source_ids": ["S-WIKI-HOALU"],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D1-S6",
+          "kind": "stay_area_anchor",
+          "place_id": "P-NB",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Nghỉ đêm tại TP. Ninh Bình",
+          "coordinates": [105.9744, 20.2506],
+          "arrival_time": "17:30",
+          "departure_time": "18:00",
+          "visit_minutes": 30,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": ["S-OSM-GEO"],
+          "assumption_ids": []
+        }
+      ],
+      "legs": [
+        {
+          "leg_id": "D1-L1",
+          "from_stop_id": "D1-S1",
+          "to_stop_id": "D1-S2",
+          "scope": "intercity",
+          "mode": "car",
+          "route_support": "supported",
+          "distance_meters": 85000,
+          "duration_minutes_range": {"lower": 85, "upper": 90},
+          "buffer_minutes": 0,
+          "departure_time": "07:45",
+          "arrival_time": "09:15",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        },
+        {
+          "leg_id": "D1-L2",
+          "from_stop_id": "D1-S2",
+          "to_stop_id": "D1-S3",
+          "scope": "local",
+          "mode": "motorbike",
+          "route_support": "supported",
+          "distance_meters": 2000,
+          "duration_minutes_range": {"lower": 10, "upper": 15},
+          "buffer_minutes": 0,
+          "departure_time": "12:15",
+          "arrival_time": "12:30",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        },
+        {
+          "leg_id": "D1-L3",
+          "from_stop_id": "D1-S3",
+          "to_stop_id": "D1-S4",
+          "scope": "local",
+          "mode": "motorbike",
+          "route_support": "supported",
+          "distance_meters": 6000,
+          "duration_minutes_range": {"lower": 10, "upper": 15},
+          "buffer_minutes": 0,
+          "departure_time": "13:30",
+          "arrival_time": "13:45",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        },
+        {
+          "leg_id": "D1-L4",
+          "from_stop_id": "D1-S4",
+          "to_stop_id": "D1-S5",
+          "scope": "local",
+          "mode": "motorbike",
+          "route_support": "supported",
+          "distance_meters": 10000,
+          "duration_minutes_range": {"lower": 15, "upper": 20},
+          "buffer_minutes": 0,
+          "departure_time": "14:45",
+          "arrival_time": "15:05",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        },
+        {
+          "leg_id": "D1-L5",
+          "from_stop_id": "D1-S5",
+          "to_stop_id": "D1-S6",
+          "scope": "local",
+          "mode": "motorbike",
+          "route_support": "supported",
+          "distance_meters": 10000,
+          "duration_minutes_range": {"lower": 20, "upper": 25},
+          "buffer_minutes": 0,
+          "departure_time": "17:05",
+          "arrival_time": "17:30",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "date": null,
+      "theme": "Chùa Bái Đính & Trở về Hà Nội",
+      "stops": [
+        {
+          "stop_id": "D2-S1",
+          "kind": "stay_area_anchor",
+          "place_id": "P-NB",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Bắt đầu tại TP. Ninh Bình",
+          "coordinates": [105.9744, 20.2506],
+          "arrival_time": "08:00",
+          "departure_time": "08:45",
+          "visit_minutes": 45,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": ["S-OSM-GEO"],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D2-S2",
+          "kind": "poi",
+          "place_id": null,
+          "poi_id": "POI-BAIDINH",
+          "location_ref_stop_id": null,
+          "name": "Chùa Bái Đính",
+          "coordinates": [105.8522, 20.2747],
+          "arrival_time": "09:15",
+          "departure_time": "12:15",
+          "visit_minutes": 180,
+          "visit_minutes_range": {"lower": 120, "upper": 240},
+          "opening_hours": "06:00 - 21:00",
+          "source_ids": ["S-WIKI-BAIDINH"],
+          "assumption_ids": []
+        },
+        {
+          "stop_id": "D2-S3",
+          "kind": "break",
+          "place_id": null,
+          "poi_id": null,
+          "location_ref_stop_id": "D2-S2",
+          "name": "Ăn trưa chay tại Chùa Bái Đính",
+          "coordinates": [105.8522, 20.2747],
+          "arrival_time": "12:15",
+          "departure_time": "13:30",
+          "visit_minutes": 75,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": [],
+          "assumption_ids": ["A-MEAL-D2"]
+        },
+        {
+          "stop_id": "D2-S4",
+          "kind": "origin_anchor",
+          "place_id": "P-HN",
+          "poi_id": null,
+          "location_ref_stop_id": null,
+          "name": "Kết thúc tại Hà Nội",
+          "coordinates": [105.8542, 21.0285],
+          "arrival_time": "16:00",
+          "departure_time": "16:00",
+          "visit_minutes": 0,
+          "visit_minutes_range": null,
+          "opening_hours": null,
+          "source_ids": ["S-OSM-GEO"],
+          "assumption_ids": []
+        }
+      ],
+      "legs": [
+        {
+          "leg_id": "D2-L1",
+          "from_stop_id": "D2-S1",
+          "to_stop_id": "D2-S2",
+          "scope": "local",
+          "mode": "motorbike",
+          "route_support": "supported",
+          "distance_meters": 15000,
+          "duration_minutes_range": {"lower": 25, "upper": 30},
+          "buffer_minutes": 0,
+          "departure_time": "08:45",
+          "arrival_time": "09:15",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        },
+        {
+          "leg_id": "D2-L2",
+          "from_stop_id": "D2-S2",
+          "to_stop_id": "D2-S3",
+          "scope": "local",
+          "mode": "walk",
+          "route_support": "supported",
+          "distance_meters": 0,
+          "duration_minutes_range": {"lower": 0, "upper": 0},
+          "buffer_minutes": 0,
+          "departure_time": "12:15",
+          "arrival_time": "12:15",
+          "source_ids": [],
+          "assumption_ids": []
+        },
+        {
+          "leg_id": "D2-L3",
+          "from_stop_id": "D2-S3",
+          "to_stop_id": "D2-S4",
+          "scope": "intercity",
+          "mode": "car",
+          "route_support": "supported",
+          "distance_meters": 95000,
+          "duration_minutes_range": {"lower": 95, "upper": 105},
+          "buffer_minutes": 15,
+          "departure_time": "14:00",
+          "arrival_time": "16:00",
+          "source_ids": ["S-ORS-ROUTE"],
+          "assumption_ids": []
+        }
+      ]
+    }
+  ],
+  "budget": {
+    "items": [
+      {
+        "cost_id": "C-INTERCITY-TRANSPORT",
+        "category": "transport",
+        "name": "Di chuyển liên tỉnh (Khứ hồi)",
+        "basis_refs": ["D1-L1", "D2-L3"],
+        "required": true,
+        "quantity": 1,
+        "unit": "1 chuyến",
+        "unit_price_range_vnd": {
+          "lower": 500000,
+          "upper": 500000
+        },
+        "amount_range_vnd": {
+          "lower": 500000,
+          "upper": 500000
+        },
+        "evidence_level": "estimate",
+        "source_ids": ["S-PRICE-FUEL"],
+        "assumption_ids": ["A-GAS-TOLL"]
+      },
+      {
+        "cost_id": "C-HOTEL-STAY",
+        "category": "stay",
+        "name": "Phòng khách sạn (1 phòng × 1 đêm)",
+        "basis_refs": ["D1-S4"],
+        "required": true,
+        "quantity": 1,
+        "unit": "1 phòng × 1 đêm",
+        "unit_price_range_vnd": {
+          "lower": 600000,
+          "upper": 600000
+        },
+        "amount_range_vnd": {
+          "lower": 600000,
+          "upper": 600000
+        },
+        "evidence_level": "estimate",
+        "source_ids": ["S-HOTEL-NB"],
+        "assumption_ids": ["A-ROOM-PRICE"]
+      },
+      {
+        "cost_id": "C-GROUP-MEALS",
+        "category": "food",
+        "name": "Bữa ăn nhóm (2 người × 6 bữa)",
+        "basis_refs": ["D1-S3", "D2-S3"],
+        "required": true,
+        "quantity": 12,
+        "unit": "2 người × 6 bữa",
+        "unit_price_range_vnd": {
+          "lower": 80000,
+          "upper": 80000
+        },
+        "amount_range_vnd": {
+          "lower": 960000,
+          "upper": 960000
+        },
+        "evidence_level": "estimate",
+        "source_ids": ["S-FOOD-BENCHMARK"],
+        "assumption_ids": ["A-MEALS-RATE"]
+      },
+      {
+        "cost_id": "C-TICKETS",
+        "category": "activity",
+        "name": "Vé tham quan Tràng An & Cố đô Hoa Lư",
+        "basis_refs": ["D1-S2", "D1-S5"],
+        "required": true,
+        "quantity": 2,
+        "unit": "2 người",
+        "unit_price_range_vnd": {
+          "lower": 200000,
+          "upper": 200000
+        },
+        "amount_range_vnd": {
+          "lower": 400000,
+          "upper": 400000
+        },
+        "evidence_level": "verified",
+        "source_ids": ["S-TICKETS-OFFICIAL"],
+        "assumption_ids": []
+      }
+    ],
+    "quantity_basis": {
+      "room_count": 1,
+      "nights": 1,
+      "person_meals": 12
+    },
+    "manifest_complete": true,
+    "missing_cost_ids": [],
+    "known_subtotal_range_vnd": {
+      "lower": 2460000,
+      "upper": 2460000
+    },
+    "total_range_vnd": {
+      "lower": 2460000,
+      "upper": 2460000
+    },
+    "within_budget": true
+  },
+  "sources": [
+    {
+      "id": "S-ORS-ROUTE",
+      "provider": "openrouteservice",
+      "kind": "route",
+      "url": "https://openrouteservice.org",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": "2026-09-01T00:00:00+07:00",
+      "attribution": "Fixture mô phỏng OpenRouteService: tuyến đường ô tô/xe máy.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-OSM-GEO",
+      "provider": "openstreetmap",
+      "kind": "geocoding",
+      "url": "https://www.openstreetmap.org",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Fixture mô phỏng OpenStreetMap: địa danh & điểm tham quan.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-WIKI-TRANGAN",
+      "provider": "wikipedia-rag",
+      "kind": "rag",
+      "url": "https://vi.wikipedia.org/wiki/Qu%E1%BA%A7n_th%E1%BB%83_danh_th%E1%BA%AFng_Tr%C3%A0ng_An",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": "2026-08-15T00:00:00+07:00",
+      "attribution": "Fixture Wikipedia: dữ liệu danh thắng Tràng An.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-WIKI-HOALU",
+      "provider": "wikipedia-rag",
+      "kind": "rag",
+      "url": "https://vi.wikipedia.org/wiki/C%E1%BB%91_%C4%91%C3%B4_Hoa_L%C6%B0",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": "2026-08-15T00:00:00+07:00",
+      "attribution": "Fixture Wikipedia: dữ liệu Cố đô Hoa Lư.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-WIKI-BAIDINH",
+      "provider": "wikipedia-rag",
+      "kind": "rag",
+      "url": "https://vi.wikipedia.org/wiki/Ch%C3%B9a_B%C3%A1i_%C4%90%C3%ADnh",
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": "2026-08-15T00:00:00+07:00",
+      "attribution": "Fixture Wikipedia: dữ liệu Chùa Bái Đính.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-PRICE-FUEL",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Ước tính chi phí nhiên liệu & cầu đường khứ hồi.",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-HOTEL-NB",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Giá tham chiếu phòng khách sạn tiêu chuẩn tại Ninh Bình (fixture TC-01).",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-FOOD-BENCHMARK",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Định mức ăn uống tham chiếu 80.000đ/người/bữa (fixture TC-01).",
+      "provenance_mode": "snapshot"
+    },
+    {
+      "id": "S-TICKETS-OFFICIAL",
+      "provider": "benchmark-fixture",
+      "kind": "price",
+      "url": null,
+      "retrieved_at": "2026-10-31T08:00:00+07:00",
+      "source_updated_at": null,
+      "attribution": "Vé tham quan Tràng An & Hoa Lư theo kịch bản mẫu TC-01.",
+      "provenance_mode": "snapshot"
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "A-BOAT-TOUR",
+      "kind": "timing",
+      "text": "Thời lượng tham quan Tràng An bao gồm tuyến đò tiêu chuẩn.",
+      "source_ids": ["S-WIKI-TRANGAN"]
+    },
+    {
+      "assumption_id": "A-MEAL-D1",
+      "kind": "timing",
+      "text": "Nghỉ ăn trưa Ngày 1 gần khu vực Tràng An 60 phút.",
+      "source_ids": ["S-FOOD-BENCHMARK"]
+    },
+    {
+      "assumption_id": "A-HOTEL-CHECKIN",
+      "kind": "stay_area",
+      "text": "Nhận phòng dự kiến 60 phút tại trung tâm TP. Ninh Bình.",
+      "source_ids": ["S-HOTEL-NB"]
+    },
+    {
+      "assumption_id": "A-MEAL-D2",
+      "kind": "timing",
+      "text": "Nghỉ ăn trưa Ngày 2 gần khu vực Chùa Bái Đính 75 phút.",
+      "source_ids": ["S-FOOD-BENCHMARK"]
+    },
+    {
+      "assumption_id": "A-GAS-TOLL",
+      "kind": "price",
+      "text": "Xăng xe và lệ phí cao tốc khứ hồi Hà Nội – Ninh Bình ước tính 500.000đ.",
+      "source_ids": ["S-PRICE-FUEL"]
+    },
+    {
+      "assumption_id": "A-ROOM-PRICE",
+      "kind": "price",
+      "text": "Khách sạn tiêu chuẩn cho 2 người tại TP. Ninh Bình: 600.000đ/phòng/đêm.",
+      "source_ids": ["S-HOTEL-NB"]
+    },
+    {
+      "assumption_id": "A-MEALS-RATE",
+      "kind": "price",
+      "text": "Định mức ăn uống: 80.000đ/người/bữa cho 2 người trong 2 ngày (12 suất ăn = 960.000đ).",
+      "source_ids": ["S-FOOD-BENCHMARK"]
+    }
+  ],
+  "rag_citations": [],
+  "explanations": [
+    {
+      "explanation_id": "EXP-2D2P",
+      "text": "Chuyến đi 2 ngày 1 đêm cho 2 người tại Ninh Bình; dự toán tổng cộng 2.460.000đ, nằm trong ngân sách 3.000.000đ theo cận trên.",
+      "source_ids": ["S-ORS-ROUTE"],
+      "citation_ids": [],
+      "assumption_ids": ["A-GAS-TOLL", "A-ROOM-PRICE", "A-MEALS-RATE"]
+    }
+  ],
+  "validation": {
+    "candidate_id": "CP-2D2P-2460K",
+    "feasibility": "feasible",
+    "violations": [],
+    "unknowns": [],
+    "soft_score": {
+      "interest_match": 1.0,
+      "travel_minutes_upper": 120,
+      "budget_upper_vnd": 2460000
+    }
+  },
+  "warnings": [
+    {
+      "code": "FIXTURE_DATA",
+      "message": "Dữ liệu mẫu kiểm thử giao diện Sprint 2 (TC-01: 2 người, 2 ngày, 2.460.000đ trong ngân sách 3 triệu).",
+      "affected_refs": []
+    }
+  ],
+  "resource_usage": {
+    "external_http_calls": 0,
+    "model_calls": 0,
+    "total_tokens": 0,
+    "elapsed_ms": 15,
+    "repair_rounds": 0,
+    "termination_reason": "accepted"
+  }
+}
