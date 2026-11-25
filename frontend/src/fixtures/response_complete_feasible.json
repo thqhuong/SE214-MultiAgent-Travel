@@ -568,7 +568,19 @@
       "source_ids": []
     }
   ],
-  "rag_citations": [],
+  "rag_citations": [
+    {
+      "citation_id": "CIT-NB-01",
+      "document_id": "DOC-NB-01",
+      "chunk_id": "CHK-NB-01",
+      "corpus_version": "v1.0-eval-locked",
+      "title": "Quy tắc tham quan quần thể sinh thái Tràng An",
+      "source_url": "https://dulichninhbinh.vn/trang-an-notes",
+      "license": "CC-BY-4.0",
+      "excerpt": "Mang nón rộng vành, nước uống cá nhân và tuân thủ hướng dẫn an toàn bến thuyền tại Tràng An.",
+      "source_updated_at": null
+    }
+  ],
   "explanations": [
     {
       "explanation_id": "EXP-REASON",

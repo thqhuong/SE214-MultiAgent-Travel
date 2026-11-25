@@ -130,3 +130,7 @@ bun run build
 # 4. Xem trước bản build production
 bun run preview
 ```
+
+## Cloudflare Pages Free (SCRUM-25)
+
+Sau khi Gate G-04 đạt, chọn thư mục gốc `frontend`, lệnh build `npm run build` và thư mục đầu ra `dist`. Đặt `VITE_API_BASE_URL` thành origin HTTPS của backend trước khi build và cho phép origin của Pages trong CORS của backend. Giữ `VITE_DEFAULT_DATA_SOURCE=backend` để nhận chế độ dữ liệu từ API. Vite sao chép `public/_redirects` vào `dist` để các đường dẫn SPA tải lại được.

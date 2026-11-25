@@ -12,6 +12,15 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 
+const findingGuidance: Record<string, string | undefined> = {
+  BUDGET_EXCEEDED: 'Hãy tăng ngân sách nhóm hoặc rút ngắn chuyến đi.',
+  MAX_DAILY_TRAVEL_EXCEEDED: 'Chọn điểm đến gần hơn hoặc tăng giới hạn di chuyển mỗi ngày.',
+  DAY_WINDOW_EXCEEDED: 'Điều chỉnh giờ bắt đầu hoặc kết thúc ngày rồi tính lại.',
+  NO_POI_EVIDENCE: 'Thử một địa danh lân cận để tìm điểm tham quan có nguồn.',
+  MISSING_MANDATORY_COST: 'Xác nhận giá của khoản còn thiếu trước khi chốt ngân sách.',
+  COST_QUOTES_MISSING: 'Xác nhận giá của khoản còn thiếu trước khi chốt ngân sách.',
+};
+
 interface PlanResultViewProps {
   plan: PlanResponse;
   request: PlanRequest;
@@ -29,7 +38,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   isRecalculating = false,
   isRetainedPreviousPlan = false,
 }) => {
-  const defaultDay = plan.days && plan.days.length >= 2 ? 1 : 1;
+  const findings: NonNullable<PlanResponse['validation_findings']> = plan.validation_findings ?? [
+    ...(plan.validation?.violations ?? []),
+    ...(plan.validation?.unknowns ?? []),
+  ];
+  const defaultDay = plan.days?.[0]?.day_number ?? 1;
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
   const [showSourcesDetails, setShowSourcesDetails] = useState<boolean>(false);
 
@@ -50,13 +63,13 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   const destName = plan.resolved_locations?.destination?.name || request.destination.query;
 
   return (
-    <div style={{ opacity: isRecalculating ? 0.6 : 1, transition: 'opacity 0.2s ease' }}>
+    <div className="plan-result" aria-busy={isRecalculating}>
       {/* 5. Banner Dữ liệu mẫu (Fixture) */}
       {plan.data_mode === 'fixture' && (
         <aside className="fixture-note">
           <Info size={16} />
           <span>
-            <strong>Dữ liệu mẫu (Fixture):</strong> Kết quả đang sử dụng dữ liệu giả lập cho mục đích phát triển và kiểm thử, chưa gọi API trực tiếp.
+            <strong>Dữ liệu mẫu (Fixture):</strong> Lịch trình dùng bộ dữ liệu mẫu dành cho phát triển và kiểm thử.
           </span>
         </aside>
       )}
@@ -65,7 +78,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
       <section className="hero">
         <img
           src="/images/ninh_binh_hero.jpg"
-          alt={`${destName} Landscape`}
+          alt=""
           className="hero__img"
           onError={(e) => {
             (e.target as HTMLElement).style.display = 'none';
@@ -86,6 +99,9 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </div>
 
           <div className="hero__badges">
+            <span className="badge-glass">
+              {plan.data_mode === 'fixture' ? 'Dữ liệu mẫu (Fixture)' : 'Dữ liệu trực tiếp (Live)'}
+            </span>
             {isRetainedPreviousPlan && (
               <span className="badge-glass badge-glass--warn" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
                 <TriangleAlert size={13} />
@@ -115,12 +131,13 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         {/* LEFT COLUMN: Day Selector & Timeline */}
         <section style={{ minWidth: 0 }}>
           {/* 7. Day Tabs Navigation */}
-          <div className="day-tabs">
+          <div className="day-tabs" role="group" aria-label="Chọn ngày trong lịch trình">
             {plan.days?.map((day) => (
               <button
                 key={day.day_number}
                 type="button"
-                className={`day-tab ${activeDayNumber === day.day_number ? 'is-active' : ''}`}
+                aria-pressed={activeDay?.day_number === day.day_number}
+                className={`day-tab ${activeDay?.day_number === day.day_number ? 'is-active' : ''}`}
                 onClick={() => setActiveDayNumber(day.day_number)}
               >
                 Ngày {day.day_number}
@@ -229,7 +246,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                               {connectingLeg.distance_meters !== null && connectingLeg.distance_meters !== undefined && (
                                 <span>{(connectingLeg.distance_meters / 1000).toFixed(1)} km</span>
                               )}
-                              {connectingLeg.distance_meters && connectingLeg.duration_minutes_range ? ' · ' : ''}
+                              {connectingLeg.distance_meters != null && connectingLeg.duration_minutes_range ? ' · ' : ''}
                               {connectingLeg.duration_minutes_range ? (
                                 <span>
                                   ~{connectingLeg.duration_minutes_range.lower === connectingLeg.duration_minutes_range.upper
@@ -273,6 +290,25 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               </button>
             </div>
           )}
+          <section className="citations" aria-labelledby="citation-heading">
+            <h2 id="citation-heading">Trích dẫn hướng dẫn du lịch</h2>
+            {plan.rag_citations?.length ? (
+              <ul>
+                {plan.rag_citations.map((citation) => (
+                  <li key={citation.citation_id}>
+                    <h3>{citation.title}</h3>
+                    <blockquote>{citation.excerpt}</blockquote>
+                    <p>Nguồn: {citation.source_url && /^https?:\/\//i.test(citation.source_url)
+                      ? <a href={citation.source_url} aria-label={`Nguồn của ${citation.title}`}>{citation.source_url}</a>
+                      : citation.document_id}</p>
+                    <p>Giấy phép: {citation.license}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Chưa có trích dẫn phù hợp cho hành trình này.</p>
+            )}
+          </section>
         </section>
 
         {/* 9. RIGHT COLUMN: Group Budget Ledger & Verification Audit */}
@@ -280,7 +316,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           <div className="sidebar">
             <h2 className="sidebar__title">Bản Kê Chi Phí Toàn Nhóm</h2>
             <p className="sidebar__sub">
-              Định mức {request.travelers} người &middot; {request.days} ngày &middot; Không có chi phí ẩn
+              Định mức {request.travelers} người &middot; {request.days} ngày
             </p>
 
             {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
@@ -297,17 +333,13 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               </div>
 
               <div className="total__value money">
-                {plan.budget?.total_range_vnd
-                  ? formatRange(plan.budget.total_range_vnd)
-                  : plan.budget?.known_subtotal_range_vnd
-                  ? formatRange(plan.budget.known_subtotal_range_vnd)
-                  : 'Chưa có dữ liệu'}
+                {formatRange(plan.budget?.total_range_vnd)}
               </div>
 
               <div className="total__note">
                 <span>Ngân sách nhóm: <strong>{formatVnd(request.budget_vnd)}</strong></span>
-                {!plan.budget?.total_range_vnd && (
-                  <span>&middot; Tạm tính khoản đã rõ giá</span>
+                {!plan.budget?.total_range_vnd && plan.budget?.items.some(item => item.amount_range_vnd != null) && (
+                  <span>Tạm tính các khoản đã biết: {formatRange(plan.budget.known_subtotal_range_vnd)}</span>
                 )}
               </div>
             </section>
@@ -326,13 +358,13 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                 }}
               >
                 <strong>⚠️ Cảnh báo chi phí:</strong> Tổng dự toán cận trên (
-                {formatVnd(plan.budget?.total_range_vnd?.upper || plan.budget?.known_subtotal_range_vnd?.upper)}) đã vượt quá ngân sách{' '}
+                {formatVnd(plan.budget?.total_range_vnd?.upper ?? plan.budget?.known_subtotal_range_vnd?.upper)}) đã vượt quá ngân sách{' '}
                 {formatVnd(request.budget_vnd)} do nhóm thiết lập.
               </div>
             )}
 
             {/* Missing cost items alert box (Single unified warning area) */}
-            {plan.budget?.missing_cost_ids && plan.budget.missing_cost_ids.length > 0 && (
+            {plan.budget?.items.length > 0 && plan.budget.missing_cost_ids.length > 0 && (
               <div className="alert-missing">
                 <strong>
                   <TriangleAlert size={15} />
@@ -376,7 +408,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                     <div className="cost-row__price">
                       {isUnavailable ? (
                         <span className="chip--muted">
-                          Chưa có giá niêm yết
+                          Chưa có dữ liệu
                         </span>
                       ) : isNotApplicable ? (
                         <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
@@ -394,7 +426,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
             {/* 10. Validation & Audit Verification Box (PlanValidator) */}
             <div className="validator">
               <div className="validator__head">
-                <h4>Kiểm Định Độc Lập</h4>
+                <h3>Kết quả kiểm định</h3>
                 <small>PlanValidator</small>
               </div>
 
@@ -416,25 +448,25 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                 </div>
               </div>
 
-              <div className="check">
-                <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
-                <div>
-                  <b>Tuyến đường:</b> <span>Đã kiểm tra khoảng cách và thời gian di chuyển</span>
-                </div>
-              </div>
-
-              <div className="check">
-                <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
-                <div>
-                  <b>Trích dẫn nguồn:</b> <span>{plan.sources?.length ?? 0} căn cứ dữ liệu</span>
-                </div>
-              </div>
+              {findings.length > 0 ? (
+                <ul className="finding-list">
+                  {findings.map((finding, index) => (
+                    <li key={`${finding.code}-${index}`}>
+                      <strong>{finding.message}</strong>
+                      <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Kết quả không ghi nhận vấn đề kiểm định cụ thể.</p>
+              )}
 
               {/* Toggle Sources & Assumptions Details */}
               <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
                 <button
                   type="button"
                   className="validator__toggle"
+                  aria-expanded={showSourcesDetails}
                   onClick={() => setShowSourcesDetails(!showSourcesDetails)}
                 >
                   <ChevronRight
