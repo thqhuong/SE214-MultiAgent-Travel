@@ -760,7 +760,12 @@ class CoordinatorPlanServiceV2:
         if any(c in ("DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED") for c in reason_codes):
             allowed.extend(["remove_optional_poi", "reorder_stops", "adjust_visit_within_range"])
         if "BUDGET_EXCEEDED" in reason_codes:
-            for change in ("remove_optional_poi", "replace_poi"):
+            hint_changes = (
+                cand.budget_result.repair_hints.suggested_changes
+                if cand.budget_result.repair_hints is not None
+                else ()
+            )
+            for change in hint_changes or ("remove_optional_poi", "replace_poi"):
                 if change not in allowed:
                     allowed.append(change)
 

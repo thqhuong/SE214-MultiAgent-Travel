@@ -472,3 +472,264 @@ def test_same_place_eliminates_both_intercity_legs():
     assert by_id["C-RETURN"].amount_range_vnd == MoneyRange(lower=0, upper=0)
     assert by_id["C-LOCAL"].evidence_level == "not_applicable"
     assert by_id["C-STAY"].evidence_level == "not_applicable"
+
+
+def test_clocal_same_location_zero_km_legs_returns_zero_estimate_not_fallback():
+    """Biên C-LOCAL (SCRUM-38 / PR #18): mọi chặng nội vùng đều same_location (0 m) phải trả 0đ,
+    trạng thái estimate/verified theo quote — tuyệt đối không rơi vào fallback len(local_legs).
+    """
+    from app.models.contracts_v2 import (
+        ItineraryDayV2,
+        Leg,
+        ModeSelection,
+        ResolvedLocationsV2,
+        ResolvedPlaceV2,
+        Stop,
+        TransportSelection,
+    )
+
+    calc = BudgetCalculator(FixtureCostCatalog())
+    req = sample_request(
+        origin="Cần Thơ",
+        origin_province="Cần Thơ",
+        destination="Cần Thơ",
+        destination_province="Cần Thơ",
+        days=1,
+        travelers=2,
+        local_mode="car",
+    )
+    resolved = ResolvedLocationsV2(
+        origin=ResolvedPlaceV2(
+            place_id="FX-CT",
+            name="Cần Thơ",
+            province="Cần Thơ",
+            coordinates=(105.7469, 10.0452),
+            source_ids=["S-FX-GEO"],
+        ),
+        destination=ResolvedPlaceV2(
+            place_id="FX-CT",
+            name="Cần Thơ",
+            province="Cần Thơ",
+            coordinates=(105.7469, 10.0452),
+            source_ids=["S-FX-GEO"],
+        ),
+        relation="same_province",
+    )
+    transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="car",
+            selected_mode="car",
+            route_support="not_applicable",
+            reason="Cùng địa danh.",
+        ),
+        local=ModeSelection(
+            requested_mode="car",
+            selected_mode="car",
+            route_support="supported",
+            reason="Ô tô nội vùng.",
+        ),
+    )
+    day = ItineraryDayV2(
+        day_number=1,
+        stops=[
+            Stop(
+                stop_id="D1-S1", kind="origin_anchor", place_id="FX-CT", name="CT", visit_minutes=0
+            ),
+            Stop(stop_id="D1-S2", kind="poi", poi_id="FX-CT-P3", name="POI", visit_minutes=60),
+            Stop(
+                stop_id="D1-S3",
+                kind="break",
+                location_ref_stop_id="D1-S2",
+                name="Nghỉ",
+                visit_minutes=60,
+            ),
+        ],
+        legs=[
+            Leg(
+                leg_id="D1-L1",
+                from_stop_id="D1-S1",
+                to_stop_id="D1-S2",
+                scope="local",
+                mode="car",
+                route_support="supported",
+                distance_meters=0,
+                duration_minutes_range={"lower": 0, "upper": 0},
+                buffer_minutes=0,
+                assumption_ids=["A-SAME-LOCATION"],
+            ),
+            Leg(
+                leg_id="D1-L2",
+                from_stop_id="D1-S2",
+                to_stop_id="D1-S3",
+                scope="local",
+                mode="car",
+                route_support="supported",
+                distance_meters=0,
+                duration_minutes_range={"lower": 0, "upper": 0},
+                buffer_minutes=0,
+                assumption_ids=["A-SAME-LOCATION"],
+            ),
+        ],
+    )
+
+    res = calc.calculate(request=req, resolved_locations=resolved, transport=transport, days=[day])
+    c_local = next(i for i in res.budget.items if i.cost_id == "C-LOCAL")
+    assert c_local.quantity == 0.0
+    assert c_local.amount_range_vnd == MoneyRange(lower=0, upper=0)
+    assert c_local.evidence_level == "estimate"
+    assert "A-LOCAL-SAME-LOCATION" in c_local.assumption_ids
+
+
+def test_clocal_no_data_empty_days_distinguishes_quoted_vs_missing_price():
+    """Biên C-LOCAL khi days == [] (no_data):
+    - Có báo giá -> not_applicable (0đ), không để estimate qty=0.
+    - Thiếu báo giá (quote is None) -> unavailable (amount_range_vnd=None), không biến null thành 0đ.
+    """
+    from app.models.contracts_v2 import (
+        ModeSelection,
+        ResolvedLocationsV2,
+        ResolvedPlaceV2,
+        TransportSelection,
+    )
+
+    resolved = ResolvedLocationsV2(
+        origin=ResolvedPlaceV2(
+            place_id="FX-HN",
+            name="Hà Nội",
+            province="Hà Nội",
+            coordinates=(105.8342, 21.0278),
+            source_ids=["S-FX-GEO"],
+        ),
+        destination=ResolvedPlaceV2(
+            place_id="FX-CT",
+            name="Cần Thơ",
+            province="Cần Thơ",
+            coordinates=(105.7469, 10.0452),
+            source_ids=["S-FX-GEO"],
+        ),
+        relation="cross_province",
+    )
+    transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="car",
+            selected_mode="car",
+            route_support="supported",
+            reason="Ô tô liên vùng.",
+        ),
+        local=ModeSelection(
+            requested_mode="car",
+            selected_mode="car",
+            route_support="supported",
+            reason="Ô tô nội vùng.",
+        ),
+    )
+    req = sample_request(
+        destination="Cần Thơ",
+        destination_province="Cần Thơ",
+        local_mode="car",
+    )
+
+    # 1. Có báo giá nhưng days == [] -> not_applicable (0đ)
+    quoted_res = BudgetCalculator(FixtureCostCatalog()).calculate(
+        request=req, resolved_locations=resolved, transport=transport, days=[]
+    )
+    quoted_local = next(i for i in quoted_res.budget.items if i.cost_id == "C-LOCAL")
+    assert quoted_local.evidence_level == "not_applicable"
+    assert quoted_local.quantity == 0
+    assert quoted_local.amount_range_vnd == MoneyRange(lower=0, upper=0)
+
+    # 2. Thiếu báo giá và days == [] -> unavailable, amount=None (missing != 0)
+    missing_res = BudgetCalculator(FixtureCostCatalog().without_category("local")).calculate(
+        request=req, resolved_locations=resolved, transport=transport, days=[]
+    )
+    missing_local = next(i for i in missing_res.budget.items if i.cost_id == "C-LOCAL")
+    assert missing_local.evidence_level == "unavailable"
+    assert missing_local.amount_range_vnd is None
+    assert "C-LOCAL" in missing_res.budget.missing_cost_ids
+
+
+def test_upper_budget_repair_hints_preserve_mandatory_obligations():
+    """Kiểm tra tín hiệu cắt giảm chi phí theo upper-budget phục vụ vòng repair."""
+    from app.models.contracts_v2 import (
+        ItineraryDayV2,
+        ModeSelection,
+        ResolvedLocationsV2,
+        ResolvedPlaceV2,
+        Stop,
+        TransportSelection,
+    )
+
+    calc = BudgetCalculator(FixtureCostCatalog())
+    resolved = ResolvedLocationsV2(
+        origin=ResolvedPlaceV2(
+            place_id="FX-HN",
+            name="Hà Nội",
+            province="Hà Nội",
+            coordinates=(105.8342, 21.0278),
+            source_ids=["S-FX-GEO"],
+        ),
+        destination=ResolvedPlaceV2(
+            place_id="FX-NB",
+            name="Ninh Bình",
+            province="Ninh Bình",
+            coordinates=(105.975, 20.2539),
+            source_ids=["S-FX-GEO"],
+        ),
+        relation="cross_province",
+    )
+    transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="suggest",
+            selected_mode="car",
+            route_support="supported",
+            reason="Đề xuất ô tô.",
+        ),
+        local=ModeSelection(
+            requested_mode="motorbike",
+            selected_mode="motorbike",
+            route_support="supported",
+            reason="Xe máy nội vùng.",
+        ),
+    )
+    # 2 days, 2 travelers: mandatory = 600k (out+ret) + 500k (stay) + 960k (food) = 2.060.000 VND
+    # POIs: FX-NB-P1 (100k*2 = 200k) + FX-NB-P3 (0đ) + FX-NB-P2 (100k*2 = 200k) => total 2.460.000
+    days = [
+        ItineraryDayV2(
+            day_number=1,
+            stops=[
+                Stop(stop_id="D1-S3", kind="poi", poi_id="FX-NB-P1", name="P1", visit_minutes=60),
+                Stop(stop_id="D1-S4", kind="poi", poi_id="FX-NB-P3", name="P3", visit_minutes=60),
+            ],
+            legs=[],
+        ),
+        ItineraryDayV2(
+            day_number=2,
+            stops=[
+                Stop(stop_id="D2-S2", kind="poi", poi_id="FX-NB-P2", name="P2", visit_minutes=60),
+            ],
+            legs=[],
+        ),
+    ]
+    prices = PriceAssumptions(
+        food_per_person_meal_vnd=UserPrice(
+            range_vnd=MoneyRange(lower=80_000, upper=100_000),
+            assumption="Ăn uống 80k-100k/người/bữa",
+        )
+    )
+    # Lower = 2.460.000, Upper = 2.700.000; budget = 2.500.000 => conservative upper exceedance
+    req = sample_request(budget_vnd=2_500_000, intercity_mode="suggest", price_assumptions=prices)
+    res = calc.calculate(request=req, resolved_locations=resolved, transport=transport, days=days)
+
+    assert res.budget.within_budget is False
+    hints = res.repair_hints
+    assert hints is not None
+    assert hints.conservative_upper_only is True
+    assert hints.overrun_upper_vnd == 200_000
+    assert hints.mandatory_floor_lower_vnd == 2_060_000
+    assert hints.unrecoverable_by_poi_trim is False
+    assert "replace_poi" in hints.suggested_changes
+    assert "remove_optional_poi" in hints.suggested_changes
+    assert "change_suggested_mode" in hints.suggested_changes
+    # Paid POIs appear before free POI (FX-NB-P3)
+    assert hints.poi_cost_drivers[-1].poi_id == "FX-NB-P3"
+    assert hints.poi_cost_drivers[-1].group_upper_vnd == 0

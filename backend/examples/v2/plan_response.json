@@ -899,7 +899,30 @@
       "source_ids": []
     }
   ],
-  "rag_citations": [],
+  "rag_citations": [
+    {
+      "citation_id": "CIT-FX-NB-01",
+      "document_id": "DOC-FX-NB-01",
+      "chunk_id": "CHK-FX-NB-01",
+      "corpus_version": "v1.0-dev-fixture",
+      "title": "Lưu ý tham quan danh thắng Tràng An – Ninh Bình",
+      "source_url": "https://dulichninhbinh.vn/trang-an-notes",
+      "license": "CC-BY-4.0",
+      "source_updated_at": "2026-10-15T00:00:00Z",
+      "excerpt": "Khi tham quan khu vực sinh thái và bến thuyền tại Ninh Bình, du khách nên mang nón rộng vành, nước uống cá nhân và tuân thủ hướng dẫn an toàn đường thủy."
+    },
+    {
+      "citation_id": "CIT-FX-NB-02",
+      "document_id": "DOC-FX-NB-02",
+      "chunk_id": "CHK-FX-NB-02",
+      "corpus_version": "v1.0-dev-fixture",
+      "title": "Quy tắc trang phục tại khu di tích Cố đô Hoa Lư",
+      "source_url": "https://dulichninhbinh.vn/hoa-lu-heritage",
+      "license": "CC-BY-4.0",
+      "source_updated_at": "2026-10-15T00:00:00Z",
+      "excerpt": "Khu di tích lịch sử và đền thờ tại Ninh Bình khuyến nghị trang phục lịch sự, giữ trật tự và không chạm vào hiện vật bảo tồn."
+    }
+  ],
   "explanations": [
     {
       "explanation_id": "E-SUMMARY",

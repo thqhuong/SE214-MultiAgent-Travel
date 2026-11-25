@@ -289,3 +289,21 @@ def test_examples_match_current_api(client):
     for key in expected:
         if key not in volatile:
             assert actual[key] == expected[key], key
+
+
+def test_api_v2_rag_citations_and_abstention(client):
+    # Indexed destination (Ninh Bình) returns valid ChunkRef citations
+    nb_res = client.post("/api/v2/plans", json=plan_body())
+    assert nb_res.status_code == 200
+    nb_citations = nb_res.json()["rag_citations"]
+    assert len(nb_citations) == 2
+    assert all(c["license"] and c["source_url"] for c in nb_citations)
+
+    # Unindexed destination (Hội An) abstains cleanly with []
+    ha_body = plan_body(
+        origin={"query": "Đà Nẵng", "province": "Đà Nẵng"},
+        destination={"query": "Hội An", "province": "Quảng Nam"},
+    )
+    ha_res = client.post("/api/v2/plans", json=ha_body)
+    assert ha_res.status_code == 200
+    assert ha_res.json()["rag_citations"] == []
