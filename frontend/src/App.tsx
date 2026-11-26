@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { PlanRequest, PlanResponse, ErrorEnvelope, AmbiguitySuggestion } from './types/plan';
 import { mockFixtures } from './fixtures';
 import { planService, MockScenario } from './services/planService';
-import { Navbar, BackendStatus } from './components/Navbar';
+import { Navbar, BackendStatus, ActiveAppView, LandingSectionId } from './components/Navbar';
+import { LandingPage } from './components/LandingPage';
 import { TripInputForm } from './components/TripInputForm';
 import { PlanningLoadingView } from './components/PlanningLoadingView';
 import { PlanResultView } from './components/PlanResultView';
@@ -11,13 +12,26 @@ import { DisambiguationModal } from './components/DisambiguationModal';
 import { ReplanControlBar } from './components/ReplanControlBar';
 import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
 
-type ViewMode = 'FORM' | 'LOADING' | 'RESULT';
+const parseUrlState = () => {
+  if (typeof window === 'undefined') {
+    return { initialView: 'LANDING' as ActiveAppView, showDevTools: false };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const showDevTools = params.get('devtools') === '1';
+  const initialView: ActiveAppView = params.get('view') === 'planner' ? 'FORM' : 'LANDING';
+  return { initialView, showDevTools };
+};
 
 export const App: React.FC = () => {
-  // Data source mode: 'backend' (/api/v2 live/fixture backend) or 'mock' (pure frontend fixtures)
-  const [dataSourceMode, setDataSourceMode] = useState<'backend' | 'mock'>(() =>
-    planService.isUsingMock() ? 'mock' : 'backend'
-  );
+  const [{ initialView, showDevTools }] = useState(parseUrlState);
+
+  const [dataSourceMode, setDataSourceMode] = useState<'backend' | 'mock'>(() => {
+    if (!showDevTools) {
+      planService.setUseMock(false);
+      return 'backend';
+    }
+    return planService.isUsingMock() ? 'mock' : 'backend';
+  });
 
   const [backendStatus, setBackendStatus] = useState<BackendStatus>({
     isChecking: false,
@@ -26,30 +40,23 @@ export const App: React.FC = () => {
   });
 
   const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
-  const [viewMode, setViewMode] = useState<ViewMode>('FORM');
+  const [viewMode, setViewMode] = useState<ActiveAppView>(initialView);
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
-  const [previousPlan, setPreviousPlan] = useState<PlanResponse | null>(null);
+  const [, setPreviousPlan] = useState<PlanResponse | null>(null);
 
-  // Recalculation & In-Context Error states (Banner on Result View)
   const [isRecalculating, setIsRecalculating] = useState<boolean>(false);
   const [replanErrorEnvelope, setReplanErrorEnvelope] = useState<ErrorEnvelope | null>(null);
 
-  // Initial Submit Error states (Banner on Form View - Never lost user input!)
   const [serverBannerError, setServerBannerError] = useState<string | null>(null);
   const [serverFieldErrors, setServerFieldErrors] = useState<Record<string, string> | undefined>(undefined);
-
-  // Edit Drawer state
   const [isEditDrawerOpen, setIsEditDrawerOpen] = useState<boolean>(false);
 
-  // Cancellation controller ref
   const abortControllerRef = useRef<AbortController | null>(null);
   const healthCheckControllerRef = useRef<AbortController | null>(null);
   const retryRequestRef = useRef<PlanRequest | null>(null);
-  // Request sequence counter to prevent race conditions from delayed responses
   const requestSeqRef = useRef<number>(0);
 
-  // Disambiguation modal state
   const [disambiguation, setDisambiguation] = useState<{
     isOpen: boolean;
     query: string;
@@ -57,9 +64,28 @@ export const App: React.FC = () => {
     suggestions: AmbiguitySuggestion[];
   } | null>(null);
 
-  /**
-   * Helper to normalize field errors from backend contracts_v2 (field_errors list or single field)
-   */
+  const syncHistory = (nextView: 'LANDING' | 'FORM') => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (nextView === 'FORM') {
+      params.set('view', 'planner');
+    } else {
+      params.delete('view');
+    }
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    window.history.pushState({ view: nextView }, '', nextUrl);
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      setViewMode(params.get('view') === 'planner' ? 'FORM' : 'LANDING');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const extractFieldErrors = (details: any, fallbackMsg: string): Record<string, string> => {
     const errorMap: Record<string, string> = {};
     if (!details) return errorMap;
@@ -84,9 +110,6 @@ export const App: React.FC = () => {
     return errorMap;
   };
 
-  /**
-   * Health check / ping to backend
-   */
   const checkBackendStatus = async () => {
     healthCheckControllerRef.current?.abort();
     const controller = new AbortController();
@@ -103,12 +126,13 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (dataSourceMode === 'backend') {
+    if (showDevTools && dataSourceMode === 'backend') {
       checkBackendStatus();
     }
-  }, [dataSourceMode]);
+  }, [showDevTools, dataSourceMode]);
 
   const handleDataSourceModeChange = (mode: 'backend' | 'mock') => {
+    if (!showDevTools) return;
     healthCheckControllerRef.current?.abort();
     setBackendStatus((prev) => ({ ...prev, isChecking: false }));
     requestSeqRef.current++;
@@ -122,9 +146,50 @@ export const App: React.FC = () => {
     setServerBannerError(null);
   };
 
-  /**
-   * Switch scenarios from the Navbar dropdown
-   */
+  const handleNavigateLanding = () => {
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
+    setReplanErrorEnvelope(null);
+    setServerBannerError(null);
+    setServerFieldErrors(undefined);
+    setViewMode('LANDING');
+    syncHistory('LANDING');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartPlanning = () => {
+    setReplanErrorEnvelope(null);
+    setServerBannerError(null);
+    setServerFieldErrors(undefined);
+    setViewMode('FORM');
+    syncHistory('FORM');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNavigateSection = (sectionId: LandingSectionId) => {
+    if (viewMode !== 'LANDING') {
+      setViewMode('LANDING');
+      syncHistory('LANDING');
+      setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const handleUseSamplePreset = (preset: PlanRequest) => {
+    setCurrentRequest(preset);
+    setServerBannerError(null);
+    setServerFieldErrors(undefined);
+    setReplanErrorEnvelope(null);
+    setViewMode('FORM');
+    syncHistory('FORM');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleScenarioChange = async (scenario: MockScenario) => {
     requestSeqRef.current++;
     abortControllerRef.current?.abort();
@@ -136,10 +201,13 @@ export const App: React.FC = () => {
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
 
-    // If ambiguous scenario chosen, immediately demonstrate the disambiguation modal
     if (scenario === 'error_422_ambiguous') {
       const ambig = mockFixtures.errors.locationAmbiguous.error;
-      const details = ambig.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
+      const details = ambig.details as {
+        field: 'origin' | 'destination';
+        ambiguous_query: string;
+        suggestions: AmbiguitySuggestion[];
+      };
       setDisambiguation({
         isOpen: true,
         query: details.ambiguous_query,
@@ -154,12 +222,10 @@ export const App: React.FC = () => {
       setCurrentRequest(mockFixtures.requests.roundTrip2d2p);
     }
 
-    // Cancel any previous in-flight request
     const seq = ++requestSeqRef.current;
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    // Simulate recalculation if already viewing a result, or loading if in form view
     if (viewMode === 'RESULT' && currentPlan) {
       setIsRecalculating(true);
       try {
@@ -171,7 +237,6 @@ export const App: React.FC = () => {
         if (seq !== requestSeqRef.current) return;
         setIsRecalculating(false);
         if (err.name === 'AbortError') return;
-
         if (err.data && err.data.error) {
           setReplanErrorEnvelope(err.data as ErrorEnvelope);
         } else {
@@ -198,7 +263,11 @@ export const App: React.FC = () => {
         if (err.name === 'AbortError') return;
 
         if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
-          const details = err.data.error.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
+          const details = err.data.error.details as {
+            field: 'origin' | 'destination';
+            ambiguous_query: string;
+            suggestions: AmbiguitySuggestion[];
+          };
           setDisambiguation({
             isOpen: true,
             query: details.ambiguous_query,
@@ -215,9 +284,6 @@ export const App: React.FC = () => {
     }
   };
 
-  /**
-   * Handle initial form submission (from Page Form)
-   */
   const handleFormSubmit = async (req: PlanRequest) => {
     setCurrentRequest(req);
     setServerBannerError(null);
@@ -225,13 +291,12 @@ export const App: React.FC = () => {
     setReplanErrorEnvelope(null);
 
     const seq = ++requestSeqRef.current;
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
+    abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     setViewMode('LOADING');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 
     try {
       const res = await planService.generatePlan(req, currentScenario, controller.signal);
@@ -246,7 +311,11 @@ export const App: React.FC = () => {
       }
 
       if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
-        const details = err.data.error.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
+        const details = err.data.error.details as {
+          field: 'origin' | 'destination';
+          ambiguous_query: string;
+          suggestions: AmbiguitySuggestion[];
+        };
         setDisambiguation({
           isOpen: true,
           query: details.ambiguous_query,
@@ -257,18 +326,16 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Per Thu An spec: Form submissions preserve ALL entered data, showing banner atop form!
       let errorMsg = err.data?.error?.message;
       if (!errorMsg) {
         if (err.status === 0 || !navigator.onLine) {
-          errorMsg = 'Không thể kết nối tới Backend (/api/v2). Vui lòng đảm bảo server backend đang chạy (uvicorn app.main:app --port 8000) hoặc bấm nút chuyển chế độ \"Dữ liệu mẫu\" trên thanh Navbar.';
+          errorMsg = 'Không thể kết nối tới máy chủ lập lịch trình. Vui lòng kiểm tra kết nối và thử lại.';
         } else {
           errorMsg = `Lỗi máy chủ (${err.status || 500}): Đã xảy ra sự cố khi gọi API tạo lịch trình.`;
         }
       }
       setServerBannerError(errorMsg);
 
-      // Extract field errors if provided (supports field_errors array and single field)
       const fieldMap = extractFieldErrors(err.data?.error?.details, errorMsg);
       if (Object.keys(fieldMap).length > 0) {
         setServerFieldErrors(fieldMap);
@@ -278,20 +345,15 @@ export const App: React.FC = () => {
     }
   };
 
-  /**
-   * Handle recalculation (Replan) with 100% retention of previous plan on failure
-   */
   const handleReplan = async (updatedRequest: PlanRequest) => {
-    setIsEditDrawerOpen(false); // Close drawer smoothly
+    setIsEditDrawerOpen(false);
     setIsRecalculating(true);
     setReplanErrorEnvelope(null);
-    setPreviousPlan(currentPlan); // Backup previous plan
+    setPreviousPlan(currentPlan);
     retryRequestRef.current = updatedRequest;
 
     const seq = ++requestSeqRef.current;
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
+    abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -308,7 +370,11 @@ export const App: React.FC = () => {
       if (err.name === 'AbortError') return;
 
       if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
-        const details = err.data.error.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
+        const details = err.data.error.details as {
+          field: 'origin' | 'destination';
+          ambiguous_query: string;
+          suggestions: AmbiguitySuggestion[];
+        };
         setDisambiguation({
           isOpen: true,
           query: details.ambiguous_query,
@@ -318,7 +384,6 @@ export const App: React.FC = () => {
         return;
       }
 
-      // Per Thu An UX invariant: Retain 100% of previous result, display banner with Retry & Dismiss!
       if (err.data && err.data.error) {
         setReplanErrorEnvelope(err.data as ErrorEnvelope);
       } else {
@@ -328,8 +393,8 @@ export const App: React.FC = () => {
           error: {
             code: isOffline ? 'PROVIDER_UNAVAILABLE' : 'PROVIDER_TIMEOUT',
             message: isOffline
-              ? 'Mất kết nối tới backend (/api/v2). Kết quả trước đó vẫn được giữ nguyên để bạn tham khảo.'
-              : (err.message || 'Tính toán lại không thành công. Kết quả trước đó vẫn được giữ nguyên.'),
+              ? 'Mất kết nối tới máy chủ. Kết quả trước đó vẫn được giữ nguyên để bạn tham khảo.'
+              : err.message || 'Tính toán lại không thành công. Kết quả trước đó vẫn được giữ nguyên.',
             retryable: true,
             details: null,
           },
@@ -338,9 +403,6 @@ export const App: React.FC = () => {
     }
   };
 
-  /**
-   * Cancel in-flight request
-   */
   const handleCancelLoading = () => {
     requestSeqRef.current++;
     abortControllerRef.current?.abort();
@@ -353,9 +415,6 @@ export const App: React.FC = () => {
     }
   };
 
-  /**
-   * Disambiguation candidate selected
-   */
   const handleSuggestionSelect = (suggestion: AmbiguitySuggestion) => {
     if (!disambiguation) return;
 
@@ -371,9 +430,10 @@ export const App: React.FC = () => {
     setDisambiguation(null);
     setCurrentRequest(updatedRequest);
 
-    // After resolving ambiguity, continue with feasible plan
-    setCurrentScenario('complete_feasible');
-    planService.setMockScenario('complete_feasible');
+    if (showDevTools) {
+      setCurrentScenario('complete_feasible');
+      planService.setMockScenario('complete_feasible');
+    }
 
     if (viewMode === 'RESULT') {
       handleReplan(updatedRequest);
@@ -388,9 +448,11 @@ export const App: React.FC = () => {
     abortControllerRef.current = null;
     setIsRecalculating(false);
     setViewMode('FORM');
+    syncHistory('FORM');
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
     setServerFieldErrors(undefined);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleExport = () => {
@@ -399,86 +461,96 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `itinerary_${currentPlan.request_id || 'travel'}.json`;
+    a.download = `vietroute_${currentPlan.request_id || 'itinerary'}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="app-container">
+    <div className="app-shell">
       <Navbar
+        activeView={viewMode}
+        onNavigateLanding={handleNavigateLanding}
+        onStartPlanning={handleStartPlanning}
+        onNavigateSection={handleNavigateSection}
+        onReset={handleResetToForm}
+        showDevTools={showDevTools}
         dataSourceMode={dataSourceMode}
         onDataSourceModeChange={handleDataSourceModeChange}
         backendStatus={backendStatus}
         onRefreshBackendStatus={checkBackendStatus}
         currentScenario={currentScenario}
         onScenarioChange={handleScenarioChange}
-        onReset={handleResetToForm}
       />
 
-      <main className="main-content" style={{ padding: '24px 20px 80px 20px', maxWidth: '1280px', margin: '0 auto' }}>
-        {/* VIEW MODE 1: FORM */}
-        {viewMode === 'FORM' && (
-          <TripInputForm
-            initialValues={currentRequest}
-            onSubmit={handleFormSubmit}
-            isLoading={false}
-            serverBannerError={serverBannerError}
-            serverFieldErrors={serverFieldErrors}
+      <main className="app-main">
+        {viewMode === 'LANDING' && (
+          <LandingPage
+            onStartPlanning={handleStartPlanning}
+            onUseSamplePreset={handleUseSamplePreset}
           />
         )}
 
-        {/* VIEW MODE 2: LOADING */}
-        {viewMode === 'LOADING' && (
-          <PlanningLoadingView
-            origin={currentRequest.origin.query}
-            destination={currentRequest.destination.query}
-            days={currentRequest.days}
-            hasPreviousPlan={!!currentPlan}
-            dataSourceMode={dataSourceMode}
-            onCancel={handleCancelLoading}
-          />
-        )}
-
-        {/* VIEW MODE 3: RESULT */}
-        {viewMode === 'RESULT' && currentPlan && (
-          <>
-            {/* If recalculation error occurred, display floating banner keeping previous result */}
-            {replanErrorEnvelope && (
-              <ErrorAlertView
-                variant="banner"
-                envelope={replanErrorEnvelope}
-                onRetry={() => handleReplan(retryRequestRef.current || currentRequest)}
-                onDismiss={() => {
-                  setReplanErrorEnvelope(null);
-                  retryRequestRef.current = null;
-                }}
+        {viewMode !== 'LANDING' && (
+          <div className="workspace-container">
+            {viewMode === 'FORM' && (
+              <TripInputForm
+                initialValues={currentRequest}
+                onSubmit={handleFormSubmit}
+                onBackToLanding={handleNavigateLanding}
+                isLoading={false}
+                serverBannerError={serverBannerError}
+                serverFieldErrors={serverFieldErrors}
               />
             )}
 
-            {/* Quick Replan Control Bar with Drawer trigger */}
-            <ReplanControlBar
-              currentRequest={currentRequest}
-              isRecalculating={isRecalculating}
-              onApplyReplan={handleReplan}
-              onOpenDrawer={() => setIsEditDrawerOpen(true)}
-              onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
-            />
+            {viewMode === 'LOADING' && (
+              <PlanningLoadingView
+                origin={currentRequest.origin.query}
+                destination={currentRequest.destination.query}
+                days={currentRequest.days}
+                hasPreviousPlan={!!currentPlan}
+                dataSourceMode={dataSourceMode}
+                onCancel={handleCancelLoading}
+              />
+            )}
 
-            {/* Main Result Presentation */}
-            <PlanResultView
-              plan={currentPlan}
-              request={currentRequest}
-              onEditCriteria={() => setIsEditDrawerOpen(true)}
-              onExport={handleExport}
-              isRecalculating={isRecalculating}
-              isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
-            />
-          </>
+            {viewMode === 'RESULT' && currentPlan && (
+              <>
+                {replanErrorEnvelope && (
+                  <ErrorAlertView
+                    variant="banner"
+                    envelope={replanErrorEnvelope}
+                    onRetry={() => handleReplan(retryRequestRef.current || currentRequest)}
+                    onDismiss={() => {
+                      setReplanErrorEnvelope(null);
+                      retryRequestRef.current = null;
+                    }}
+                  />
+                )}
+
+                <ReplanControlBar
+                  currentRequest={currentRequest}
+                  isRecalculating={isRecalculating}
+                  onApplyReplan={handleReplan}
+                  onOpenDrawer={() => setIsEditDrawerOpen(true)}
+                  onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
+                />
+
+                <PlanResultView
+                  plan={currentPlan}
+                  request={currentRequest}
+                  onEditCriteria={() => setIsEditDrawerOpen(true)}
+                  onExport={handleExport}
+                  isRecalculating={isRecalculating}
+                  isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
+                />
+              </>
+            )}
+          </div>
         )}
       </main>
 
-      {/* Slide-over Edit Drawer (Thu An UX Specification) */}
       <EditCriteriaDrawer
         isOpen={isEditDrawerOpen}
         currentRequest={currentRequest}
@@ -487,7 +559,6 @@ export const App: React.FC = () => {
         isLoading={isRecalculating}
       />
 
-      {/* Disambiguation Modal (Thu An UX Specification) */}
       {disambiguation && disambiguation.isOpen && (
         <DisambiguationModal
           query={disambiguation.query}
