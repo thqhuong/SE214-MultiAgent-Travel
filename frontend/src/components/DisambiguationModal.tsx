@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AmbiguitySuggestion } from '../types/plan';
+import { ArrowRightIcon, CloseIcon, MapPinIcon } from './Icons';
 
 interface DisambiguationModalProps {
   query: string;
@@ -22,36 +23,38 @@ export const DisambiguationModal: React.FC<DisambiguationModalProps> = ({
   const handleConfirm = () => {
     if (selectedIdx === null) return;
     const chosen = suggestions[selectedIdx];
-    if (chosen) {
-      onSelect(chosen);
-    }
+    if (chosen) onSelect(chosen);
   };
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: '540px' }}>
+      <div className="modal-content" style={{ maxWidth: '520px' }}>
         <div style={{ marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <span className="badge badge-unverified">Làm rõ địa danh · HTTP 422</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+            <span className="vr-tag">
+              <MapPinIcon size={14} style={{ color: 'var(--primary)' }} />
+              <span>Xác nhận địa danh</span>
+            </span>
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
+              className="btn-ghost"
               onClick={onCancel}
-              style={{ fontSize: '1rem', padding: '2px 6px' }}
+              aria-label="Đóng"
+              style={{ width: '34px', height: '34px', padding: 0 }}
             >
-              ✕
+              <CloseIcon size={17} />
             </button>
           </div>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 8px 0' }}>
+
+          <h2 style={{ fontSize: '22px', fontWeight: 600, marginBottom: '6px' }}>
             Làm rõ {fieldLabel} của bạn
           </h2>
-          <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', margin: 0, lineHeight: 1.5 }}>
-            Chúng tôi tìm thấy nhiều địa điểm phù hợp cho từ khóa <strong>&ldquo;{query}&rdquo;</strong>. Vui lòng bấm chọn đúng nơi bạn muốn đến:
+          <p style={{ fontSize: '14px', color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+            Tìm thấy nhiều địa phương trùng tên cho từ khóa <strong>&ldquo;{query}&rdquo;</strong>. Hãy chọn đúng nơi bạn muốn đến:
           </p>
         </div>
 
-        {/* Radio List */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '22px' }}>
           {suggestions.map((item, idx) => (
             <label
               key={`${item.query}-${item.province}-${idx}`}
@@ -59,12 +62,11 @@ export const DisambiguationModal: React.FC<DisambiguationModalProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px',
-                padding: '12px 16px',
-                borderRadius: 'var(--radius-md)',
-                border: `1.5px solid ${selectedIdx === idx ? 'var(--color-ink)' : 'var(--color-border)'}`,
-                backgroundColor: selectedIdx === idx ? 'var(--color-paper-warm)' : 'var(--color-surface)',
+                padding: '12px 14px',
+                borderRadius: 'var(--r-xs)',
+                border: `1.5px solid ${selectedIdx === idx ? 'var(--primary)' : 'var(--line)'}`,
+                backgroundColor: selectedIdx === idx ? 'var(--primary-tint)' : 'var(--surface)',
                 cursor: 'pointer',
-                transition: 'all var(--duration-fast) var(--ease-out)',
               }}
             >
               <input
@@ -72,14 +74,14 @@ export const DisambiguationModal: React.FC<DisambiguationModalProps> = ({
                 name="ambiguity_suggestion"
                 checked={selectedIdx === idx}
                 onChange={() => setSelectedIdx(idx)}
-                style={{ width: '18px', height: '18px', accentColor: 'var(--color-primary, #0f172a)' }}
+                style={{ width: '17px', height: '17px', accentColor: 'var(--primary)' }}
               />
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.9375rem', fontWeight: 600, color: 'var(--color-ink)' }}>
+                <div style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--ink)' }}>
                   {item.label || `${item.query}, ${item.province}`}
                 </div>
                 {item.province && (
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--color-ink-secondary)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '12.5px', color: 'var(--ink-muted)', marginTop: '2px' }}>
                     Tỉnh / Thành phố: <strong>{item.province}</strong>
                   </div>
                 )}
@@ -88,18 +90,13 @@ export const DisambiguationModal: React.FC<DisambiguationModalProps> = ({
           ))}
         </div>
 
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+          <button type="button" className="btn-secondary btn-sm" onClick={onCancel}>
             Hủy
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleConfirm}
-            disabled={selectedIdx === null}
-          >
-            Xác nhận chọn
+          <button type="button" className="btn-primary btn-sm" onClick={handleConfirm} disabled={selectedIdx === null}>
+            <span>Xác nhận chọn</span>
+            <ArrowRightIcon size={14} />
           </button>
         </div>
       </div>

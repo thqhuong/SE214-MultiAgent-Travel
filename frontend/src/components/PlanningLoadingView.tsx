@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { CheckCircleIcon, VietRouteMark } from './Icons';
 
 interface PlanningLoadingViewProps {
   origin: string;
   destination: string;
   days: number;
-  dataSourceMode: 'backend' | 'mock';
+  dataSourceMode?: 'backend' | 'mock';
   hasPreviousPlan?: boolean;
   onCancel?: () => void;
 }
@@ -13,117 +14,98 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
   origin,
   destination,
   days,
-  dataSourceMode,
   hasPreviousPlan = false,
   onCancel,
 }) => {
   const [stepIndex, setStepIndex] = useState(0);
 
-  // 3 high-level UX steps (Thu An spec) paired with architectural agents (HƯỚNG design)
   const steps = [
     {
-      title: 'Tiếp nhận điều kiện chuyến đi',
-      desc: 'Coordinator Agent tiếp nhận và chuẩn hóa các ràng buộc chuyến đi...',
+      title: 'Tiếp nhận & chuẩn hóa điều kiện chuyến đi',
+      desc: 'Coordinator Agent xác định tọa độ xuất phát, điểm đến và khung giờ hoạt động.',
     },
     {
-      title: 'Đang đối chiếu địa điểm & chặng di chuyển',
-      desc: 'Geocoding, POI & Planning Agent tìm kiếm điểm tham quan và tính toán ma trận cự ly...',
+      title: 'Đối chiếu địa điểm & ma trận chặng di chuyển',
+      desc: 'POI & Planning Agent chọn lọc điểm dừng phù hợp sở thích và tính thời lượng chặng.',
     },
     {
-      title: 'Cân đối chi phí và xây dựng lịch trình',
-      desc: 'Budget Agent & PlanValidator lập manifest chi phí và kiểm định độc lập các ràng buộc...',
+      title: 'Cân đối chi phí & kiểm định độc lập',
+      desc: 'Budget Agent lập bảng kê nhóm và PlanValidator rà soát tính khả thi toàn hành trình.',
     },
   ];
 
   useEffect(() => {
-    if (dataSourceMode === 'backend') return;
     const timer = setInterval(() => {
       setStepIndex((prev) => (prev < steps.length - 1 ? prev + 1 : prev));
-    }, 600);
+    }, 650);
     return () => clearInterval(timer);
-  }, [dataSourceMode]);
+  }, [steps.length]);
 
   return (
-    <div style={{ maxWidth: '640px', margin: '40px auto', textAlign: 'center' }}>
+    <div style={{ maxWidth: '660px', margin: '48px auto' }}>
       {hasPreviousPlan && (
         <div
           style={{
-            backgroundColor: 'var(--color-paper-warm)',
-            border: '1px solid var(--color-border)',
-            color: 'var(--color-ink-secondary)',
-            borderRadius: 'var(--radius-md)',
-            padding: '10px 16px',
-            marginBottom: '20px',
-            fontSize: '0.8125rem',
+            backgroundColor: 'var(--surface-band)',
+            border: '1px solid var(--line)',
+            color: 'var(--ink-2)',
+            borderRadius: 'var(--r-xs)',
+            padding: '12px 16px',
+            marginBottom: '18px',
+            fontSize: '13.5px',
+            textAlign: 'center',
           }}
         >
-          Kế hoạch trước đó đang được lưu tạm thời. Nếu lượt tính mới bị lỗi, hệ thống sẽ khôi phục kết quả cũ.
+          Kế hoạch trước đó đang được bảo toàn. Nếu lượt tính mới gặp gián đoạn, kết quả cũ sẽ được giữ nguyên.
         </div>
       )}
 
-      {/* Spinner */}
-      <div style={{ position: 'relative', width: '64px', height: '64px', margin: '0 auto 20px auto' }}>
-        <svg width="64" height="64" viewBox="0 0 72 72" fill="none">
-          <circle cx="36" cy="36" r="32" stroke="var(--color-border)" strokeWidth="3" />
-          <circle
-            cx="36"
-            cy="36"
-            r="32"
-            stroke="var(--color-ink)"
-            strokeWidth="3"
-            strokeDasharray="200"
-            strokeDashoffset="60"
-            strokeLinecap="round"
-            style={{
-              animation: 'spin 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite',
-              transformOrigin: 'center',
-            }}
-          />
-        </svg>
-      </div>
+      <div className="vr-card dot-grid-bg" style={{ padding: '40px 32px', textAlign: 'center' }}>
+        <div style={{ position: 'relative', width: '72px', height: '72px', margin: '0 auto 20px', display: 'grid', placeItems: 'center' }}>
+          <svg width="72" height="72" viewBox="0 0 72 72" fill="none" style={{ position: 'absolute', inset: 0 }}>
+            <circle cx="36" cy="36" r="32" stroke="var(--line)" strokeWidth="2.5" />
+            <circle
+              cx="36"
+              cy="36"
+              r="32"
+              stroke="var(--primary)"
+              strokeWidth="2.5"
+              strokeDasharray="200"
+              strokeDashoffset="72"
+              strokeLinecap="round"
+              className="vr-spinner"
+            />
+          </svg>
+          <VietRouteMark size={26} />
+        </div>
 
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-
-      <div style={{ marginBottom: '8px' }}>
-        <span className="badge badge-neutral" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          ĐANG XỬ LÝ · MULTI-AGENT
+        <span className="vr-tag">
+          <span className="vr-tag-dot" />
+          <span>Đang điều phối Multi-Agent</span>
         </span>
-      </div>
 
-      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.625rem', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
-        Lập Lịch Trình {days} Ngày ({origin} &rarr; {destination})
-      </h2>
-      {dataSourceMode === 'backend' && <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>Đã gửi yêu cầu tới backend. Đang chờ API trả kết quả.</p>}
-      <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5, display: dataSourceMode === 'mock' ? undefined : 'none' }}>
-        Đang tìm kiếm địa điểm tham quan & tối ưu lịch trình theo ngân sách... Quá trình có thể mất từ 30–90 giây, vui lòng không tải lại trang.
-      </p>
+        <h2 style={{ fontSize: '28px', fontWeight: 600, marginTop: '14px' }}>
+          Lập lịch trình {days} ngày: {origin} &rarr; {destination}
+        </h2>
+        <p style={{ fontSize: '14.5px', color: 'var(--ink-muted)', marginTop: '8px' }}>
+          Đang chờ phản hồi từ API để tổng hợp từng chặng di chuyển và bảng kê chi phí nhóm.
+        </p>
 
-      {/* Stepper Card */}
-      {dataSourceMode === 'backend' && (
-        <div className="card" role="status" aria-live="polite" style={{ padding: '24px', textAlign: 'left', backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', marginBottom: '20px' }}>
-          <strong>Đang chờ phản hồi từ API</strong>
-          <div style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '6px' }}>
-            Có thể hủy yêu cầu bất cứ lúc nào. Lỗi từ API sẽ được hiển thị để bạn xử lý.
-          </div>
-        </div>
-      )}
-      {dataSourceMode === 'mock' && (
-      <div
-        className="card"
-        style={{
-          padding: '24px',
-          textAlign: 'left',
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          marginBottom: '20px',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginTop: '26px',
+            padding: '20px',
+            borderRadius: 'var(--r-xs)',
+            background: '#FFFFFF',
+            border: '1px solid var(--line)',
+            textAlign: 'left',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
           {steps.map((step, idx) => {
             const isDone = idx < stepIndex;
             const isCurrent = idx === stepIndex;
@@ -135,70 +117,45 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: '12px',
-                  opacity: isDone || isCurrent ? 1 : 0.4,
-                  transition: 'opacity 0.2s ease',
+                  opacity: isDone || isCurrent ? 1 : 0.42,
+                  transition: 'opacity 320ms var(--ease)',
                 }}
               >
                 <div
                   style={{
-                    width: '22px',
-                    height: '22px',
+                    width: '24px',
+                    height: '24px',
                     borderRadius: '50%',
-                    backgroundColor: isDone ? 'var(--color-ink)' : isCurrent ? 'var(--color-paper-warm)' : 'transparent',
-                    border: `1.5px solid ${isDone || isCurrent ? 'var(--color-ink)' : 'var(--color-border)'}`,
-                    color: isDone ? '#FFFFFF' : 'var(--color-ink)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '11px',
+                    backgroundColor: isDone ? 'var(--primary)' : isCurrent ? 'var(--primary-tint)' : 'transparent',
+                    border: `1.5px solid ${isDone || isCurrent ? 'var(--primary)' : 'var(--line-strong)'}`,
+                    color: isDone ? '#FFFFFF' : 'var(--primary)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: '11.5px',
                     fontWeight: 700,
                     flexShrink: 0,
                     marginTop: '2px',
                   }}
                 >
-                  {isDone ? '✓' : idx + 1}
+                  {isDone ? <CheckCircleIcon size={14} /> : idx + 1}
                 </div>
-
-                <div style={{ flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: '0.9375rem',
-                      fontWeight: 600,
-                      color: isCurrent ? 'var(--color-ink)' : 'var(--color-ink-readable)',
-                    }}
-                  >
-                    {step.title}
-                  </div>
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '2px' }}>
-                    {step.desc}
-                  </div>
+                <div>
+                  <div style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--ink)' }}>{step.title}</div>
+                  <div style={{ fontSize: '13px', color: 'var(--ink-muted)', marginTop: '2px' }}>{step.desc}</div>
                 </div>
               </div>
             );
           })}
         </div>
-      </div>
-      )}
 
-      {/* Cancel Button */}
-      {onCancel && (
-        <div style={{ marginBottom: '16px' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onCancel}
-            style={{ padding: '8px 20px' }}
-          >
-            Hủy yêu cầu
-          </button>
-        </div>
-      )}
-
-      {/* Transparency Note */}
-      <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', display: dataSourceMode === 'mock' ? undefined : 'none' }}>
-        Tiến trình mô phỏng tĩnh · Chưa gọi API live · Warm deadline: 90 giây
+        {onCancel && (
+          <div style={{ marginTop: '22px' }}>
+            <button type="button" className="btn-secondary btn-sm" onClick={onCancel}>
+              Hủy yêu cầu
+            </button>
+          </div>
+        )}
       </div>
-      {dataSourceMode === 'backend' && <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>API: POST /api/v2/plans</div>}
     </div>
   );
 };

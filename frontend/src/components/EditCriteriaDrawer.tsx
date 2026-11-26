@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { PlanRequest } from '../types/plan';
 import { TripInputForm } from './TripInputForm';
-import { X } from 'lucide-react';
+import { CloseIcon } from './Icons';
 
 interface EditCriteriaDrawerProps {
   isOpen: boolean;
@@ -20,9 +20,7 @@ export const EditCriteriaDrawer: React.FC<EditCriteriaDrawerProps> = ({
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
+      if (e.key === 'Escape' && isOpen) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
@@ -38,46 +36,32 @@ export const EditCriteriaDrawer: React.FC<EditCriteriaDrawerProps> = ({
       }}
     >
       <div className="modal">
-        {/* Drawer Header */}
         <div className="modal__head">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <span className="chip chip--warn" style={{ textTransform: 'uppercase', letterSpacing: '0.04em', fontSize: '11px' }}>
-              BẢN NHÁP · CHƯA ÁP DỤNG
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
+            <span className="vr-tag">Bản nháp điều chỉnh</span>
             <button
               type="button"
               className="btn-ghost"
               onClick={onClose}
-              style={{
-                width: '36px',
-                height: '36px',
-                padding: 0,
-                borderRadius: '50%',
-                display: 'grid',
-                placeItems: 'center',
-              }}
+              style={{ width: '34px', height: '34px', padding: 0 }}
               title="Đóng (Esc)"
+              aria-label="Đóng cửa sổ chỉnh sửa"
             >
-              <X size={18} />
+              <CloseIcon size={18} />
             </button>
           </div>
 
-          <h2 style={{ margin: '4px 0 6px', fontSize: '20px', fontWeight: 700, color: 'var(--ink)' }}>
-            Sửa điều kiện chuyến đi
-          </h2>
-          <p style={{ margin: 0, fontSize: '13px', color: 'var(--ink-muted)', lineHeight: 1.5 }}>
-            Kết quả hiện tại đang giữ nguyên phía dưới. Bạn có thể thay đổi bất kỳ thông tin nào và bấm &ldquo;Tính toán lại&rdquo;.
+          <h2 style={{ fontSize: '22px', fontWeight: 600 }}>Sửa điều kiện chuyến đi</h2>
+          <p style={{ marginTop: '4px', fontSize: '13.5px', color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+            Kết quả hiện tại được giữ nguyên phía dưới. Thay đổi các tiêu chí bên dưới và bấm &ldquo;Tính toán lại&rdquo;.
           </p>
         </div>
 
-        {/* Drawer Body */}
         <div className="modal__body">
           <TripInputForm
             initialValues={currentRequest}
             variant="drawer"
-            onSubmit={(req) => {
-              onSubmit(req);
-            }}
+            onSubmit={onSubmit}
             onCancel={onClose}
             isLoading={isLoading}
           />
