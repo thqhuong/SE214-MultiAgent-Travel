@@ -12,6 +12,7 @@ class ApiError(Exception):
         *,
         retryable: bool = False,
         details: dict[str, Any] | None = None,
+        retry_after: int | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -19,6 +20,12 @@ class ApiError(Exception):
         self.message = message
         self.retryable = retryable
         self.details = details or {}
+        # Seconds for the Retry-After header; only set when the wait is actually known.
+        self.retry_after = retry_after
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {"Retry-After": str(self.retry_after)} if self.retry_after is not None else {}
 
 
 class ProviderNotConfigured(ApiError):
@@ -32,12 +39,35 @@ class ProviderNotConfigured(ApiError):
 
 
 class ProviderQuotaExhausted(ApiError):
-    def __init__(self) -> None:
+    """Upstream rate limit (minute 429) or known-exhausted quota (daily 403/429).
+
+    A known-exhausted daily quota is not retryable; a short rate limit is, with Retry-After.
+    """
+
+    def __init__(self, *, retryable: bool = True, retry_after: int | None = None) -> None:
         super().__init__(
             503,
             "PROVIDER_QUOTA_EXHAUSTED",
-            "Nguồn dữ liệu đã hết hạn mức miễn phí. Vui lòng thử lại sau.",
-            retryable=True,
+            "Nguồn dữ liệu đã hết hạn mức miễn phí. Vui lòng thử lại sau."
+            if retryable
+            else "Nguồn dữ liệu đã hết hạn mức miễn phí trong hôm nay.",
+            retryable=retryable,
+            retry_after=retry_after,
+        )
+
+
+class ProviderUnavailable(ApiError):
+    """Configured provider is down, rejected the key, or returned an unusable payload."""
+
+    def __init__(self, *, retryable: bool = True, retry_after: int | None = None) -> None:
+        super().__init__(
+            503,
+            "PROVIDER_UNAVAILABLE",
+            "Nguồn dữ liệu tạm thời không phản hồi. Vui lòng thử lại sau."
+            if retryable
+            else "Nguồn dữ liệu từ chối yêu cầu; cần kiểm tra cấu hình máy chủ.",
+            retryable=retryable,
+            retry_after=retry_after,
         )
 
 
@@ -48,6 +78,42 @@ class ProviderTimeout(ApiError):
             "PROVIDER_TIMEOUT",
             "Nguồn dữ liệu phản hồi quá chậm. Vui lòng thử lại sau.",
             retryable=True,
+        )
+
+
+class RequestDeadlineExceeded(ApiError):
+    def __init__(self) -> None:
+        super().__init__(
+            504,
+            "REQUEST_DEADLINE_EXCEEDED",
+            "Yêu cầu vượt quá thời gian xử lý cho phép. Vui lòng gửi lại.",
+            retryable=True,
+        )
+
+
+class ResourceBudgetExhausted(ApiError):
+    """A per-request cap was reached; caps are never raised silently."""
+
+    def __init__(self, resource: str, limit: int) -> None:
+        super().__init__(
+            503,
+            "RESOURCE_BUDGET_EXHAUSTED",
+            "Yêu cầu đã dùng hết giới hạn tài nguyên trước khi đủ dữ liệu để lập lịch.",
+            retryable=False,
+            details={"resource": resource, "limit": limit},
+        )
+
+
+class RequestLimitReached(ApiError):
+    """Admission control: too many plans running on this instance."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            429,
+            "REQUEST_LIMIT_REACHED",
+            "Máy chủ đang xử lý tối đa số lịch trình cùng lúc. Vui lòng thử lại sau ít giây.",
+            retryable=True,
+            retry_after=retry_after,
         )
 
 

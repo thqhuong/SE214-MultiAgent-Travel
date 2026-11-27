@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Query, Request
 
+from app.core.budget import request_scope
 from app.core.errors import ApiError
 from app.models.contracts_v2 import (
     CapabilitiesResponse,
@@ -52,6 +53,7 @@ def capabilities(request: Request) -> CapabilitiesResponse:
         checked_at=datetime.now(UTC),
         intercity_modes=intercity,
         local_modes=local,
+        providers=request.app.state.provider_statuses,
     )
 
 
@@ -64,7 +66,8 @@ def search_places(
     if len(q.strip()) < 2:
         raise ApiError(422, "INVALID_INPUT", "Từ khóa tìm kiếm phải có ít nhất 2 ký tự.")
     catalog = request.app.state.catalog_v2
-    places = catalog.search(q.strip(), limit=limit)
+    with request_scope():
+        places = catalog.search(q.strip(), limit=limit)
     source_ids = {source_id for place in places for source_id in place.source_ids}
     return SearchResponseV2(
         data_mode=catalog.data_mode, places=places, sources=catalog.sources(source_ids)
@@ -73,4 +76,6 @@ def search_places(
 
 @router.post("/plans", response_model=PlanResponseV2)
 def create_plan(plan: PlanRequestV2, request: Request) -> PlanResponseV2:
-    return request.app.state.plan_builder_v2.plan(plan, request_id=request.state.request_id)
+    # Admission (≤2 in flight → else 429) then one budget for the whole plan, never reset.
+    with request.app.state.admission.admit(), request_scope():
+        return request.app.state.plan_builder_v2.plan(plan, request_id=request.state.request_id)

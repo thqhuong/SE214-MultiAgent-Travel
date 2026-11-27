@@ -58,6 +58,22 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v2/plans -Method Post -ContentType '
 - Địa danh mơ hồ hoặc không tìm thấy trả `422 LOCATION_AMBIGUOUS` kèm `details.suggestions`. Hệ thống không tự chọn kết quả đầu tiên.
 - Mode thiếu thời gian (ví dụ coach Hà Nội–Ninh Bình) thì chặng đó `route_support=unavailable`, `duration_minutes_range=null`, và các giờ phụ thuộc là `null`. Thời gian ô tô chỉ xuất hiện như tham khảo trong `explanations`.
 
+## Adapter Free tier HeiGIT/ORS + Gemini (S3)
+
+Adapter nằm trong [`app/adapters/`](app/adapters/): `ors.py` (gateway `https://api.heigit.org`: geocode `/pelias/v1/search`, POI `/openpoiservice/v0/pois`, định tuyến `/openrouteservice/v2/directions/{profile}`; domain cũ `api.openrouteservice.org` đã trả 410) và `gemini.py` (`generateContent`, port `TextModel` ở `app/core/text_model.py`). Key chỉ đọc từ biến môi trường `SE214_ORS_API_KEY`, `SE214_GEMINI_API_KEY` (xem `.env.example`), gửi qua header, không nằm trong URL/log/response. Không có key thì adapter tắt; `GET /api/v2/capabilities` có thêm `providers` báo `unavailable`, và chế độ fixture giữ nguyên, không gọi provider thật.
+
+```powershell
+$env:SE214_ENV = 'development'
+$env:SE214_DATA_MODE = 'live'
+$env:SE214_ORS_API_KEY = '<key HeiGIT của bạn>'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+```
+
+- **Giới hạn mỗi request** (`app/core/budget.py`): tối đa 6 lượt search (geocode + POI, tính cả retry), 32 HTTP ra ngoài, 5 lượt gọi model, 16.000 token, deadline 90 giây. Request vượt giới hạn bị chặn trước khi gửi và trả `503 RESOURCE_BUDGET_EXHAUSTED`, không cắt bớt kết quả âm thầm. Tối đa 2 plan chạy đồng thời; plan thứ ba trả `429 REQUEST_LIMIT_REACHED` kèm `Retry-After`.
+- **Chuẩn hóa lỗi upstream** (`app/adapters/http.py`): 429 của provider → `503 PROVIDER_QUOTA_EXHAUSTED` kèm `Retry-After` nếu biết; quota ngày đã hết (403 "quota", hoặc quota `PerDay` của Gemini) → cùng mã nhưng `retryable=false`; key sai/provider sập/payload hỏng → `503 PROVIDER_UNAVAILABLE`; timeout hoặc upstream 504 → `504 PROVIDER_TIMEOUT`; hết deadline → `504 REQUEST_DEADLINE_EXCEEDED`. Lỗi 5xx/mất kết nối được retry đúng 1 lần (lần retry cũng bị tính vào giới hạn); 429 và timeout không retry. Body upstream không bao giờ được trả về client.
+- Chế độ live dùng `DraftPlanService`; chặng nội vùng hiện báo `route_support=unavailable` vì planner chưa gửi cặp tọa độ cụ thể. Motorbike là `road_reference_only`, còn coach/train/flight là `unavailable`. Gemini mới chỉ được nối vào DI, planner chưa gọi đến.
+- Test dùng `httpx.MockTransport` và không gọi mạng thật. Hình dạng request/response theo tài liệu công khai; cần chạy smoke với key thật (G-04) trước khi demo live.
+
 ## Docker/Render
 
 ```powershell

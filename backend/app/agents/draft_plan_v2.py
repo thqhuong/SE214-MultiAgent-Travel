@@ -11,7 +11,8 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Protocol
 
-from app.core.catalog_v2 import SOURCE_GEO, SOURCE_ROUTE, CatalogPoi, PlaceCatalog
+from app.core.budget import current_budget
+from app.core.catalog_v2 import SOURCE_ROUTE, CatalogPoi, PlaceCatalog
 from app.models.contracts_v2 import (
     Assumption,
     BudgetSummaryV2,
@@ -74,21 +75,29 @@ class _DraftPlan:
         self.origin = catalog.resolve(request.origin, field="origin")
         self.destination = catalog.resolve(request.destination, field="destination")
         self.same_place = self.origin.place_id == self.destination.place_id
-        self.source_ids: set[str] = {SOURCE_GEO}
+        self.geo_source_ids = sorted({*self.origin.source_ids, *self.destination.source_ids})
+        self.source_ids: set[str] = set(self.geo_source_ids)
         self.extra_sources: list[SourceRefV2] = []
         self.assumptions: dict[str, Assumption] = {}
-        self.warnings: list[WarningV2] = [
-            WarningV2(
-                code="FIXTURE_DATA",
-                message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực "
-                "tiếp.",
-            ),
+        # Wording for the data origin; the fixture texts stay exactly as before.
+        self.fixture = catalog.data_mode == "fixture"
+        self.data_label = "dữ liệu mẫu" if self.fixture else "nguồn tra cứu"
+        self.warnings: list[WarningV2] = []
+        if self.fixture:
+            self.warnings.append(
+                WarningV2(
+                    code="FIXTURE_DATA",
+                    message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu "
+                    "trực tiếp.",
+                )
+            )
+        self.warnings.append(
             WarningV2(
                 code="DRAFT_PLANNER",
                 message="Lịch trình là kết quả tạm do API dựng để ghép thử; chưa qua luồng "
                 "Coordinator/validator của nhóm.",
-            ),
-        ]
+            )
+        )
         self.unknowns: list[UnknownRequirement] = [
             UnknownRequirement(
                 code="DRAFT_NOT_VALIDATED",
@@ -135,7 +144,8 @@ class _DraftPlan:
                         requested_mode=requested,
                         selected_mode=mode,
                         route_support="supported",
-                        reason=f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian tuyến cho mode này.",
+                        reason=f"Đề xuất '{mode}' vì {self.data_label} có thời gian tuyến cho mode "
+                        "này.",
                     )
             return ModeSelection(
                 requested_mode=requested,
@@ -149,9 +159,9 @@ class _DraftPlan:
             selected_mode=requested,
             route_support="supported" if supported else "unavailable",
             reason=(
-                "Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ dữ liệu mẫu."
+                f"Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ {self.data_label}."
                 if supported
-                else "Phương tiện do người dùng chọn; dữ liệu mẫu chưa có thời gian cho mode này."
+                else f"Phương tiện do người dùng chọn; {self.data_label} chưa có thời gian cho mode này."
             ),
         )
 
@@ -165,7 +175,7 @@ class _DraftPlan:
                         requested_mode=requested,
                         selected_mode=mode,
                         route_support="supported",
-                        reason=f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian nội vùng.",
+                        reason=f"Đề xuất '{mode}' vì {self.data_label} có thời gian nội vùng.",
                     )
             return ModeSelection(
                 requested_mode=requested,
@@ -179,9 +189,9 @@ class _DraftPlan:
             selected_mode=requested,
             route_support="supported" if supported else "unavailable",
             reason=(
-                "Phương tiện tại chỗ do người dùng chọn; dùng thời gian nội vùng của dữ liệu mẫu."
+                f"Phương tiện tại chỗ do người dùng chọn; dùng thời gian nội vùng của {self.data_label}."
                 if supported
-                else "Phương tiện tại chỗ do người dùng chọn; dữ liệu mẫu chưa có thời gian."
+                else f"Phương tiện tại chỗ do người dùng chọn; {self.data_label} chưa có thời gian."
             ),
         )
 
@@ -201,7 +211,7 @@ class _DraftPlan:
                     "stay_area",
                     f"Khu vực lưu trú dùng tọa độ đại diện của {place.name}; chưa chọn chỗ nghỉ "
                     "thực.",
-                    [SOURCE_GEO],
+                    list(place.source_ids),
                 )
             )
         return {
@@ -216,13 +226,15 @@ class _DraftPlan:
         dwell = self._assume(
             "A-DWELL",
             "timing",
-            "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
+            poi.visit_minutes_note
+            or "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
             list(poi.source_ids),
         )
         access = self._assume(
             "A-ACCESS",
             "access",
-            "Giả định POI tiếp cận được trong giờ đặt lịch; dữ liệu mẫu không có giờ mở cửa.",
+            f"Giả định POI tiếp cận được trong giờ đặt lịch; {self.data_label} không có giờ mở "
+            "cửa.",
             list(poi.source_ids),
         )
         return {
@@ -625,7 +637,7 @@ class _DraftPlan:
             self.warnings.append(
                 WarningV2(
                     code="NO_POI_FOUND",
-                    message="Không tìm thấy địa điểm có nguồn tại điểm đến trong dữ liệu mẫu.",
+                    message=f"Không tìm thấy địa điểm có nguồn tại điểm đến trong {self.data_label}.",
                     affected_refs=[self.destination.place_id],
                 )
             )
@@ -668,7 +680,7 @@ class _DraftPlan:
                         else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
                     )
                 ),
-                source_ids=[SOURCE_GEO],
+                source_ids=self.geo_source_ids,
             ),
         )
         validation = ValidationReport(
@@ -683,6 +695,7 @@ class _DraftPlan:
             ),
         )
         origin, destination = self.origin, self.destination
+        budget = current_budget()
         return PlanResponseV2(
             request_id=request_id,
             generated_at=datetime.now(UTC),
@@ -705,6 +718,9 @@ class _DraftPlan:
             validation=validation,
             warnings=self.warnings,
             resource_usage=ResourceUsage(
+                external_http_calls=budget.external_http_calls,
+                model_calls=budget.model_calls,
+                total_tokens=budget.total_tokens,
                 elapsed_ms=elapsed_ms,
                 termination_reason="accepted" if self.days else "no_data",
             ),
