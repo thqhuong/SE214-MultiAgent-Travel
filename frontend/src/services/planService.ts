@@ -37,7 +37,7 @@ export interface CapabilitiesResponse {
 
 class PlanService {
   private apiBaseUrl: string;
-  private useMock: boolean = true;
+  private useMock: boolean = (import.meta as any).env?.VITE_USE_MOCK !== 'false';
   private currentScenario: MockScenario = 'complete_feasible';
   private mockDelayMs: number = 1800; // Simulate agent planning latency
 

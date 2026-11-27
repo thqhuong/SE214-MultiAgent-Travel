@@ -5,12 +5,14 @@ interface NavbarProps {
   currentScenario: MockScenario;
   onScenarioChange: (scenario: MockScenario) => void;
   onReset: () => void;
+  showScenarioPicker?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentScenario,
   onScenarioChange,
   onReset,
+  showScenarioPicker = true,
 }) => {
   return (
     <header className="navbar">
@@ -27,6 +29,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <div className="navbar-actions">
           {/* Quick Scenario Tester for Sprint Verification */}
+          {showScenarioPicker ? (
           <div className="scenario-bar">
             <span className="scenario-label">Kịch bản thử nghiệm:</span>
             <select
@@ -55,6 +58,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               </optgroup>
             </select>
           </div>
+          ) : (
+            <span className="scenario-label">Đang kết nối API thật (/api/v2)</span>
+          )}
 
           <button className="btn btn-secondary btn-sm" onClick={onReset} type="button">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

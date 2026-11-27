@@ -15,9 +15,9 @@ type ViewMode = 'FORM' | 'LOADING' | 'RESULT';
 
 export const App: React.FC = () => {
   const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
-  const [viewMode, setViewMode] = useState<ViewMode>('RESULT');
+  const [viewMode, setViewMode] = useState<ViewMode>(planService.isUsingMock() ? 'RESULT' : 'FORM');
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
-  const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(mockFixtures.responses.completeFeasible);
+  const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(planService.isUsingMock() ? mockFixtures.responses.completeFeasible : null);
   const [previousPlan, setPreviousPlan] = useState<PlanResponse | null>(null);
 
   // Recalculation & In-Context Error states (Banner on Result View)
@@ -292,6 +292,7 @@ export const App: React.FC = () => {
         currentScenario={currentScenario}
         onScenarioChange={handleScenarioChange}
         onReset={handleResetToForm}
+        showScenarioPicker={planService.isUsingMock()}
       />
 
       <main className="main-content" style={{ padding: '24px 20px 80px 20px', maxWidth: '1280px', margin: '0 auto' }}>
