@@ -172,6 +172,7 @@ class POISelectionBundle:
     transport: TransportSelection
     ranked_pois: list[CatalogPoi]
     poi_registry: dict[str, MinuteRange]
+    catalog: PlaceCatalog | None = None
 
 
 class POIAgentV2:
@@ -203,6 +204,7 @@ class POIAgentV2:
             transport=transport,
             ranked_pois=ranked_pois,
             poi_registry=poi_registry,
+            catalog=self.catalog,
         )
 
 
@@ -599,7 +601,7 @@ class CoordinatorPlanServiceV2:
             explanations=explanations,
             interest_match=schedule_res.interest_match,
             travel_minutes_upper=schedule_res.travel_minutes_upper,
-            extra_violations=budget_res.violations,
+            extra_violations=[*schedule_res.violations, *budget_res.violations],
             extra_unknowns=budget_res.unknowns,
         )
 
@@ -717,6 +719,8 @@ class CoordinatorPlanServiceV2:
     ) -> bool:
         if prev is None:
             return True
+        if prev.outcome.rejected_from_candidates and not current.outcome.rejected_from_candidates:
+            return True
         prev_v = len(prev.outcome.report.violations)
         curr_v = len(current.outcome.report.violations)
         if curr_v < prev_v:
@@ -757,17 +761,48 @@ class CoordinatorPlanServiceV2:
         reason_codes = [v.code for v in violations]
         allowed: list[AllowedChange] = []
 
-        if any(c in ("DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED") for c in reason_codes):
-            allowed.extend(["remove_optional_poi", "reorder_stops", "adjust_visit_within_range"])
+        def _add_changes(*changes: AllowedChange) -> None:
+            for change in changes:
+                if change not in allowed:
+                    allowed.append(change)
+
+        if any(
+            c in ("DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED", "POI_OUTSIDE_OPENING_HOURS")
+            for c in reason_codes
+        ):
+            _add_changes("remove_optional_poi", "reorder_stops", "adjust_visit_within_range")
+        if any(c in ("POI_NOT_IN_CONTEXT", "DUPLICATE_POI_SCHEDULED") for c in reason_codes):
+            _add_changes("replace_poi", "remove_optional_poi")
+        if any(
+            c in ("POI_VISIT_RANGE_CHANGED", "POI_VISIT_DURATION_OUT_OF_RANGE")
+            for c in reason_codes
+        ):
+            _add_changes("adjust_visit_within_range", "replace_poi")
+        if any(
+            c
+            in (
+                "CLOCK_OVERLAP_OR_GAP",
+                "DAILY_BREAK_MINIMUM_UNMET",
+                "DAY_COUNT_MISMATCH",
+                "ORIGIN_ANCHOR_MISSING",
+                "RETURN_ANCHOR_MISSING",
+                "DESTINATION_ANCHOR_MISSING",
+                "STAY_ANCHOR_DISCONTINUITY",
+                "STOP_ID_DUPLICATE",
+                "LEG_SEQUENCE_INVALID",
+                "BREAK_REFERENCE_INVALID",
+                "INVALID_TRANSIT_LEG",
+            )
+            for c in reason_codes
+        ):
+            _add_changes("reorder_stops", "adjust_visit_within_range", "remove_optional_poi")
         if "BUDGET_EXCEEDED" in reason_codes:
             hint_changes = (
                 cand.budget_result.repair_hints.suggested_changes
                 if cand.budget_result.repair_hints is not None
                 else ()
             )
-            for change in hint_changes or ("remove_optional_poi", "replace_poi"):
-                if change not in allowed:
-                    allowed.append(change)
+            _add_changes(*(hint_changes or ("remove_optional_poi", "replace_poi")))
 
         return RepairRequestV2(
             candidate_id=cand.candidate_id,
