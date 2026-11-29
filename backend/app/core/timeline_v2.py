@@ -9,6 +9,7 @@ for dense days, and missing route duration propagation per docs/srs/trip-domain-
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import timedelta
 from itertools import pairwise
@@ -37,6 +38,21 @@ from app.models.contracts_v2 import (
 MAX_POIS_PER_DAY = 3
 DEFAULT_POI_VISIT_RANGE = MinuteRange(lower=30, upper=120)
 MINUTES_PER_DAY = 24 * 60
+_OPENING_HOURS_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def parse_opening_hours(window: str | None) -> tuple[int, int] | None:
+    """Parse 'HH:MM-HH:MM' into (open_minutes, close_minutes), or None if absent/unparseable."""
+    if not window:
+        return None
+    match = _OPENING_HOURS_RE.fullmatch(window.strip())
+    if not match:
+        return None
+    open_m = int(match.group(1)) * 60 + int(match.group(2))
+    close_m = int(match.group(3)) * 60 + int(match.group(4))
+    if open_m >= close_m:
+        return None
+    return open_m, close_m
 
 
 def to_minutes(clock: str) -> int:
@@ -75,6 +91,25 @@ class TimelineScheduleResult:
     violations: list[Violation] = field(default_factory=list)
     unknowns: list[UnknownRequirement] = field(default_factory=list)
     explanations: list[Explanation] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class PlannedPoiSpec:
+    """Explicit POI stop selection for materializing LLM-proposed day plans (SCRUM-28)."""
+
+    poi_id: str
+    catalog_poi: CatalogPoi | None = None
+    visit_minutes: int | None = None
+    opening_hours: str | None = None
+
+
+@dataclass(frozen=True)
+class RepairInvariantsResult:
+    """Outcome of checking hard repair invariants (days, anchors, opening hours, dwell, overlap)."""
+
+    passed: bool
+    violated_codes: tuple[str, ...]
+    violations: list[Violation]
 
 
 @dataclass
@@ -259,6 +294,38 @@ class DayScheduler:
             adaptive_trim=self.adaptive_trim,
         )
         return ctx.build()
+
+    def schedule_day_plan(
+        self,
+        request: PlanRequestV2,
+        *,
+        origin: ResolvedPlaceV2,
+        destination: ResolvedPlaceV2,
+        transport: TransportSelection,
+        ranked_pois: list[CatalogPoi],
+        poi_registry: dict[str, MinuteRange],
+        day_specs: list[list[PlannedPoiSpec]],
+    ) -> TimelineScheduleResult:
+        """Materialize an explicit per-day POI plan with conservative clocks and anchors.
+
+        Used by LLMPlanningAgentV2 (SCRUM-28) so LLM proposals share the exact same anchor,
+        break, route-lookup, and conservative clock (`departure + upper + buffer`) semantics as
+        the heuristic scheduler, while preserving any out-of-context POI IDs or out-of-range
+        dwell values so PlanValidatorV2 independently catches and rejects them.
+        """
+        same_place = origin.place_id == destination.place_id
+        ctx = _ScheduleContext(
+            catalog=self.catalog,
+            request=request,
+            origin=origin,
+            destination=destination,
+            same_place=same_place,
+            transport=transport,
+            poi_registry=poi_registry,
+            ranked_pois=ranked_pois,
+            adaptive_trim=self.adaptive_trim,
+        )
+        return ctx.build_from_day_specs(day_specs)
 
 
 class _ScheduleContext:
@@ -472,10 +539,64 @@ class _ScheduleContext:
             "source_ids": list(route.source_ids),
         }
 
-    def _simulate_day(
-        self, day: int, day_pois: list[CatalogPoi], day_start: int
+    def _poi_stop_from_spec(self, stop_id: str, spec: PlannedPoiSpec) -> dict:
+        if spec.catalog_poi is None:
+            # Ungrounded / hallucinated POI ID preserved for independent PlanValidatorV2 rejection.
+            visit_minutes = max(0, spec.visit_minutes if spec.visit_minutes is not None else 60)
+            return {
+                "stop_id": stop_id,
+                "kind": "poi",
+                "poi_id": spec.poi_id,
+                "name": spec.poi_id,
+                "coordinates": None,
+                "visit_minutes": visit_minutes,
+                "visit_minutes_range": None,
+                "opening_hours": spec.opening_hours,
+                "source_ids": [],
+                "assumption_ids": [],
+                "_location": spec.poi_id,
+            }
+        stop = self._poi_stop(stop_id, spec.catalog_poi)
+        if spec.visit_minutes is not None:
+            stop["visit_minutes"] = max(0, spec.visit_minutes)
+        if spec.opening_hours is not None:
+            stop["opening_hours"] = spec.opening_hours
+        return stop
+
+    def _day_stops_from_specs(
+        self, day: int, total_days: int, day_specs: list[PlannedPoiSpec]
+    ) -> list[dict]:
+        prefix = f"D{day}-S"
+        stops: list[dict] = []
+
+        def add(builder, *args):
+            stops.append(builder(f"{prefix}{len(stops) + 1}", *args))
+
+        if day == 1:
+            add(self._anchor, "origin_anchor", self.origin)
+            if not self.same_place:
+                add(self._anchor, "destination_anchor", self.destination)
+        else:
+            add(self._anchor, "stay_area_anchor", self.destination)
+
+        for index, spec in enumerate(day_specs):
+            add(self._poi_stop_from_spec, spec)
+            if index == 0 and self.request.constraints.min_break_minutes_per_day > 0:
+                add(self._break_stop, stops[-1])
+
+        if day < total_days:
+            add(self._anchor, "stay_area_anchor", self.destination)
+        elif self.request.trip_type == "round_trip":
+            if not self.same_place:
+                add(self._anchor, "destination_anchor", self.destination)
+            add(self._anchor, "origin_anchor", self.origin)
+        else:
+            add(self._anchor, "destination_anchor", self.destination)
+        return stops
+
+    def _simulate_day_stops(
+        self, day: int, stops: list[dict], day_start: int
     ) -> tuple[list[dict], list[dict], int | None, int, bool, list[str]]:
-        stops = self._day_stops(day, day_pois)
         legs = [
             self._leg(f"D{day}-L{i + 1}", a, b) for i, (a, b) in enumerate(pairwise(stops))
         ]
@@ -500,6 +621,12 @@ class _ScheduleContext:
                 clock += stop["visit_minutes"]
             stop["departure_time"] = clock
         return stops, legs, clock, travel, missing_duration, day_missing_legs
+
+    def _simulate_day(
+        self, day: int, day_pois: list[CatalogPoi], day_start: int
+    ) -> tuple[list[dict], list[dict], int | None, int, bool, list[str]]:
+        stops = self._day_stops(day, day_pois)
+        return self._simulate_day_stops(day, stops, day_start)
 
     def _fits_day_constraints(
         self, end_clock: int | None, travel: int, day_end: int
@@ -772,6 +899,90 @@ class _ScheduleContext:
             explanations=self.explanations,
         )
 
+    def build_from_day_specs(
+        self, day_specs: list[list[PlannedPoiSpec]]
+    ) -> TimelineScheduleResult:
+        """Build a TimelineScheduleResult directly from explicit per-day PlannedPoiSpec lists."""
+        if not self.ranked_pois:
+            return self.build()
+
+        constraints = self.request.constraints
+        day_start = to_minutes(constraints.day_start)
+        day_end = to_minutes(constraints.day_end)
+        total_days = min(5, max(1, len(day_specs))) if day_specs else self.request.days
+        normalized_specs = day_specs[:5] if day_specs else [[] for _ in range(self.request.days)]
+
+        days: list[ItineraryDayV2] = []
+        missing_legs: list[str] = []
+        empty_days: list[str] = []
+        all_travel: list[int | None] = []
+        scheduled_ids: set[str] = set()
+
+        for day in range(1, total_days + 1):
+            specs_for_day = normalized_specs[day - 1]
+            if not specs_for_day:
+                empty_days.append(f"D{day}")
+            for spec in specs_for_day:
+                if spec.catalog_poi is not None:
+                    self.scheduled_pois.append(spec.catalog_poi)
+                    scheduled_ids.add(spec.catalog_poi.poi_id)
+
+            stops = self._day_stops_from_specs(day, total_days, specs_for_day)
+            stops, legs, end_clock, travel, missing_duration, day_missing = (
+                self._simulate_day_stops(day, stops, day_start)
+            )
+            missing_legs.extend(day_missing)
+            all_travel.append(None if missing_duration else travel)
+            self._check_day(day, end_clock, travel, day_end)
+            days.append(self._to_day(day, stops, legs))
+
+        self.dropped_poi_ids = [
+            p.poi_id for p in self.ranked_pois if p.poi_id not in scheduled_ids
+        ]
+        self.travel_minutes_upper = None if None in all_travel else sum(all_travel)
+        self._report_gaps(missing_legs, empty_days, [])
+
+        interests = set(self.request.interests)
+        chosen = self.scheduled_pois if days else []
+        interest_match = (
+            1.0
+            if not interests or not chosen
+            else round(sum(1 for p in chosen if interests & set(p.categories)) / len(chosen), 3)
+        )
+
+        if self.violations:
+            feasibility: Literal["feasible", "unverified", "infeasible"] = "infeasible"
+        elif self.unknowns or missing_legs:
+            feasibility = "unverified"
+        else:
+            feasibility = "feasible"
+
+        status: Literal["complete", "partial", "no_data"] = (
+            "partial" if missing_legs or empty_days else "complete"
+        )
+
+        return TimelineScheduleResult(
+            origin=self.origin,
+            destination=self.destination,
+            same_place=self.same_place,
+            transport=self.transport,
+            poi_registry=self.poi_registry,
+            ranked_pois=self.ranked_pois,
+            scheduled_pois=self.scheduled_pois,
+            dropped_poi_ids=self.dropped_poi_ids,
+            days=days,
+            travel_minutes_upper=self.travel_minutes_upper,
+            interest_match=interest_match,
+            feasibility=feasibility,
+            status=status,
+            source_ids=self.source_ids,
+            assumptions=list(self.assumptions.values()),
+            warnings=self.warnings,
+            violations=self.violations,
+            unknowns=self.unknowns,
+            explanations=self.explanations,
+        )
+
 
 class TimelineValidator:
     """Independent deterministic validator for itinerary timelines (docs/srs/trip-domain-v1.md)."""
@@ -961,6 +1172,26 @@ class TimelineValidator:
                                 "lượng tham quan.",
                             )
                         )
+                    if s.kind == "poi" and s.opening_hours:
+                        opening = parse_opening_hours(s.opening_hours)
+                        if opening is not None:
+                            open_m, close_m = opening
+                            if arr_m < open_m or dep_m > close_m:
+                                violations.append(
+                                    Violation(
+                                        code="POI_OUTSIDE_OPENING_HOURS",
+                                        affected_refs=[s.stop_id],
+                                        observed={
+                                            "arrival_time": s.arrival_time,
+                                            "departure_time": s.departure_time,
+                                        },
+                                        limit={"opening_hours": s.opening_hours},
+                                        message=(
+                                            f"Điểm tham quan {s.stop_id} nằm ngoài giờ mở cửa "
+                                            f"({s.opening_hours})."
+                                        ),
+                                    )
+                                )
 
             # Check break references and minimum daily break
             has_pois = any(s.kind == "poi" for s in day.stops)
@@ -1135,3 +1366,54 @@ class TimelineValidator:
                 budget_upper_vnd=budget_upper_vnd,
             ),
         )
+
+
+REPAIR_INVARIANT_CODES = frozenset(
+    {
+        "DAY_COUNT_MISMATCH",
+        "ORIGIN_ANCHOR_MISSING",
+        "RETURN_ANCHOR_MISSING",
+        "DESTINATION_ANCHOR_MISSING",
+        "STAY_ANCHOR_DISCONTINUITY",
+        "STOP_ID_DUPLICATE",
+        "POI_VISIT_RANGE_CHANGED",
+        "POI_VISIT_DURATION_OUT_OF_RANGE",
+        "POI_OUTSIDE_OPENING_HOURS",
+        "CLOCK_OVERLAP_OR_GAP",
+        "LEG_SEQUENCE_INVALID",
+        "BREAK_REFERENCE_INVALID",
+        "DAILY_BREAK_MINIMUM_UNMET",
+    }
+)
+
+
+def check_repair_invariants(
+    request: PlanRequestV2,
+    resolved_locations: ResolvedLocationsV2,
+    days: list[ItineraryDayV2],
+    *,
+    poi_registry: dict[str, MinuteRange] | None = None,
+) -> RepairInvariantsResult:
+    """Verify hard repair invariants (SCRUM-28):
+
+    1. Preserves requested day count within 1..5.
+    2. Preserves round-trip / one-way and overnight stay anchors.
+    3. Respects POI opening hours when provided.
+    4. Keeps every POI dwell strictly positive (`min_dwell_min > 0`) inside locked `poi_registry`.
+    5. Produces zero timeline overlaps (`CLOCK_OVERLAP_OR_GAP`) or broken leg/break references.
+    """
+    validation = TimelineValidator().validate(
+        request,
+        resolved_locations,
+        days,
+        poi_registry=poi_registry,
+    )
+    invariant_violations = [
+        v for v in validation.violations if v.code in REPAIR_INVARIANT_CODES
+    ]
+    codes = tuple(dict.fromkeys(v.code for v in invariant_violations))
+    return RepairInvariantsResult(
+        passed=not invariant_violations,
+        violated_codes=codes,
+        violations=invariant_violations,
+    )

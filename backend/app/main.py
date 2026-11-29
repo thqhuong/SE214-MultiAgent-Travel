@@ -7,7 +7,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.agents.coordinator_v2 import CoordinatorPlanServiceV2, RAGRetrieverPortV2
+from app.agents.coordinator_v2 import (
+    CoordinatorPlanServiceV2,
+    LLMPlannerPortV2,
+    RAGRetrieverPortV2,
+)
 from app.agents.draft_plan_v2 import PlanBuilderV2
 from app.agents.planning_graph import PlanService
 from app.api import v2
@@ -34,6 +38,7 @@ def create_app(
     catalog_v2: PlaceCatalog | None = None,
     plan_builder_v2: PlanBuilderV2 | None = None,
     admission_v2: PlanAdmissionController | None = None,
+    llm_planner: LLMPlannerPortV2 | None = None,
     rag_retriever: RAGRetrieverPortV2 | None = None,
 ) -> FastAPI:
     """plan_builder_v2 lets the Coordinator flow replace the draft builder without route changes."""
@@ -76,6 +81,7 @@ def create_app(
     )
     app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(
         catalog_v2,
+        llm_planner=llm_planner,
         rag_retriever=active_rag,
     )
     app.state.admission_v2 = admission_v2 or PlanAdmissionController(max_concurrent_plans=2)
