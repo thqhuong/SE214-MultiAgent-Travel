@@ -112,16 +112,23 @@ def _load(name: str) -> dict:
 
 
 class FixtureCatalog:
-    """Deterministic development catalog backed by app/data/dev_fixture."""
+    """Deterministic development catalog backed by app/data/dev_fixture (or a custom dir)."""
 
     data_mode = "fixture"
 
-    def __init__(self) -> None:
-        places = _load("places.json")
+    def __init__(self, *, fixture_dir: Path | None = None) -> None:
+        if fixture_dir is None:
+            places = _load("places.json")
+            pois_data = _load("pois.json")
+            routes = _load("routes.json")
+        else:
+            places = json.loads((fixture_dir / "places.json").read_text(encoding="utf-8"))
+            pois_data = json.loads((fixture_dir / "pois.json").read_text(encoding="utf-8"))
+            routes = json.loads((fixture_dir / "routes.json").read_text(encoding="utf-8"))
+
         self._places: dict[str, dict] = {p["place_id"]: p for p in places["places"]}
         self._outside = {normalize(name) for name in places["outside_vietnam"]}
-        self._pois = _load("pois.json")["pois_by_place"]
-        routes = _load("routes.json")
+        self._pois = pois_data["pois_by_place"]
         self._intercity: dict[tuple[str, str, str], dict] = {}
         for route in routes["intercity"]:
             self._intercity[(route["from"], route["to"], route["mode"])] = route

@@ -8,6 +8,7 @@ import { mockFixtures } from '../fixtures';
 
 export type MockScenario =
   | 'complete_feasible'
+  | 'complete_feasible_2d2p'
   | 'partial_unverified'
   | 'infeasible_budget'
   | 'infeasible_time'
@@ -19,7 +20,9 @@ export type MockScenario =
   | 'error_503_unavailable'
   | 'error_503_resource_budget'
   | 'error_504_timeout'
-  | 'error_500_internal';
+  | 'error_500_internal'
+  | 'race_slow'
+  | 'race_fast';
 
 export interface CapabilitiesResponse {
   status: string;
@@ -37,12 +40,56 @@ export interface CapabilitiesResponse {
 
 class PlanService {
   private apiBaseUrl: string;
-  private useMock: boolean = (import.meta as any).env?.VITE_USE_MOCK !== 'false';
+  private useMock: boolean = false;
   private currentScenario: MockScenario = 'complete_feasible';
   private mockDelayMs: number = 1800; // Simulate agent planning latency
 
   constructor() {
-    this.apiBaseUrl = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:8000';
+    const envUrl = (import.meta as any).env?.VITE_API_BASE_URL;
+    // If explicitly set, strip trailing slash. If empty/unset, use empty string to leverage Vite proxy (/api)
+    this.apiBaseUrl = envUrl ? envUrl.replace(/\/+$/, '') : '';
+
+    const defaultSource = (import.meta as any).env?.VITE_DEFAULT_DATA_SOURCE;
+    if (defaultSource === 'backend') {
+      this.useMock = false;
+    } else if (defaultSource === 'mock') {
+      this.useMock = true;
+    }
+
+    const useMockEnv = (import.meta as any).env?.VITE_USE_MOCK;
+    if (useMockEnv === 'false') {
+      this.useMock = false;
+    } else if (useMockEnv === 'true') {
+      this.useMock = true;
+    }
+  }
+
+  public setApiBaseUrl(url: string): void {
+    this.apiBaseUrl = url.trim().replace(/\/+$/, '');
+  }
+
+  public getApiBaseUrl(): string {
+    return this.apiBaseUrl;
+  }
+
+  /**
+   * Health check and capabilities handshake with Backend
+   */
+  public async checkBackendHealth(signal?: AbortSignal): Promise<{ ok: boolean; message: string; dataMode?: string }> {
+    try {
+      const url = `${this.apiBaseUrl}/api/v2/capabilities`;
+      const timeoutSignal = AbortSignal.timeout(4000);
+      const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+      const res = await fetch(url, { method: 'GET', signal: requestSignal });
+      if (!res.ok) {
+        return { ok: false, message: `Backend phản hồi mã HTTP ${res.status}` };
+      }
+      const data = await res.json();
+      return { ok: true, message: 'Backend sẵn sàng', dataMode: data.data_mode };
+    } catch (err: any) {
+      if (signal?.aborted) return { ok: false, message: 'Đã hủy kiểm tra backend' };
+      return { ok: false, message: err?.message || 'Không thể kết nối Backend' };
+    }
   }
 
   public setUseMock(useMock: boolean): void {
@@ -96,9 +143,14 @@ class PlanService {
       };
     }
 
-    const res = await fetch(`${this.apiBaseUrl}/api/v2/capabilities`);
+    let res: Response;
+    try {
+      res = await fetch(`${this.apiBaseUrl}/api/v2/capabilities`);
+    } catch (networkErr: any) {
+      throw new Error(`Không thể kết nối Backend (${this.apiBaseUrl || 'proxy'}): ${networkErr?.message || 'Lỗi mạng'}`);
+    }
     if (!res.ok) {
-      throw new Error(`Failed to fetch capabilities: ${res.statusText}`);
+      throw new Error(`Lỗi từ backend: ${res.status} ${res.statusText}`);
     }
     return res.json();
   }
@@ -124,7 +176,12 @@ class PlanService {
       return mockPlaces.filter(p => p.name.toLowerCase().includes(q) || p.province.toLowerCase().includes(q));
     }
 
-    const res = await fetch(`${this.apiBaseUrl}/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`);
+    let res: Response;
+    try {
+      res = await fetch(`${this.apiBaseUrl}/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`);
+    } catch (networkErr: any) {
+      throw new Error(`Không thể kết nối tìm kiếm địa danh: ${networkErr?.message || 'Lỗi mạng'}`);
+    }
     if (!res.ok) {
       throw new Error(`Place search failed: ${res.statusText}`);
     }
@@ -143,27 +200,57 @@ class PlanService {
     const scenario = overrideScenario || this.currentScenario;
 
     if (this.useMock) {
-      // Simulate network / processing delay with cancellation support
+      const isSlowRaceProbe = scenario === 'race_slow';
+      const delayMs = isSlowRaceProbe ? 4000 : scenario === 'race_fast' ? 100 : this.mockDelayMs;
+
+      // The slow race probe deliberately ignores abort so the App sequence guard
+      // can be exercised when a newer response wins first.
       await new Promise<void>((resolve, reject) => {
-        if (signal?.aborted) {
+        if (signal?.aborted && !isSlowRaceProbe) {
           reject(new DOMException('Yêu cầu đã bị hủy', 'AbortError'));
           return;
         }
 
         const timer = setTimeout(() => {
+          signal?.removeEventListener('abort', abortRequest);
           resolve();
-        }, this.mockDelayMs);
+        }, delayMs);
 
-        signal?.addEventListener('abort', () => {
+        const abortRequest = () => {
           clearTimeout(timer);
           reject(new DOMException('Yêu cầu đã bị hủy', 'AbortError'));
-        });
+        };
+        if (!isSlowRaceProbe) signal?.addEventListener('abort', abortRequest, { once: true });
       });
 
       switch (scenario) {
+        case 'race_slow':
+        case 'race_fast': {
+          const raceResult: PlanResponse = {
+            ...mockFixtures.responses.completeFeasible,
+            request_id: `interaction-${scenario}-${Date.now()}`,
+            generated_at: new Date().toISOString(),
+            resolved_locations: {
+              ...mockFixtures.responses.completeFeasible.resolved_locations,
+              destination: {
+                ...mockFixtures.responses.completeFeasible.resolved_locations.destination,
+                name: scenario === 'race_fast' ? 'Kết quả mới (race_fast)' : 'Kết quả cũ (race_slow)',
+              },
+            },
+          };
+          return raceResult;
+        }
+
         case 'complete_feasible':
           return {
             ...mockFixtures.responses.completeFeasible,
+            request_id: `req-${Date.now()}`,
+            generated_at: new Date().toISOString(),
+          };
+
+        case 'complete_feasible_2d2p':
+          return {
+            ...mockFixtures.responses.completeFeasible2d2p,
             request_id: `req-${Date.now()}`,
             generated_at: new Date().toISOString(),
           };
@@ -225,23 +312,99 @@ class PlanService {
       }
     }
 
-    // Live API call
-    const res = await fetch(`${this.apiBaseUrl}/api/v2/plans`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(request),
-      signal,
-    });
+    // Live API call with robust fail-honest network error handling
+    let res: Response;
+    const timeoutSignal = AbortSignal.timeout(95_000);
+    const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    try {
+      res = await fetch(`${this.apiBaseUrl}/api/v2/plans`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+        signal: requestSignal,
+      });
+    } catch (networkErr: any) {
+      if (signal?.aborted) {
+        throw networkErr;
+      }
+      if (timeoutSignal.aborted) {
+        throw {
+          status: 504,
+          data: {
+            request_id: `err-${Date.now()}`,
+            error: {
+              code: 'REQUEST_DEADLINE_EXCEEDED',
+              message: 'Backend chưa trả kết quả trong thời hạn chờ 95 giây. Bạn có thể gửi lại yêu cầu.',
+              retryable: true,
+              details: null,
+            },
+          },
+        } as ApiError;
+      }
+      const apiErr: ApiError = {
+        status: 0,
+        data: {
+          request_id: `err-${Date.now()}`,
+          error: {
+            code: 'PROVIDER_UNAVAILABLE',
+            message: `Không thể kết nối tới Backend tại '${this.apiBaseUrl || 'cùng host (proxy)'}'. Vui lòng kiểm tra xem máy chủ backend đã khởi động chưa.`,
+            retryable: true,
+            details: { original_error: networkErr.message },
+          },
+        },
+      };
+      throw apiErr;
+    }
 
-    const body = await res.json();
+    let body: any;
+    try {
+      body = await res.json();
+    } catch {
+      if (signal?.aborted) throw new DOMException('Yêu cầu đã bị hủy', 'AbortError');
+      if (timeoutSignal.aborted) {
+        throw {
+          status: 504,
+          data: {
+            request_id: `err-${Date.now()}`,
+            error: {
+              code: 'REQUEST_DEADLINE_EXCEEDED',
+              message: 'Backend chưa trả kết quả trong thời hạn chờ 95 giây. Bạn có thể gửi lại yêu cầu.',
+              retryable: true,
+              details: null,
+            },
+          },
+        } as ApiError;
+      }
+      const apiErr: ApiError = {
+        status: res.status,
+        data: {
+          request_id: `err-${Date.now()}`,
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: `Backend phản hồi không phải định dạng JSON (mã HTTP ${res.status}).`,
+            retryable: true,
+            details: null,
+          },
+        },
+      };
+      throw apiErr;
+    }
+
     if (!res.ok) {
       const retryAfterHeader = res.headers.get('Retry-After');
       const retryAfterSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) || undefined : undefined;
+      const errorData = body as ErrorEnvelope;
+      if (retryAfterSeconds && errorData?.error) {
+        errorData.error.details = {
+          ...(errorData.error.details || {}),
+          retry_after_seconds: retryAfterSeconds,
+        };
+      }
       const apiErr: ApiError = {
         status: res.status,
-        data: body as ErrorEnvelope,
+        data: errorData,
         retryAfterSeconds,
       };
       throw apiErr;

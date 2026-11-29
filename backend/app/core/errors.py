@@ -13,6 +13,7 @@ class ApiError(Exception):
         retryable: bool = False,
         details: dict[str, Any] | None = None,
         retry_after: int | None = None,
+        retry_after_seconds: int | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -20,8 +21,10 @@ class ApiError(Exception):
         self.message = message
         self.retryable = retryable
         self.details = details or {}
+        effective_retry = retry_after if retry_after is not None else retry_after_seconds
         # Seconds for the Retry-After header; only set when the wait is actually known.
-        self.retry_after = retry_after
+        self.retry_after = effective_retry
+        self.retry_after_seconds = effective_retry
 
     @property
     def headers(self) -> dict[str, str]:
@@ -94,26 +97,29 @@ class RequestDeadlineExceeded(ApiError):
 class ResourceBudgetExhausted(ApiError):
     """A per-request cap was reached; caps are never raised silently."""
 
-    def __init__(self, resource: str, limit: int) -> None:
+    def __init__(self, resource: str | None = None, limit: int | None = None) -> None:
+        details = {"resource": resource, "limit": limit} if resource is not None and limit is not None else {}
         super().__init__(
             503,
             "RESOURCE_BUDGET_EXHAUSTED",
             "Yêu cầu đã dùng hết giới hạn tài nguyên trước khi đủ dữ liệu để lập lịch.",
             retryable=False,
-            details={"resource": resource, "limit": limit},
+            details=details,
         )
 
 
 class RequestLimitReached(ApiError):
     """Admission control: too many plans running on this instance."""
 
-    def __init__(self, retry_after: int) -> None:
+    def __init__(self, retry_after: int | None = None, *, retry_after_seconds: int = 5) -> None:
+        seconds = retry_after if retry_after is not None else retry_after_seconds
         super().__init__(
             429,
             "REQUEST_LIMIT_REACHED",
             "Máy chủ đang xử lý tối đa số lịch trình cùng lúc. Vui lòng thử lại sau ít giây.",
             retryable=True,
-            retry_after=retry_after,
+            details={"retry_after_seconds": seconds},
+            retry_after=seconds,
         )
 
 

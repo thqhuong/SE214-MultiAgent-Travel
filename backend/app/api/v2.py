@@ -53,7 +53,7 @@ def capabilities(request: Request) -> CapabilitiesResponse:
         checked_at=datetime.now(UTC),
         intercity_modes=intercity,
         local_modes=local,
-        providers=request.app.state.provider_statuses,
+        providers=getattr(request.app.state, "provider_statuses", []),
     )
 
 
@@ -76,6 +76,15 @@ def search_places(
 
 @router.post("/plans", response_model=PlanResponseV2)
 def create_plan(plan: PlanRequestV2, request: Request) -> PlanResponseV2:
-    # Admission (≤2 in flight → else 429) then one budget for the whole plan, never reset.
-    with request.app.state.admission.admit(), request_scope():
+    # Admission (<= 2 in flight -> else 429) then one budget for the whole plan, never reset.
+    admission = getattr(request.app.state, "admission", None) or getattr(
+        request.app.state, "admission_v2", None
+    )
+    if admission is not None:
+        slot = admission.admit() if hasattr(admission, "admit") else admission.acquire_slot()
+        with slot, request_scope():
+            return request.app.state.plan_builder_v2.plan(
+                plan, request_id=request.state.request_id
+            )
+    with request_scope():
         return request.app.state.plan_builder_v2.plan(plan, request_id=request.state.request_id)

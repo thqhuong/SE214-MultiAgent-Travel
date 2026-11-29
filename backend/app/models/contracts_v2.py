@@ -411,3 +411,42 @@ class PlanResponseV2(ApiModel):
         if self.feasibility != self.validation.feasibility:
             raise ValueError("feasibility must match validation.feasibility")
         return self
+
+
+# ---------- Internal Coordinator & Validator contracts (api-contract-v1.md §6) ----------
+
+AllowedChange = Literal[
+    "remove_optional_poi",
+    "replace_poi",
+    "adjust_visit_within_range",
+    "reorder_stops",
+    "change_stay_area",
+    "change_suggested_mode",
+]
+
+
+class RemainingBudget(ApiModel):
+    external_http_calls: NonNegativeInt = 32
+    model_calls: NonNegativeInt = 5
+    total_tokens: NonNegativeInt = 16000
+    remaining_ms: NonNegativeInt = 90000
+    repair_rounds: Annotated[int, Field(strict=True, ge=0, le=2)] = 2
+
+
+class RepairRequestV2(ApiModel):
+    candidate_id: str
+    reason_codes: list[str]
+    violations: list[Violation] = Field(default_factory=list)
+    missing_cost_ids: list[str] = Field(default_factory=list)
+    allowed_changes: list[AllowedChange] = Field(default_factory=list)
+    remaining_budget: RemainingBudget = Field(default_factory=RemainingBudget)
+
+
+class CandidatePlanV2(ApiModel):
+    candidate_id: str
+    days: list[ItineraryDayV2]
+    transport: TransportSelection
+    cost_manifest: BudgetSummaryV2
+    assumptions: list[Assumption] = Field(default_factory=list)
+    source_ids: list[str] = Field(default_factory=list)
+

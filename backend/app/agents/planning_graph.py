@@ -1,10 +1,22 @@
-"""Finite Coordinator -> POI -> Planning -> Budget graph for the P1 spike."""
+"""Finite Coordinator -> POI -> Planning -> Budget graph for the P1 spike and v2 Coordinator."""
 
 from datetime import UTC, datetime
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.coordinator_v2 import (
+    BudgetAgentV2,
+    CoordinatorPlanServiceV2,
+    CoordinatorStateV2,
+    EvalMode,
+    LLMPlannerPortV2,
+    POIAgentV2,
+    RAGRetrieverPortV2,
+    ResourceLedgerV2,
+    candidate_fingerprint,
+    candidate_priority_key,
+)
 from app.core.providers import PlacesProvider
 from app.models.contracts import (
     BudgetItem,
@@ -20,6 +32,21 @@ from app.models.contracts import (
     TransportSummary,
     WarningRef,
 )
+
+__all__ = [
+    "BudgetAgentV2",
+    "CoordinatorPlanServiceV2",
+    "CoordinatorStateV2",
+    "EvalMode",
+    "LLMPlannerPortV2",
+    "POIAgentV2",
+    "PlanService",
+    "PlanState",
+    "RAGRetrieverPortV2",
+    "ResourceLedgerV2",
+    "candidate_fingerprint",
+    "candidate_priority_key",
+]
 
 
 class PlanState(TypedDict, total=False):
