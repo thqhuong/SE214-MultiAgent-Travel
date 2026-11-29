@@ -40,6 +40,8 @@ class CatalogPoi:
     categories: tuple[str, ...]
     visit_minutes_range: MinuteRange
     source_ids: tuple[str, ...]
+    # Public timing assumption when the range is a policy estimate, not provider evidence.
+    visit_minutes_note: str | None = None
 
 
 @dataclass(frozen=True)

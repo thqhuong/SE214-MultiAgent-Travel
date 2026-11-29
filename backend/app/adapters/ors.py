@@ -1,0 +1,279 @@
+"""HeiGIT openrouteservice (Free/Standard tier) adapter for the /api/v2 PlaceCatalog port.
+
+Endpoints on the HeiGIT API gateway: Pelias geocoding (`/pelias/v1/search`), POIs
+(`/openpoiservice/v0/pois`) and directions (`/openrouteservice/v2/directions/{profile}`).
+The old `api.openrouteservice.org` host answers 410 Gone. The key is sent as the Authorization header, never in a URL.
+Geocode and POI requests are "search" calls (≤6 per request, retries included); directions
+count only toward the 32 HTTP calls. Results are memoised in the request budget so the
+planner asking twice for the same pair does not spend quota twice.
+
+Wire shapes below follow the public ORS docs; verify them on a real key (G-04) before a
+public live demo.
+"""
+
+import math
+from datetime import UTC, datetime
+
+from app.adapters.http import ProviderHttp, json_body
+from app.core.budget import current_budget
+from app.core.catalog_v2 import (
+    INTERCITY_MODES,
+    LOCAL_MODES,
+    CatalogPoi,
+    RouteEstimate,
+    normalize,
+)
+from app.core.errors import LocationNeedsClarification
+from app.models.contracts_v2 import (
+    Capability,
+    MinuteRange,
+    ModeCapability,
+    PlaceQueryV2,
+    ResolvedPlaceV2,
+    SourceRefV2,
+)
+
+DEFAULT_BASE_URL = "https://api.heigit.org"
+GEOCODE_PATH = "/pelias/v1/search"
+POIS_PATH = "/openpoiservice/v0/pois"
+DIRECTIONS_PATH = "/openrouteservice/v2/directions"
+SOURCE_GEO = "S-ORS-GEO"
+SOURCE_POI = "S-ORS-POI"
+SOURCE_ROUTE = "S-ORS-ROUTE"
+ATTRIBUTION = "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors"
+
+# Only modes ORS really routes. Motorbike has road data but no motorbike profile.
+PROFILES = {"car": "driving-car", "walk": "foot-walking"}
+ROAD_REFERENCE_ONLY = {"motorbike"}
+
+# ORS POI category groups → contract interest tags (matched by group *name* in responses).
+POI_GROUPS = {
+    "arts_and_culture": "culture",
+    "historic": "culture",
+    "tourism": "culture",
+    "natural": "nature",
+    "sustenance": "food",
+    "leisure_and_entertainment": "relaxation",
+}
+# Group IDs from the live `{"request": "list"}` call on api.heigit.org (checked 2026-11-27).
+# An unknown ID, or more than 5 IDs (openpoiservice `maximum_categories: 5`), makes the
+# gateway answer 400. arts_and_culture (130) is left out of the filter: culture is still
+# covered by historic + tourism, and POIs that also carry it are still classified.
+MAX_POI_GROUPS = 5
+POI_GROUP_IDS_BY_NAME = {
+    "historic": 220,
+    "leisure_and_entertainment": 260,
+    "natural": 330,
+    "sustenance": 560,
+    "tourism": 620,
+}
+POI_GROUP_IDS = sorted(POI_GROUP_IDS_BY_NAME.values())
+POI_BUFFER_METERS = 2000
+POI_LIMIT = 30
+# Policy estimate (api-contract-v1 §6) when the provider has no dwell evidence.
+POLICY_VISIT_RANGE = MinuteRange(lower=30, upper=120)
+POLICY_VISIT_NOTE = (
+    "Nguồn POI không có thời lượng tham quan; dùng khoảng ước tính chính sách 30–120 phút."
+)
+GEO_SIZE = 10
+
+
+def _capability(mode: str) -> Capability:
+    if mode in PROFILES:
+        return "supported"
+    return "road_reference_only" if mode in ROAD_REFERENCE_ONLY else "unavailable"
+
+
+def _loose(text: str) -> str:
+    """Pelias spells provinces unaccented and sometimes joined ("Hanoi"); compare without spaces."""
+    return normalize(text).replace(" ", "")
+
+
+class OrsCatalog:
+    data_mode = "live"
+
+    def __init__(self, http: ProviderHttp, *, base_url: str = DEFAULT_BASE_URL) -> None:
+        self.http = http
+        self.base_url = base_url.rstrip("/")
+
+    # --- capabilities ---
+
+    def capabilities(self) -> tuple[list[ModeCapability], list[ModeCapability]]:
+        return (
+            [ModeCapability(mode=m, capability=_capability(m)) for m in INTERCITY_MODES],
+            [ModeCapability(mode=m, capability=_capability(m)) for m in LOCAL_MODES],
+        )
+
+    # --- places ---
+
+    def _geocode(self, text: str, size: int) -> list[ResolvedPlaceV2]:
+        response = self.http.request(
+            "search",
+            "GET",
+            f"{self.base_url}{GEOCODE_PATH}",
+            params={"text": text, "boundary.country": "VN", "size": size},
+        )
+        places: list[ResolvedPlaceV2] = []
+        seen: set[tuple[str, str]] = set()
+        cache = current_budget().cache
+        for feature in json_body(response).get("features", []):
+            props = feature.get("properties", {})
+            coords = feature.get("geometry", {}).get("coordinates")
+            # The HeiGIT gateway sends only `country_a` ("VNM"); older Pelias also sent country_code.
+            country = (props.get("country_code") or props.get("country_a") or "").upper()
+            if country not in ("VN", "VNM") or not coords:
+                continue
+            name = props.get("name")
+            province = props.get("region") or props.get("macroregion") or name
+            if not name:
+                continue
+            key = (normalize(name), normalize(province))
+            if key in seen:  # dedup: Pelias often returns the same locality from two layers
+                continue
+            seen.add(key)
+            place = ResolvedPlaceV2(
+                place_id=f"ORS:{props.get('gid') or props.get('id') or name}",
+                name=name,
+                province=province,
+                coordinates=(float(coords[0]), float(coords[1])),
+                source_ids=[SOURCE_GEO],
+            )
+            cache[("place", place.place_id)] = place
+            places.append(place)
+        return places
+
+    def search(self, query: str, *, limit: int) -> list[ResolvedPlaceV2]:
+        return self._geocode(query, limit)
+
+    def resolve(self, query: PlaceQueryV2, *, field: str) -> ResolvedPlaceV2:
+        text = f"{query.query}, {query.province}" if query.province else query.query
+        places = self._geocode(text, GEO_SIZE)
+        needle = _loose(query.query)
+        exact = [p for p in places if _loose(p.name) == needle]
+        if query.province:
+            province = _loose(query.province)
+            exact = [p for p in exact if _loose(p.province) == province]
+        if len(exact) == 1:
+            return exact[0]
+        # boundary.country=VN means "no hit" may also be a foreign place; either way the user
+        # must clarify. Never auto-pick the first fuzzy hit.
+        suggestions = [
+            {"query": p.name, "province": p.province, "label": f"{p.name}, {p.province}"}
+            for p in (exact or places)[:5]
+        ]
+        raise LocationNeedsClarification(field, query.query, suggestions)
+
+    # --- POIs and routes ---
+
+    def _coordinates(self, place_id: str) -> tuple[float, float] | None:
+        place = current_budget().cache.get(("place", place_id))
+        return place.coordinates if place else None
+
+    def list_pois(self, place_id: str) -> list[CatalogPoi]:
+        center = self._coordinates(place_id)
+        if center is None:
+            return []
+        response = self.http.request(
+            "search",
+            "POST",
+            f"{self.base_url}{POIS_PATH}",
+            json={
+                "request": "pois",
+                "geometry": {
+                    "geojson": {"type": "Point", "coordinates": list(center)},
+                    "buffer": POI_BUFFER_METERS,
+                },
+                "filters": {"category_group_ids": POI_GROUP_IDS},
+                "limit": POI_LIMIT,
+            },
+        )
+        body = json_body(response)
+        collections = body if isinstance(body, list) else [body]
+        pois: list[CatalogPoi] = []
+        seen: set[str] = set()
+        for collection in collections:
+            for feature in collection.get("features", []):
+                poi = self._to_poi(feature)
+                if poi and normalize(poi.name) not in seen:
+                    seen.add(normalize(poi.name))
+                    pois.append(poi)
+        return pois
+
+    @staticmethod
+    def _to_poi(feature: dict) -> CatalogPoi | None:
+        props = feature.get("properties", {})
+        name = (props.get("osm_tags") or {}).get("name")
+        coords = feature.get("geometry", {}).get("coordinates")
+        if not name or not coords:
+            return None
+        groups = {c.get("category_group") for c in (props.get("category_ids") or {}).values()}
+        categories = tuple(sorted({POI_GROUPS[g] for g in groups if g in POI_GROUPS}))
+        return CatalogPoi(
+            poi_id=f"ORS-POI:{props.get('osm_type', 'n')}{props.get('osm_id', name)}",
+            name=name,
+            coordinates=(float(coords[0]), float(coords[1])),
+            categories=categories,
+            visit_minutes_range=POLICY_VISIT_RANGE,
+            source_ids=(SOURCE_POI,),
+            visit_minutes_note=POLICY_VISIT_NOTE,
+        )
+
+    def _route(self, start: tuple[float, float], end: tuple[float, float], mode: str):
+        profile = PROFILES.get(mode)
+        if profile is None:
+            return None
+        cache = current_budget().cache
+        key = ("route", profile, start, end)  # directed: A→B is not assumed equal to B→A
+        if key in cache:
+            return cache[key]
+        response = self.http.request(
+            "route",
+            "POST",
+            f"{self.base_url}{DIRECTIONS_PATH}/{profile}",
+            json={"coordinates": [list(start), list(end)]},
+            # 404/400 = no routable path between the points (e.g. island without ferry data).
+            accept_status=frozenset({400, 404}),
+        )
+        estimate = None
+        if response.is_success:
+            routes = json_body(response).get("routes") or []
+            summary = routes[0].get("summary", {}) if routes else {}
+            if "duration" in summary and "distance" in summary:
+                seconds = float(summary["duration"])
+                estimate = RouteEstimate(
+                    distance_meters=round(float(summary["distance"])),
+                    duration_minutes=MinuteRange(
+                        lower=math.floor(seconds / 60), upper=math.ceil(seconds / 60)
+                    ),
+                    source_ids=(SOURCE_ROUTE,),
+                )
+        cache[key] = estimate
+        return estimate
+
+    def intercity_route(self, from_id: str, to_id: str, mode: str) -> RouteEstimate | None:
+        start, end = self._coordinates(from_id), self._coordinates(to_id)
+        if start is None or end is None:
+            return None
+        return self._route(start, end, mode)
+
+    def local_route(self, place_id: str, mode: str) -> RouteEstimate | None:
+        # The planner asks for one "typical" in-area leg without coordinates; ORS only routes
+        # concrete pairs, so report unavailable rather than invent a typical duration.
+        return None
+
+    def sources(self, source_ids: set[str]) -> list[SourceRefV2]:
+        kinds = {SOURCE_GEO: "geocoding", SOURCE_POI: "poi", SOURCE_ROUTE: "route"}
+        now = datetime.now(UTC)
+        return [
+            SourceRefV2(
+                id=source_id,
+                provider="openrouteservice",
+                kind=kinds[source_id],
+                url="https://openrouteservice.org",
+                retrieved_at=now,
+                attribution=ATTRIBUTION,
+                provenance_mode="live",
+            )
+            for source_id in sorted(source_ids)
+            if source_id in kinds
+        ]

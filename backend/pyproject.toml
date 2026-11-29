@@ -9,6 +9,7 @@ description = "SE214 travel planner API spike"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1",
+  "httpx>=0.27,<1",
   "langgraph>=1.0,<2",
   "pydantic>=2.10,<3",
   "uvicorn>=0.30,<1",
@@ -16,8 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "httpx>=0.27,<1",
-  "pytest>=8,<9",
+  "pytest>=8,<10",
   "ruff>=0.9,<1",
 ]
 

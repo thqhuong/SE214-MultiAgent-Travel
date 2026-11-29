@@ -27,6 +27,7 @@ from app.agents.coordinator_v2 import (
 from app.core.budget_v2 import CostCatalog
 from app.core.catalog_v2 import CatalogPoi, PlaceCatalog
 from app.core.errors import ResourceBudgetExhausted
+from app.core.text_model import TextModel
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
     DayScheduler,
@@ -85,6 +86,32 @@ class PlanningModelClient(Protocol):
         top_p: float = DEFAULT_TOP_P,
         max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
     ) -> ModelGenerationResult: ...
+
+
+class TextModelPlanningClient:
+    """Adapter bridging the generic TextModel port (Gemini/Disabled) into PlanningModelClient."""
+
+    def __init__(self, text_model: TextModel) -> None:
+        self.text_model = text_model
+
+    def generate_schedule(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = DEFAULT_TEMPERATURE,
+        top_p: float = DEFAULT_TOP_P,
+        max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+    ) -> ModelGenerationResult:
+        del temperature, top_p
+        prompt = f"{system_prompt}\n\n{user_prompt}"
+        res = self.text_model.generate(prompt, max_output_tokens=max_output_tokens)
+        return ModelGenerationResult(
+            raw_text=res.text,
+            input_tokens=res.input_tokens,
+            output_tokens=res.output_tokens,
+            model_name=self.text_model.name,
+        )
 
 
 # ---------- Structured Output Schema (days[], stops[], transit_legs[]) ----------

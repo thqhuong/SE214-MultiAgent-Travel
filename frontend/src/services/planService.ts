@@ -55,6 +55,13 @@ class PlanService {
     } else if (defaultSource === 'mock') {
       this.useMock = true;
     }
+
+    const useMockEnv = (import.meta as any).env?.VITE_USE_MOCK;
+    if (useMockEnv === 'false') {
+      this.useMock = false;
+    } else if (useMockEnv === 'true') {
+      this.useMock = true;
+    }
   }
 
   public setApiBaseUrl(url: string): void {

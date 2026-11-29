@@ -186,6 +186,14 @@ class ResourceLimits(ApiModel):
     max_concurrent_plans: int = 2
 
 
+class ProviderStatus(ApiModel):
+    """Whether an adapter is wired (key present). "configured" is not a quota guarantee."""
+
+    name: Literal["openrouteservice", "gemini"]
+    kinds: list[Literal["geocoding", "poi", "route", "text_model"]]
+    status: Literal["configured", "unavailable"]
+
+
 class CapabilitiesResponse(ApiModel):
     status: Literal["ok"] = "ok"
     data_mode: DataMode
@@ -194,6 +202,7 @@ class CapabilitiesResponse(ApiModel):
     intercity_modes: list[ModeCapability]
     local_modes: list[ModeCapability]
     limits: ResourceLimits = Field(default_factory=ResourceLimits)
+    providers: list[ProviderStatus] = Field(default_factory=list)
 
 
 # ---------- Plan response ----------

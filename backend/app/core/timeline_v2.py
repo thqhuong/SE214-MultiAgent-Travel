@@ -15,7 +15,7 @@ from datetime import timedelta
 from itertools import pairwise
 from typing import Literal
 
-from app.core.catalog_v2 import SOURCE_GEO, SOURCE_ROUTE, CatalogPoi, PlaceCatalog
+from app.core.catalog_v2 import SOURCE_ROUTE, CatalogPoi, PlaceCatalog
 from app.models.contracts_v2 import (
     Assumption,
     Explanation,
@@ -352,7 +352,9 @@ class _ScheduleContext:
         self.ranked_pois = ranked_pois
         self.adaptive_trim = adaptive_trim
 
-        self.source_ids: set[str] = {SOURCE_GEO}
+        self.geo_source_ids = sorted({*origin.source_ids, *destination.source_ids})
+        self.source_ids: set[str] = set(self.geo_source_ids)
+        self.data_label = "dữ liệu mẫu" if catalog.data_mode == "fixture" else "nguồn tra cứu"
         self.assumptions: dict[str, Assumption] = {}
         self.warnings: list[WarningV2] = []
         self.violations: list[Violation] = []
@@ -379,7 +381,7 @@ class _ScheduleContext:
                     "stay_area",
                     f"Khu vực lưu trú dùng tọa độ đại diện của {place.name}; chưa chọn chỗ nghỉ "
                     "thực.",
-                    [SOURCE_GEO],
+                    list(place.source_ids),
                 )
             )
         return {
@@ -402,13 +404,15 @@ class _ScheduleContext:
         dwell = self._assume(
             "A-DWELL",
             "timing",
-            "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
+            poi.visit_minutes_note
+            or "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
             list(poi.source_ids),
         )
         access = self._assume(
             "A-ACCESS",
             "access",
-            "Giả định POI tiếp cận được trong giờ đặt lịch; dữ liệu mẫu không có giờ mở cửa.",
+            f"Giả định POI tiếp cận được trong giờ đặt lịch; {self.data_label} không có giờ mở "
+            "cửa.",
             list(poi.source_ids),
         )
         return {
@@ -508,14 +512,15 @@ class _ScheduleContext:
                 f"Dành thêm {buffer} phút mỗi chặng có di chuyển; dùng cận trên thời gian tuyến.",
             )
         ]
-        if not intercity:
+        if not intercity and (route is not None or self.catalog.data_mode == "fixture"):
+            local_sources = list(route.source_ids) if route is not None else [SOURCE_ROUTE]
             assumption_ids.append(
                 self._assume(
                     "A-LOCAL-AREA",
                     "timing",
                     "Mọi chặng nội vùng trong dữ liệu mẫu dùng cùng một khoảng thời gian điển "
                     "hình của khu vực; không phải tuyến thật.",
-                    [SOURCE_ROUTE],
+                    local_sources,
                 )
             )
         leg |= {

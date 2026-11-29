@@ -16,6 +16,7 @@ from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.core.budget import current_budget
 from app.core.budget_v2 import (
     SOURCE_USER_PRICE,
     BudgetCalculationResult,
@@ -23,8 +24,13 @@ from app.core.budget_v2 import (
     CostCatalog,
     FixtureCostCatalog,
 )
-from app.core.catalog_v2 import SOURCE_GEO, CatalogPoi, PlaceCatalog
-from app.core.errors import ProviderNotConfigured, ProviderQuotaExhausted
+from app.core.catalog_v2 import CatalogPoi, PlaceCatalog
+from app.core.errors import (
+    ProviderNotConfigured,
+    ProviderQuotaExhausted,
+    ProviderTimeout,
+    ProviderUnavailable,
+)
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
     DayScheduler,
@@ -468,7 +474,12 @@ class CoordinatorPlanServiceV2:
                     ledger=ledger,
                 )
                 return {"current_schedule": schedule_res}
-            except (ProviderNotConfigured, ProviderQuotaExhausted):
+            except (
+                ProviderNotConfigured,
+                ProviderQuotaExhausted,
+                ProviderUnavailable,
+                ProviderTimeout,
+            ):
                 fallback_warning = WarningV2(
                     code="MODEL_UNAVAILABLE",
                     message="Adapter mô hình tạm thời không khả dụng; hệ thống chuyển sang bộ "
@@ -583,7 +594,7 @@ class CoordinatorPlanServiceV2:
         prev_candidate = state.get("last_candidate")
 
         candidate_id = f"CP-{attempt + 1}"
-        sources = self._collect_sources(schedule_res, budget_res)
+        sources = self._collect_sources(schedule_res, budget_res, bundle)
         assumptions = self._collect_assumptions(schedule_res, budget_res)
         explanations = list(schedule_res.explanations)
         warnings = self._collect_warnings(schedule_res, budget_res)
@@ -837,6 +848,7 @@ class CoordinatorPlanServiceV2:
 
         total = chosen.budget_result.budget.total_range_vnd
         chosen_pois = chosen.schedule_result.scheduled_pois
+        geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
         summary_exp = Explanation(
             explanation_id="E-SUMMARY",
             text=(
@@ -848,9 +860,12 @@ class CoordinatorPlanServiceV2:
                     else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
                 )
             ),
-            source_ids=[SOURCE_GEO],
+            source_ids=geo_source_ids,
         )
         explanations = [summary_exp, *chosen.explanations]
+        usage = self._merged_resource_usage(
+            ledger, repair_rounds=ledger.repair_rounds, termination_reason=termination_reason
+        )
 
         response = PlanResponseV2(
             request_id=request_id,
@@ -868,14 +883,7 @@ class CoordinatorPlanServiceV2:
             explanations=explanations,
             validation=chosen.outcome.report,
             warnings=chosen.warnings,
-            resource_usage=ResourceUsage(
-                external_http_calls=ledger.external_http_calls,
-                model_calls=ledger.model_calls,
-                total_tokens=ledger.total_tokens,
-                elapsed_ms=ledger.elapsed_ms(),
-                repair_rounds=ledger.repair_rounds,
-                termination_reason=termination_reason,
-            ),
+            resource_usage=usage,
         )
         return {"response": response}
 
@@ -892,24 +900,30 @@ class CoordinatorPlanServiceV2:
             transport=bundle.transport,
             days=[],
         )
-        source_ids = {SOURCE_GEO}
+        geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
+        source_ids = set(geo_source_ids)
         for a in budget_res.assumptions:
             source_ids.update(a.source_ids)
         sources = self._merge_sources(source_ids, budget_res.sources)
         assumptions = list(budget_res.assumptions)
-        warnings = [
-            WarningV2(
-                code="FIXTURE_DATA",
-                message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực "
-                "tiếp.",
-            ),
-            *budget_res.warnings,
+        data_label = "dữ liệu mẫu" if self.catalog.data_mode == "fixture" else "nguồn tra cứu"
+        warnings: list[WarningV2] = []
+        if self.catalog.data_mode == "fixture":
+            warnings.append(
+                WarningV2(
+                    code="FIXTURE_DATA",
+                    message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực "
+                    "tiếp.",
+                )
+            )
+        warnings.extend(budget_res.warnings)
+        warnings.append(
             WarningV2(
                 code="NO_POI_FOUND",
-                message="Không tìm thấy địa điểm có nguồn tại điểm đến trong dữ liệu mẫu.",
+                message=f"Không tìm thấy địa điểm có nguồn tại điểm đến trong {data_label}.",
                 affected_refs=[bundle.destination.place_id],
-            ),
-        ]
+            )
+        )
         outcome = self.validator.validate(
             candidate_id="CP-1",
             request=request,
@@ -933,9 +947,10 @@ class CoordinatorPlanServiceV2:
                     f"Không tìm thấy điểm tham quan có nguồn tại {bundle.destination.name} "
                     "để lập lịch trình."
                 ),
-                source_ids=[SOURCE_GEO],
+                source_ids=geo_source_ids,
             )
         ]
+        usage = self._merged_resource_usage(ledger, repair_rounds=0, termination_reason="no_data")
         return PlanResponseV2(
             request_id=request_id,
             generated_at=datetime.now(UTC),
@@ -952,22 +967,40 @@ class CoordinatorPlanServiceV2:
             explanations=explanations,
             validation=outcome.report,
             warnings=warnings,
-            resource_usage=ResourceUsage(
-                external_http_calls=ledger.external_http_calls,
-                model_calls=ledger.model_calls,
-                total_tokens=ledger.total_tokens,
-                elapsed_ms=ledger.elapsed_ms(),
-                repair_rounds=0,
-                termination_reason="no_data",
-            ),
+            resource_usage=usage,
+        )
+
+    @staticmethod
+    def _merged_resource_usage(
+        ledger: ResourceLedgerV2, *, repair_rounds: int, termination_reason: str
+    ) -> ResourceUsage:
+        req_budget = current_budget()
+        non_model_ledger_http = max(0, ledger.external_http_calls - ledger.model_calls)
+        non_model_budget_http = max(0, req_budget.external_http_calls - req_budget.model_calls)
+        merged_model_calls = max(ledger.model_calls, req_budget.model_calls)
+        merged_http_calls = non_model_ledger_http + non_model_budget_http + merged_model_calls
+        merged_tokens = max(ledger.total_tokens, req_budget.total_tokens)
+        return ResourceUsage(
+            external_http_calls=merged_http_calls,
+            model_calls=merged_model_calls,
+            total_tokens=merged_tokens,
+            elapsed_ms=ledger.elapsed_ms(),
+            repair_rounds=repair_rounds,
+            termination_reason=termination_reason,
         )
 
     def _collect_sources(
         self,
         schedule_res: TimelineScheduleResult,
         budget_res: BudgetCalculationResult,
+        bundle: POISelectionBundle | None = None,
     ) -> list[SourceRefV2]:
-        source_ids = set(schedule_res.source_ids) | {SOURCE_GEO}
+        geo_ids = (
+            {*bundle.origin.source_ids, *bundle.destination.source_ids}
+            if bundle is not None
+            else set()
+        )
+        source_ids = set(schedule_res.source_ids) | geo_ids
         for assumption in budget_res.assumptions:
             source_ids.update(assumption.source_ids)
         for item in budget_res.budget.items:

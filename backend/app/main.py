@@ -1,18 +1,24 @@
 """FastAPI entry point with explicit fixture/live separation."""
 
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.adapters.gemini import GeminiTextModel
+from app.adapters.http import ProviderHttp
+from app.adapters.ors import OrsCatalog
 from app.agents.coordinator_v2 import (
     CoordinatorPlanServiceV2,
     LLMPlannerPortV2,
     RAGRetrieverPortV2,
 )
 from app.agents.draft_plan_v2 import PlanBuilderV2
+from app.agents.llm_planner_v2 import LLMPlanningAgentV2, TextModelPlanningClient
 from app.agents.planning_graph import PlanService
 from app.api import v2
 from app.config import Settings
@@ -20,7 +26,9 @@ from app.core.admission_v2 import PlanAdmissionController
 from app.core.catalog_v2 import FixtureCatalog, PlaceCatalog, UnconfiguredLiveCatalog
 from app.core.errors import ApiError
 from app.core.providers import FixturePlacesProvider, PlacesProvider, UnconfiguredLiveProvider
+from app.core.text_model import DisabledTextModel, TextModel
 from app.models.contracts import PlanRequest, PlanResponse, SearchResponse
+from app.models.contracts_v2 import ProviderStatus
 from app.services.rag_fts5_v2 import SqliteFts5RagRetriever
 
 
@@ -40,9 +48,20 @@ def create_app(
     admission_v2: PlanAdmissionController | None = None,
     llm_planner: LLMPlannerPortV2 | None = None,
     rag_retriever: RAGRetrieverPortV2 | None = None,
+    text_model: TextModel | None = None,
 ) -> FastAPI:
-    """plan_builder_v2 lets the Coordinator flow replace the draft builder without route changes."""
+    """plan_builder_v2 lets the Coordinator flow replace the draft builder without route changes.
+
+    Live adapters are built only when their key is set; otherwise the fail-closed ports stay.
+    """
     settings = settings or Settings.from_env()
+    clients: list[httpx.Client] = []
+
+    def provider_http(name: str, headers: dict[str, str]) -> ProviderHttp:
+        client = httpx.Client(headers=headers, follow_redirects=False)
+        clients.append(client)
+        return ProviderHttp(name, client, timeout_seconds=settings.provider_timeout_seconds)
+
     if provider is None:
         provider = (
             FixturePlacesProvider()
@@ -52,24 +71,57 @@ def create_app(
     if settings.data_mode == "live" and isinstance(provider, FixturePlacesProvider):
         raise ValueError("Fixture provider cannot be used in live mode")
     if catalog_v2 is None:
-        catalog_v2 = (
-            FixtureCatalog() if settings.data_mode == "fixture" else UnconfiguredLiveCatalog()
+        if settings.data_mode == "fixture":
+            catalog_v2 = FixtureCatalog()
+        elif settings.ors_api_key:
+            catalog_v2 = OrsCatalog(
+                provider_http("openrouteservice", {"Authorization": settings.ors_api_key}),
+                base_url=settings.ors_base_url,
+            )
+        else:
+            catalog_v2 = UnconfiguredLiveCatalog()
+    if text_model is None:
+        # Fixture mode never calls live providers, so the model stays disabled there.
+        text_model = (
+            GeminiTextModel(
+                provider_http("gemini", {"x-goog-api-key": settings.gemini_api_key}),
+                model=settings.gemini_model,
+            )
+            if settings.gemini_api_key and settings.data_mode == "live"
+            else DisabledTextModel()
         )
     if settings.data_mode == "live" and isinstance(catalog_v2, FixtureCatalog):
         raise ValueError("Fixture catalog cannot be used in live mode")
 
-    app = FastAPI(title="SE214 Travel Planner API", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        for client in clients:
+            client.close()
+
+    app = FastAPI(title="SE214 Travel Planner API", version="0.1.0", lifespan=lifespan)
     if settings.allowed_origins:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=list(settings.allowed_origins),
             allow_methods=["GET", "POST"],
             allow_headers=["Content-Type"],
+            expose_headers=["X-Request-ID", "Retry-After"],
         )
     app.state.provider = provider
     app.state.service = PlanService(provider, data_mode=settings.data_mode)
     app.state.data_mode = settings.data_mode
     app.state.catalog_v2 = catalog_v2
+    app.state.text_model = text_model
+    active_llm_planner = (
+        llm_planner
+        if llm_planner is not None
+        else (
+            LLMPlanningAgentV2(catalog_v2, TextModelPlanningClient(text_model))
+            if not isinstance(text_model, DisabledTextModel)
+            else None
+        )
+    )
     active_rag = (
         rag_retriever
         if rag_retriever is not None
@@ -81,10 +133,24 @@ def create_app(
     )
     app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(
         catalog_v2,
-        llm_planner=llm_planner,
+        llm_planner=active_llm_planner,
         rag_retriever=active_rag,
     )
-    app.state.admission_v2 = admission_v2 or PlanAdmissionController(max_concurrent_plans=2)
+    controller = admission_v2 or PlanAdmissionController(max_concurrent_plans=2)
+    app.state.admission_v2 = controller
+    app.state.admission = controller
+    app.state.provider_statuses = [
+        ProviderStatus(
+            name="openrouteservice",
+            kinds=["geocoding", "poi", "route"],
+            status="configured" if isinstance(catalog_v2, OrsCatalog) else "unavailable",
+        ),
+        ProviderStatus(
+            name="gemini",
+            kinds=["text_model"],
+            status="unavailable" if isinstance(text_model, DisabledTextModel) else "configured",
+        ),
+    ]
 
     @app.middleware("http")
     async def request_identity(request: Request, call_next):
@@ -95,8 +161,7 @@ def create_app(
 
     @app.exception_handler(ApiError)
     async def api_error(request: Request, error: ApiError):
-        retry_after = getattr(error, "retry_after_seconds", None)
-        headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
+        headers = error.headers or None
         return JSONResponse(
             status_code=error.status_code,
             content=_error_body(
