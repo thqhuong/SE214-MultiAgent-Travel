@@ -82,12 +82,13 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
           httpStatus: 504,
           badgeClass: 'badge-infeasible',
           badgeText: 'Quá thời gian chờ (504)',
-          title: 'Quá thời hạn xử lý 90 giây',
-          desc: 'Quá thời gian xử lý tối đa khi kết nối các dịch vụ bản đồ bên ngoài. Bạn có thể thử lại để gửi một lượt xử lý mới.',
+          title: 'Quá thời hạn xử lý',
+          desc: error.message || 'Quá thời gian xử lý. Bạn có thể thử lại để gửi một lượt xử lý mới.',
           canRetry: true,
         };
       case 'INVALID_INPUT':
       case 'OUTSIDE_VIETNAM':
+      case 'LOCATION_AMBIGUOUS':
         return {
           httpStatus: 422,
           badgeClass: 'badge-infeasible',

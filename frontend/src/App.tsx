@@ -29,7 +29,6 @@ export const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>('FORM');
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
-  const [previousPlan, setPreviousPlan] = useState<PlanResponse | null>(null);
 
   // Recalculation & In-Context Error states (Banner on Result View)
   const [isRecalculating, setIsRecalculating] = useState<boolean>(false);
@@ -51,11 +50,32 @@ export const App: React.FC = () => {
 
   // Disambiguation modal state
   const [disambiguation, setDisambiguation] = useState<{
-    isOpen: boolean;
     query: string;
     field: 'origin' | 'destination';
     suggestions: AmbiguitySuggestion[];
+    request: PlanRequest;
+    isReplan: boolean;
   } | null>(null);
+
+  const showDisambiguation = (envelope: ErrorEnvelope | undefined, request: PlanRequest, isReplan: boolean) => {
+    const error = envelope?.error;
+    const details = error?.details;
+    if (
+      error?.code !== 'LOCATION_AMBIGUOUS' ||
+      (details?.field !== 'origin' && details?.field !== 'destination') ||
+      !details.suggestions?.length
+    ) {
+      return false;
+    }
+    setDisambiguation({
+      field: details.field,
+      query: details.ambiguous_query ?? request[details.field].query,
+      suggestions: details.suggestions,
+      request,
+      isReplan,
+    });
+    return true;
+  };
 
   /**
    * Helper to normalize field errors from backend contracts_v2 (field_errors list or single field)
@@ -115,6 +135,8 @@ export const App: React.FC = () => {
     planService.setUseMock(mode === 'mock');
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
+    setDisambiguation(null);
+    retryRequestRef.current = null;
   };
 
   /**
@@ -130,17 +152,12 @@ export const App: React.FC = () => {
     planService.setMockScenario(scenario);
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
+    setDisambiguation(null);
+    retryRequestRef.current = null;
 
     // If ambiguous scenario chosen, immediately demonstrate the disambiguation modal
     if (scenario === 'error_422_ambiguous') {
-      const ambig = mockFixtures.errors.locationAmbiguous.error;
-      const details = ambig.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
-      setDisambiguation({
-        isOpen: true,
-        query: details.ambiguous_query,
-        field: details.field,
-        suggestions: details.suggestions || [],
-      });
+      showDisambiguation(mockFixtures.errors.locationAmbiguous, currentRequest, viewMode === 'RESULT');
       return;
     }
 
@@ -192,14 +209,7 @@ export const App: React.FC = () => {
         if (seq !== requestSeqRef.current) return;
         if (err.name === 'AbortError') return;
 
-        if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
-          const details = err.data.error.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
-          setDisambiguation({
-            isOpen: true,
-            query: details.ambiguous_query,
-            field: details.field,
-            suggestions: details.suggestions || [],
-          });
+        if (err.status === 422 && showDisambiguation(err.data, reqToUse, false)) {
           setViewMode('FORM');
           return;
         }
@@ -213,11 +223,13 @@ export const App: React.FC = () => {
   /**
    * Handle initial form submission (from Page Form)
    */
-  const handleFormSubmit = async (req: PlanRequest) => {
+  const handleFormSubmit = async (req: PlanRequest, scenario = currentScenario) => {
     setCurrentRequest(req);
+    setDisambiguation(null);
     setServerBannerError(null);
     setServerFieldErrors(undefined);
     setReplanErrorEnvelope(null);
+    retryRequestRef.current = null;
 
     const seq = ++requestSeqRef.current;
     if (abortControllerRef.current) {
@@ -229,7 +241,7 @@ export const App: React.FC = () => {
     setViewMode('LOADING');
 
     try {
-      const res = await planService.generatePlan(req, currentScenario, controller.signal);
+      const res = await planService.generatePlan(req, scenario, controller.signal);
       if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setViewMode('RESULT');
@@ -240,14 +252,7 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
-        const details = err.data.error.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
-        setDisambiguation({
-          isOpen: true,
-          query: details.ambiguous_query,
-          field: details.field,
-          suggestions: details.suggestions || [],
-        });
+      if (err.status === 422 && showDisambiguation(err.data, req, false)) {
         setViewMode('FORM');
         return;
       }
@@ -276,11 +281,11 @@ export const App: React.FC = () => {
   /**
    * Handle recalculation (Replan) with 100% retention of previous plan on failure
    */
-  const handleReplan = async (updatedRequest: PlanRequest) => {
+  const handleReplan = async (updatedRequest: PlanRequest, scenario = currentScenario) => {
     setIsEditDrawerOpen(false); // Close drawer smoothly
+    setDisambiguation(null);
     setIsRecalculating(true);
     setReplanErrorEnvelope(null);
-    setPreviousPlan(currentPlan); // Backup previous plan
     retryRequestRef.current = updatedRequest;
 
     const seq = ++requestSeqRef.current;
@@ -291,7 +296,7 @@ export const App: React.FC = () => {
     abortControllerRef.current = controller;
 
     try {
-      const res = await planService.generatePlan(updatedRequest, currentScenario, controller.signal);
+      const res = await planService.generatePlan(updatedRequest, scenario, controller.signal);
       if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setCurrentRequest(updatedRequest);
@@ -302,15 +307,8 @@ export const App: React.FC = () => {
       setIsRecalculating(false);
       if (err.name === 'AbortError') return;
 
-      if (err.status === 422 && err.data?.error?.code === 'LOCATION_AMBIGUOUS') {
-        const details = err.data.error.details as { field: 'origin' | 'destination'; ambiguous_query: string; suggestions: AmbiguitySuggestion[] };
-        setDisambiguation({
-          isOpen: true,
-          query: details.ambiguous_query,
-          field: details.field,
-          suggestions: details.suggestions || [],
-        });
-        return;
+      if (err.status === 422) {
+        showDisambiguation(err.data, updatedRequest, true);
       }
 
       // Per Thu An UX invariant: Retain 100% of previous result, display banner with Retry & Dismiss!
@@ -340,6 +338,7 @@ export const App: React.FC = () => {
     requestSeqRef.current++;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    retryRequestRef.current = null;
     setIsRecalculating(false);
     if (currentPlan) {
       setViewMode('RESULT');
@@ -354,26 +353,23 @@ export const App: React.FC = () => {
   const handleSuggestionSelect = (suggestion: AmbiguitySuggestion) => {
     if (!disambiguation) return;
 
-    const baseRequest = retryRequestRef.current || currentRequest;
     const updatedRequest: PlanRequest = {
-      ...baseRequest,
+      ...disambiguation.request,
       [disambiguation.field]: {
         query: suggestion.query,
         province: suggestion.province,
       },
     };
 
-    setDisambiguation(null);
-    setCurrentRequest(updatedRequest);
-
-    // After resolving ambiguity, continue with feasible plan
-    setCurrentScenario('complete_feasible');
-    planService.setMockScenario('complete_feasible');
-
-    if (viewMode === 'RESULT') {
-      handleReplan(updatedRequest);
+    const scenario = 'complete_feasible';
+    if (dataSourceMode === 'mock') {
+      setCurrentScenario(scenario);
+      planService.setMockScenario(scenario);
+    }
+    if (disambiguation.isReplan) {
+      handleReplan(updatedRequest, scenario);
     } else {
-      handleFormSubmit(updatedRequest);
+      handleFormSubmit(updatedRequest, scenario);
     }
   };
 
@@ -381,6 +377,8 @@ export const App: React.FC = () => {
     requestSeqRef.current++;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
+    retryRequestRef.current = null;
+    setDisambiguation(null);
     setIsRecalculating(false);
     setViewMode('FORM');
     setReplanErrorEnvelope(null);
@@ -483,7 +481,7 @@ export const App: React.FC = () => {
       />
 
       {/* Disambiguation Modal (Thu An UX Specification) */}
-      {disambiguation && disambiguation.isOpen && (
+      {disambiguation && (
         <DisambiguationModal
           query={disambiguation.query}
           field={disambiguation.field}
