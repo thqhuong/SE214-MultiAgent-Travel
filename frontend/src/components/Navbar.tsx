@@ -1,12 +1,9 @@
 import React from 'react';
-import { MockScenario } from '../services/planService';
+import { BackendConnection, MockScenario } from '../services/planService';
 import { Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 
-export interface BackendStatus {
+export interface BackendStatus extends BackendConnection {
   isChecking: boolean;
-  isOnline: boolean;
-  message: string;
-  dataMode?: string;
 }
 
 interface NavbarProps {
@@ -70,13 +67,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Loader2 size={12} className="animate-spin" />
                   Đang kiểm tra...
                 </span>
-              ) : backendStatus.isOnline ? (
+              ) : backendStatus.state === 'ready' ? (
                 <span
                   className="badge badge-feasible"
                   style={{ fontSize: '0.75rem', cursor: 'default' }}
                   title={`Backend đang hoạt động ở chế độ: ${backendStatus.dataMode || 'v2'}`}
                 >
                   ● Backend: Sẵn sàng ({backendStatus.dataMode || 'v2'})
+                </span>
+              ) : backendStatus.state === 'limited' ? (
+                <span className="badge badge-unverified" style={{ fontSize: '0.75rem' }} title={backendStatus.message}>
+                  ▲ Backend: Thiếu dữ liệu tuyến ({backendStatus.dataMode})
                 </span>
               ) : (
                 <span
@@ -93,7 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 className="btn-ghost"
                 onClick={onRefreshBackendStatus}
-                title="Kiểm tra lại kết nối backend (port 8000)"
+                title="Kiểm tra lại kết nối backend"
                 aria-label="Kiểm tra lại kết nối backend"
                 style={{ padding: '6px 8px', fontSize: '12px' }}
               >

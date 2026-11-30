@@ -3,7 +3,7 @@
  * Designed for seamless transition from Sprint 1 (Mock) to Sprint 2 (Live API v2)
  */
 
-import { PlanRequest, PlanResponse, ErrorEnvelope, ApiError } from '../types/plan';
+import { PlanRequest, PlanResponse, ErrorEnvelope, ApiError, DataMode } from '../types/plan';
 import { mockFixtures } from '../fixtures';
 
 export type MockScenario =
@@ -25,7 +25,8 @@ export type MockScenario =
   | 'race_fast';
 
 export interface CapabilitiesResponse {
-  status: string;
+  status: 'ok';
+  data_mode: DataMode;
   checked_at: string;
   intercity_modes: Array<{ mode: string; capability: string }>;
   local_modes: Array<{ mode: string; capability: string }>;
@@ -36,6 +37,12 @@ export interface CapabilitiesResponse {
     warm_deadline_seconds: number;
     max_concurrent_plans: number;
   };
+}
+
+export interface BackendConnection {
+  state: 'ready' | 'limited' | 'offline';
+  message: string;
+  dataMode?: DataMode;
 }
 
 class PlanService {
@@ -75,20 +82,34 @@ class PlanService {
   /**
    * Health check and capabilities handshake with Backend
    */
-  public async checkBackendHealth(signal?: AbortSignal): Promise<{ ok: boolean; message: string; dataMode?: string }> {
+  public async checkBackendHealth(signal?: AbortSignal): Promise<BackendConnection> {
     try {
       const url = `${this.apiBaseUrl}/api/v2/capabilities`;
       const timeoutSignal = AbortSignal.timeout(4000);
       const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
       const res = await fetch(url, { method: 'GET', signal: requestSignal });
       if (!res.ok) {
-        return { ok: false, message: `Backend phản hồi mã HTTP ${res.status}` };
+        return { state: 'offline', message: `Backend phản hồi mã HTTP ${res.status}` };
       }
-      const data = await res.json();
-      return { ok: true, message: 'Backend sẵn sàng', dataMode: data.data_mode };
+      const data: Partial<CapabilitiesResponse> | null = await res.json();
+      if (
+        data?.status !== 'ok' ||
+        (data.data_mode !== 'fixture' && data.data_mode !== 'live') ||
+        !Array.isArray(data.intercity_modes) ||
+        !Array.isArray(data.local_modes)
+      ) {
+        return { state: 'offline', message: 'Backend trả thông tin năng lực không hợp lệ.' };
+      }
+      const hasRoutes = [...data.intercity_modes, ...data.local_modes]
+        .some(({ capability }) => capability === 'supported');
+      return {
+        state: hasRoutes ? 'ready' : 'limited',
+        message: hasRoutes ? 'Backend sẵn sàng' : 'Backend đã kết nối nhưng chưa báo phương tiện nào có dữ liệu tuyến.',
+        dataMode: data.data_mode,
+      };
     } catch (err: any) {
-      if (signal?.aborted) return { ok: false, message: 'Đã hủy kiểm tra backend' };
-      return { ok: false, message: err?.message || 'Không thể kết nối Backend' };
+      if (signal?.aborted) return { state: 'offline', message: 'Đã hủy kiểm tra backend' };
+      return { state: 'offline', message: err?.message || 'Không thể kết nối Backend' };
     }
   }
 
@@ -119,6 +140,7 @@ class PlanService {
     if (this.useMock) {
       return {
         status: 'ok',
+        data_mode: 'fixture',
         checked_at: new Date().toISOString(),
         intercity_modes: [
           { mode: 'car', capability: 'supported' },
