@@ -275,6 +275,50 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
     expect(requests).toHaveLength(1);
   });
 
+  test('Changed places discard old provinces and zero-minute constraints survive replan', async ({ page }) => {
+    const requests: PlanRequest[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/v2/plans')) {
+        requests.push(request.postDataJSON());
+      }
+    });
+    await page.goto(LIVE_URL);
+    await page.locator('input[placeholder*="Ninh Bình"]').fill('Hòa Bình');
+    await page.getByRole('button', { name: /Tùy chọn nâng cao/i }).click();
+    const minutes = (label: string) => page.getByText(label, { exact: true })
+      .locator('..').getByRole('spinbutton');
+    const bufferLabel = 'Đệm chuyển chặng (phút)';
+    const restLabel = 'Nghỉ ngơi tối thiểu/ngày (phút)';
+    await minutes(bufferLabel).fill('0');
+    await minutes(restLabel).fill('0');
+    await page.getByRole('checkbox', { name: /Tự ước tính đơn giá/i }).check();
+    for (const price of await page.getByPlaceholder(/^(Từ|Đến) \(VND\)$/).all()) {
+      await price.fill('0');
+    }
+    await page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' }).click();
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0]).toMatchObject({
+      destination: { query: 'Hòa Bình', province: null },
+      constraints: { transfer_buffer_minutes: 0, min_break_minutes_per_day: 0 },
+      price_assumptions: {
+        food_per_person_meal_vnd: { range_vnd: { lower: 0, upper: 0 } },
+        stay_per_room_night_vnd: { range_vnd: { lower: 0, upper: 0 } },
+      },
+    });
+
+    // Resolve the ambiguity through the real fixture catalog, then reopen the accepted request.
+    await page.getByRole('radio', { name: /Thành phố Hòa Bình/i }).check();
+    await page.getByRole('button', { name: 'Xác nhận chọn' }).click();
+    await expect(page.getByRole('button', { name: /Xuất hồ sơ hành trình/ })).toBeVisible();
+    await page.getByRole('button', { name: /Sửa toàn bộ điều kiện/i }).click();
+    await page.getByRole('button', { name: /Tùy chọn nâng cao/i }).click();
+    await expect(minutes(bufferLabel)).toHaveValue('0');
+    await expect(minutes(restLabel)).toHaveValue('0');
+    await page.getByRole('button', { name: 'Tính toán lại' }).click();
+    await expect.poll(() => requests.length).toBe(3);
+    expect(requests[2]).toEqual(requests[1]);
+  });
+
   test('TC-07: Sequence Guard Prevents Delayed Old Response (race_slow) from Overwriting Newer Response (race_fast)', async ({ page }) => {
     await page.goto(LIVE_URL);
     await page.getByRole('button', { name: /Dữ liệu mẫu/i }).click();
