@@ -34,6 +34,37 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
     await expect(page.getByText(/5\.020\.000/).first()).toBeVisible();
   });
 
+  test('Capabilities distinguish an unavailable catalog from a connection failure', async ({ page }) => {
+    let response: 'unavailable' | 'offline' | 'ready' = 'unavailable';
+    await page.route('**/api/v2/capabilities', async (route) => {
+      if (response === 'offline') {
+        await route.abort();
+      } else if (response === 'ready') {
+        await route.continue();
+      } else {
+        await route.fulfill({ json: {
+          status: 'ok',
+          data_mode: 'live',
+          intercity_modes: [{ mode: 'car', capability: 'unavailable' }],
+          local_modes: [{ mode: 'walk', capability: 'unavailable' }],
+        } });
+      }
+    });
+
+    await page.goto(LIVE_URL);
+    const badge = page.locator('.backend-status-container');
+    const refresh = page.getByRole('button', { name: 'Kiểm tra lại kết nối backend' });
+    await expect(badge).toContainText('Backend: Thiếu dữ liệu tuyến (live)');
+
+    response = 'offline';
+    await refresh.click();
+    await expect(badge).toContainText('Backend: Chưa kết nối');
+
+    response = 'ready';
+    await refresh.click();
+    await expect(badge).toContainText('Backend: Sẵn sàng (fixture)');
+  });
+
   test('TC-04 & TC-08: Fail-Honest on Backend 503 and Field Errors on Backend 422', async ({ page }) => {
     await page.goto(MOCK_RESPONDER_URL);
     await expect(page.locator('.backend-status-container')).toContainText('Backend: Sẵn sàng (fixture)');

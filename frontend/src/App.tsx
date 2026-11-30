@@ -21,7 +21,7 @@ export const App: React.FC = () => {
 
   const [backendStatus, setBackendStatus] = useState<BackendStatus>({
     isChecking: false,
-    isOnline: false,
+    state: 'offline',
     message: 'Chưa kiểm tra',
   });
 
@@ -94,12 +94,7 @@ export const App: React.FC = () => {
     setBackendStatus((prev) => ({ ...prev, isChecking: true }));
     const result = await planService.checkBackendHealth(controller.signal);
     if (controller.signal.aborted) return;
-    setBackendStatus({
-      isChecking: false,
-      isOnline: result.ok,
-      message: result.message,
-      dataMode: result.dataMode,
-    });
+    setBackendStatus({ ...result, isChecking: false });
   };
 
   useEffect(() => {
