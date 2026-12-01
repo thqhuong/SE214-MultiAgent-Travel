@@ -37,6 +37,18 @@ export const App: React.FC = () => {
   // Initial Submit Error states (Banner on Form View - Never lost user input!)
   const [serverBannerError, setServerBannerError] = useState<string | null>(null);
   const [serverFieldErrors, setServerFieldErrors] = useState<Record<string, string> | undefined>(undefined);
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  useEffect(() => {
+    if (!retryUntil) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+      setRetrySeconds(remaining);
+      if (remaining === 0) setRetryUntil(0);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
 
   // Edit Drawer state
   const [isEditDrawerOpen, setIsEditDrawerOpen] = useState<boolean>(false);
@@ -224,6 +236,7 @@ export const App: React.FC = () => {
    * Handle initial form submission (from Page Form)
    */
   const handleFormSubmit = async (req: PlanRequest, scenario = currentScenario) => {
+    if (dataSourceMode === 'backend' && Date.now() < retryUntil) return;
     setCurrentRequest(req);
     setDisambiguation(null);
     setServerBannerError(null);
@@ -267,6 +280,11 @@ export const App: React.FC = () => {
         }
       }
       setServerBannerError(errorMsg);
+      if (err.status === 429 && err.data?.error?.code === 'REQUEST_LIMIT_REACHED') {
+        const seconds = err.retryAfterSeconds ?? 30;
+        setRetrySeconds(seconds);
+        setRetryUntil(Date.now() + seconds * 1000);
+      }
 
       // Extract field errors if provided (supports field_errors array and single field)
       const fieldMap = extractFieldErrors(err.data?.error?.details, errorMsg);
@@ -417,6 +435,7 @@ export const App: React.FC = () => {
             onSubmit={handleFormSubmit}
             isLoading={false}
             serverBannerError={serverBannerError}
+            retryAfterSeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
             serverFieldErrors={serverFieldErrors}
           />
         )}

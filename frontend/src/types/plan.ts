@@ -289,6 +289,7 @@ export type ErrorCode =
   | 'REQUEST_LIMIT_REACHED'
   | 'PROVIDER_QUOTA_EXHAUSTED'
   | 'PROVIDER_UNAVAILABLE'
+  | 'UPSTREAM_TIMEOUT'
   | 'PROVIDER_TIMEOUT'
   | 'REQUEST_DEADLINE_EXCEEDED'
   | 'RESOURCE_BUDGET_EXHAUSTED'
@@ -310,6 +311,7 @@ export interface ApiErrorDetail {
     ambiguous_query?: string;
     suggestions?: AmbiguitySuggestion[];
     retry_after_seconds?: number;
+    retry_after_s?: number;
     [key: string]: unknown;
   } | null;
 }

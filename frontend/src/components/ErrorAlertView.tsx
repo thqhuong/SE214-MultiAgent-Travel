@@ -76,6 +76,7 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
           desc: 'Hệ thống đã thực hiện 2 vòng lặp sửa chữa nhưng chưa tìm được phương án thỏa mãn toàn bộ ràng buộc. Bạn có thể nới lỏng điều kiện (tăng ngân sách hoặc thời gian di chuyển) và thử lại.',
           canRetry: true,
         };
+      case 'UPSTREAM_TIMEOUT':
       case 'PROVIDER_TIMEOUT':
       case 'REQUEST_DEADLINE_EXCEEDED':
         return {

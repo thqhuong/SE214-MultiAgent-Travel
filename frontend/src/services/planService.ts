@@ -46,15 +46,15 @@ export interface BackendConnection {
 }
 
 class PlanService {
-  private apiBaseUrl: string;
+  private apiBaseUrl = '';
+  private invalidApiBaseUrl = false;
   private useMock: boolean = false;
   private currentScenario: MockScenario = 'complete_feasible';
   private mockDelayMs: number = 1800; // Simulate agent planning latency
 
   constructor() {
     const envUrl = (import.meta as any).env?.VITE_API_BASE_URL;
-    // If explicitly set, strip trailing slash. If empty/unset, use empty string to leverage Vite proxy (/api)
-    this.apiBaseUrl = envUrl ? envUrl.replace(/\/+$/, '') : '';
+    this.setApiBaseUrl(envUrl ?? '');
 
     const defaultSource = (import.meta as any).env?.VITE_DEFAULT_DATA_SOURCE;
     if (defaultSource === 'backend') {
@@ -72,11 +72,34 @@ class PlanService {
   }
 
   public setApiBaseUrl(url: string): void {
-    this.apiBaseUrl = url.trim().replace(/\/+$/, '');
+    this.apiBaseUrl = '';
+    this.invalidApiBaseUrl = false;
+    if (!url.trim()) return;
+    try {
+      const parsed = new URL(url.trim());
+      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+      if (
+        (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) ||
+        parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash
+      ) {
+        this.invalidApiBaseUrl = true;
+        return;
+      }
+      this.apiBaseUrl = parsed.origin;
+    } catch {
+      this.invalidApiBaseUrl = true;
+    }
   }
 
   public getApiBaseUrl(): string {
     return this.apiBaseUrl;
+  }
+
+  private apiUrl(path: string): string {
+    if (this.invalidApiBaseUrl) {
+      throw new Error('VITE_API_BASE_URL phải là origin HTTPS hoặc HTTP loopback.');
+    }
+    return this.apiBaseUrl + path;
   }
 
   /**
@@ -84,7 +107,7 @@ class PlanService {
    */
   public async checkBackendHealth(signal?: AbortSignal): Promise<BackendConnection> {
     try {
-      const url = `${this.apiBaseUrl}/api/v2/capabilities`;
+      const url = this.apiUrl('/api/v2/capabilities');
       const timeoutSignal = AbortSignal.timeout(4000);
       const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
       const res = await fetch(url, { method: 'GET', signal: requestSignal });
@@ -167,7 +190,7 @@ class PlanService {
 
     let res: Response;
     try {
-      res = await fetch(`${this.apiBaseUrl}/api/v2/capabilities`);
+      res = await fetch(this.apiUrl('/api/v2/capabilities'));
     } catch (networkErr: any) {
       throw new Error(`Không thể kết nối Backend (${this.apiBaseUrl || 'proxy'}): ${networkErr?.message || 'Lỗi mạng'}`);
     }
@@ -200,7 +223,7 @@ class PlanService {
 
     let res: Response;
     try {
-      res = await fetch(`${this.apiBaseUrl}/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`);
+      res = await fetch(this.apiUrl(`/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`));
     } catch (networkErr: any) {
       throw new Error(`Không thể kết nối tìm kiếm địa danh: ${networkErr?.message || 'Lỗi mạng'}`);
     }
@@ -339,7 +362,7 @@ class PlanService {
     const timeoutSignal = AbortSignal.timeout(95_000);
     const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     try {
-      res = await fetch(`${this.apiBaseUrl}/api/v2/plans`, {
+      res = await fetch(this.apiUrl('/api/v2/plans'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -371,7 +394,7 @@ class PlanService {
           request_id: `err-${Date.now()}`,
           error: {
             code: 'PROVIDER_UNAVAILABLE',
-            message: `Không thể kết nối tới Backend tại '${this.apiBaseUrl || 'cùng host (proxy)'}'. Vui lòng kiểm tra xem máy chủ backend đã khởi động chưa.`,
+            message: this.invalidApiBaseUrl ? networkErr.message : `Không thể kết nối tới Backend tại '${this.apiBaseUrl || 'cùng host (proxy)'}'. Vui lòng kiểm tra xem máy chủ backend đã khởi động chưa.`,
             retryable: true,
             details: { original_error: networkErr.message },
           },
@@ -416,9 +439,15 @@ class PlanService {
 
     if (!res.ok) {
       const retryAfterHeader = res.headers.get('Retry-After');
-      const retryAfterSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) || undefined : undefined;
       const errorData = body as ErrorEnvelope;
-      if (retryAfterSeconds && errorData?.error) {
+      const details = errorData?.error?.details;
+      const wait = retryAfterHeader && /^\d+$/.test(retryAfterHeader)
+        ? Number(retryAfterHeader)
+        : details?.retry_after_seconds ?? details?.retry_after_s;
+      const retryAfterSeconds = typeof wait === 'number' && Number.isSafeInteger(wait) && wait >= 0
+        ? wait
+        : undefined;
+      if (retryAfterSeconds !== undefined && errorData?.error) {
         errorData.error.details = {
           ...(errorData.error.details || {}),
           retry_after_seconds: retryAfterSeconds,

@@ -19,6 +19,7 @@ interface TripInputFormProps {
   isLoading?: boolean;
   variant?: 'page' | 'drawer';
   serverBannerError?: string | null;
+  retryAfterSeconds?: number;
   serverFieldErrors?: Record<string, string>;
 }
 
@@ -29,6 +30,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   isLoading = false,
   variant = 'page',
   serverBannerError,
+  retryAfterSeconds = 0,
   serverFieldErrors,
 }) => {
   const defaults = mockFixtures.requests.roundTrip;
@@ -158,6 +160,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading || retryAfterSeconds > 0) return;
     const fullRequest = buildFullRequest();
     const result = validatePlanRequest(fullRequest);
 
@@ -759,10 +762,11 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             type="submit"
             className="btn btn-primary"
             style={{ padding: '12px 28px', fontSize: '0.9375rem' }}
-            disabled={isLoading}
+            disabled={isLoading || retryAfterSeconds > 0}
           >
             {isLoading ? 'Đang điều phối Agents...' : variant === 'drawer' ? 'Tính toán lại' : 'Lập Kế Hoạch Chuyến Đi'}
           </button>
+          {retryAfterSeconds > 0 && <span role="status">Thời gian chờ thử lại: {retryAfterSeconds} giây</span>}
         </div>
       </form>
     </div>
