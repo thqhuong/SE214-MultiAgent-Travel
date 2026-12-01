@@ -98,7 +98,7 @@ export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
       <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.625rem', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
         Lập Lịch Trình {days} Ngày ({origin} &rarr; {destination})
       </h2>
-      {dataSourceMode === 'backend' && <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>Đã gửi yêu cầu tới backend. Đang chờ API trả kết quả.</p>}
+      {dataSourceMode === 'backend' && <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>Đã gửi yêu cầu tới backend. Sau một thời gian không hoạt động, backend có thể cần thêm thời gian để khởi động.</p>}
       <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5, display: dataSourceMode === 'mock' ? undefined : 'none' }}>
         Đang tìm kiếm địa điểm tham quan & tối ưu lịch trình theo ngân sách... Quá trình có thể mất từ 30–90 giây, vui lòng không tải lại trang.
       </p>
