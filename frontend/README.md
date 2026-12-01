@@ -134,3 +134,34 @@ bun run preview
 ## Cloudflare Pages Free (SCRUM-25)
 
 Sau khi Gate G-04 đạt, chọn thư mục gốc `frontend`, lệnh build `npm run build` và thư mục đầu ra `dist`. Đặt `VITE_API_BASE_URL` thành origin HTTPS của backend trước khi build và cho phép origin của Pages trong CORS của backend. Giữ `VITE_DEFAULT_DATA_SOURCE=backend` để nhận chế độ dữ liệu từ API. Vite sao chép `public/_redirects` vào `dist` để các đường dẫn SPA tải lại được.
+
+## Kiểm thử Sprint 3 và smoke bản build
+
+Chạy bộ Sprint 2 và SCRUM-39 bằng `npm.cmd run test:e2e` trong `frontend/`. Cấu hình Playwright dùng Google Chrome. Khởi động FastAPI fixture ở port 8000, `node scripts/mock-backend.cjs` ở port 8001 và hai Vite dev server ở port 3000/3001 trỏ đến hai backend tương ứng. Dùng `E2E_LIVE_URL` và `E2E_MOCK_URL` để đổi cổng frontend. Có thể xem lệnh chạy fixture và responder trong [bàn giao Sprint 2](../docs/planning/THU_AN_SPRINT_02_DELIVERABLE.md).
+
+Các ca 429/503/504 và RAG dùng phản hồi kiểm thử xác định. Ca chọn địa danh và smoke fixture gửi HTTP thật đến FastAPI. Chúng không tiêu thụ quota provider.
+
+### Smoke production build ở local
+
+Cho phép origin của trang preview ở backend fixture trước khi chạy FastAPI, ví dụ `$env:SE214_ALLOWED_ORIGINS = 'http://127.0.0.1:4173'`. Trong PowerShell, chạy các lệnh sau từ `frontend/`:
+
+```powershell
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8000'
+$env:VITE_DEFAULT_DATA_SOURCE = 'backend'
+$env:VITE_USE_MOCK = 'false'
+npm.cmd run build
+npm.cmd run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Mở terminal khác tại `frontend/` để chạy Chrome smoke:
+
+```powershell
+$env:E2E_SMOKE_URL = 'http://127.0.0.1:4173'
+$env:E2E_SMOKE_API_ORIGIN = 'http://127.0.0.1:8000'
+$env:E2E_SMOKE_DATA_MODE = 'fixture'
+npm.cmd run test:e2e -- --grep '@smoke'
+```
+
+`VITE_API_BASE_URL` nhận origin HTTPS khi build để deploy và HTTP loopback cho local. Bỏ phần đường dẫn và giữ credentials ngoài biến Vite công khai. Với proxy Vite trong môi trường dev, để biến trống.
+
+Khi Gate G-04 mở cho deploy thử, dùng URL frontend và origin HTTPS backend đã được nhóm cấp thay cho các URL local. Nếu dùng `E2E_SMOKE_DATA_MODE=live`, smoke chỉ xác minh CORS, capability và badge trên bản build. Ca lập lịch đầy đủ chạy ở mode fixture.
