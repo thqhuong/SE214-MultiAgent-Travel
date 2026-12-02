@@ -322,7 +322,7 @@ def test_m1_repairs_hallucinated_poi_id_using_validator_repair_hints():
 
 
 def test_m0_without_repair_rejects_hallucinated_poi_and_never_marks_feasible():
-    """In M0 (max_repair_rounds=0), a hallucinated POI ID must remain infeasible/rejected."""
+    """With max_repair_rounds=0, a hallucinated POI ID must remain infeasible/rejected."""
     catalog = FixtureCatalog()
     cost_catalog = FixtureCostCatalog()
     bad_json = json.dumps(
@@ -336,7 +336,11 @@ def test_m0_without_repair_rejects_hallucinated_poi_and_never_marks_feasible():
     client = ScriptedModelClient(responses=[bad_json])
     planner = LLMPlanningAgentV2(catalog, client, eval_mode="M0", cost_catalog=cost_catalog)
     service = CoordinatorPlanServiceV2(
-        catalog, cost_catalog=cost_catalog, eval_mode="M0", llm_planner=planner
+        catalog,
+        cost_catalog=cost_catalog,
+        eval_mode="M0",
+        llm_planner=planner,
+        max_repair_rounds=0,
     )
 
     res = service.plan(_make_request(), request_id="m0-hallucination-reject")
@@ -344,6 +348,106 @@ def test_m0_without_repair_rejects_hallucinated_poi_and_never_marks_feasible():
     assert res.resource_usage.repair_rounds == 0
     assert res.resource_usage.model_calls == 1
     assert any(v.code == "POI_NOT_IN_CONTEXT" for v in res.validation.violations)
+
+
+def test_m0_default_unconfounded_repairs_hallucinated_poi_with_rag_off():
+    """Under v1.1-s4-unconfounded, M0 shares max_repair_rounds=2 while keeping RAG off."""
+    catalog = FixtureCatalog()
+    cost_catalog = FixtureCostCatalog()
+    rag = LockedEvalRAGRetriever()
+
+    def responder(system_prompt: str, user_prompt: str, call_idx: int) -> str:
+        payload = json.loads(user_prompt)
+        assert payload["architecture_role"] == "multi_agent_planning_specialist"
+        assert "rag_advisories" not in payload
+        if call_idx == 0:
+            return json.dumps(
+                {
+                    "days": [
+                        {"day_number": 1, "stops": [{"poi_id": "POI_FAKE_M0", "visit_minutes": 60}]},
+                        {"day_number": 2, "stops": [{"poi_id": "NB-01", "visit_minutes": 60}]},
+                    ]
+                }
+            )
+        assert "repair_hints" in payload
+        return _smart_json_responder(system_prompt, user_prompt, call_idx)
+
+    client = ScriptedModelClient(responder=responder)
+    planner = LLMPlanningAgentV2(catalog, client, eval_mode="M0", cost_catalog=cost_catalog)
+    service = CoordinatorPlanServiceV2(
+        catalog,
+        cost_catalog=cost_catalog,
+        eval_mode="M0",
+        llm_planner=planner,
+        rag_retriever=rag,
+    )
+    assert service.max_repair_rounds == 2
+
+    res, trace = service.plan_with_trace(_make_request(), request_id="m0-unconfounded-repair")
+    assert res.feasibility == "feasible"
+    assert res.resource_usage.repair_rounds == 1
+    assert res.rag_citations == []
+    assert trace.raw_proposals_blocked == 1
+    assert trace.initial_proposal_blocked is True
+    assert "POI_NOT_IN_CONTEXT" in trace.blocked_violation_codes
+
+
+def test_l_vs_m1_prompt_separation_and_rag_advisory_injection():
+    """L uses single_role_planner + validation_feedback; M1 passes rag_advisories + E-RAG-*."""
+    catalog = load_eval_catalog()
+    cost_catalog = load_eval_cost_catalog()
+    rag = LockedEvalRAGRetriever()
+    c02 = next(c for c in build_eval_cases_v1(catalog=catalog, cost_catalog=cost_catalog) if c.case_id == "C-02")
+
+    def responder_l(system_prompt: str, user_prompt: str, call_idx: int) -> str:
+        payload = json.loads(user_prompt)
+        assert payload["architecture_role"] == "single_role_planner"
+        assert "rag_advisories" not in payload
+        if call_idx == 0:
+            return json.dumps(
+                {
+                    "days": [
+                        {"day_number": 1, "stops": [{"poi_id": "POI_FAKE_L", "visit_minutes": 60}]},
+                        {"day_number": 2, "stops": [{"poi_id": "C02-NB-P1", "visit_minutes": 60}]},
+                    ]
+                }
+            )
+        assert "validation_feedback" in payload
+        assert "repair_hints" not in payload
+        return _smart_json_responder(system_prompt, user_prompt, call_idx)
+
+    client_l = ScriptedModelClient(responder=responder_l)
+    svc_l = CoordinatorPlanServiceV2(
+        catalog,
+        cost_catalog=cost_catalog,
+        eval_mode="L",
+        llm_planner=LLMPlanningAgentV2(catalog, client_l, eval_mode="L", cost_catalog=cost_catalog),
+        rag_retriever=rag,
+    )
+    res_l = svc_l.plan(c02.request, request_id="l-separation")
+    assert res_l.feasibility == "feasible"
+    assert res_l.rag_citations == []
+
+    def responder_m1(system_prompt: str, user_prompt: str, call_idx: int) -> str:
+        payload = json.loads(user_prompt)
+        assert payload["architecture_role"] == "multi_agent_planning_specialist"
+        assert "rag_advisories" in payload
+        assert len(payload["rag_advisories"]) == 2
+        assert "Grounded RAG advisories" in system_prompt
+        return _smart_json_responder(system_prompt, user_prompt, call_idx)
+
+    client_m1 = ScriptedModelClient(responder=responder_m1)
+    svc_m1 = CoordinatorPlanServiceV2(
+        catalog,
+        cost_catalog=cost_catalog,
+        eval_mode="M1",
+        llm_planner=LLMPlanningAgentV2(catalog, client_m1, eval_mode="M1", cost_catalog=cost_catalog),
+        rag_retriever=rag,
+    )
+    res_m1 = svc_m1.plan(c02.request, request_id="m1-rag-advisories")
+    assert res_m1.feasibility == "feasible"
+    assert len(res_m1.rag_citations) == 2
+    assert any(exp.explanation_id.startswith("E-RAG-") for exp in res_m1.explanations)
 
 
 def test_m1_falls_back_to_best_safe_when_llm_persists_hallucination_through_final_repair():

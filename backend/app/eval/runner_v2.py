@@ -177,7 +177,7 @@ class EvaluationRunnerV2:
                     cost_catalog=cost_catalog,
                     eval_mode="M0",
                     llm_planner=llm_planner,
-                    max_repair_rounds=0,
+                    max_repair_rounds=2,
                 ),
                 "M1": CoordinatorPlanServiceV2(
                     catalog,

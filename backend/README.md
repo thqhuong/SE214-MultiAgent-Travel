@@ -82,3 +82,27 @@ docker run --rm -p 8000:8000 se214-api
 ```
 
 Image mặc định `production/live`, không chứa key hay dữ liệu cần ghi lâu dài; có thể chạy ở local hoặc Render với cùng image. Render dùng `PORT` do host cấp và health path `/healthz`. Việc build/chạy Docker không chứng minh API dữ liệu đã dùng được: muốn demo live cần adapter HeiGIT được kiểm chứng, key Free tier, quota và cơ chế lỗi/attribution trước. CI hiện chỉ có `workflow_dispatch` để tránh tự tiêu phút Actions của repo private trước khi nhóm kiểm cổng chi phí; chạy test local là bằng chứng P1 hiện tại.
+
+## Benchmark CLI 120 lượt (`SCRUM-41`, manifest `v1.1-s4-unconfounded`)
+
+CLI tại `app/eval/benchmark_cli.py` chạy đủ 120 lượt (`H` × 1 + `L/M0/M1` × 3 xen kẽ trên 12 ca `C-01..C-12`) với `max_repair_rounds = 2` đồng nhất cho cả 4 cấu hình, truyền `temperature=0.2`, `top_p=1.0`, `maxOutputTokens=2048`, checkpoint từng lượt ra JSONL (`--resume`), xuất phiếu chấm Rubric 0..4 đã ẩn nhãn cho Quang Huy & Thu An, và sinh báo cáo phân tích Timeline Oracle / Repair Loop (`timeline_repair_report.md`).
+
+```powershell
+cd backend
+
+# 1. Kiểm tra khóa manifest SHA-256 trước khi chạy
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli verify-manifest
+
+# 2. Dry-run toàn bộ 120 lượt (không gọi mạng thật)
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode dry-run --dry-run-profile adversarial-repair --output-dir eval_runs/dry_run_check
+
+# 3. Chạy Gemini Free Tier thật với điều tiết RPM & checkpoint JSONL
+$env:SE214_GEMINI_API_KEY = '<key Gemini Free Tier>'
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode live --rpm 8 --output-dir eval_runs/live_s4
+
+# 4. Tiếp tục từ checkpoint nếu đụng quota ngày hoặc gián đoạn mạng
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode live --rpm 8 --output-dir eval_runs/live_s4 --resume
+
+# 5. Giải mù và tổng hợp điểm Rubric sau khi Quang Huy & Thu An chấm xong CSV
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli analyze --input eval_runs/live_s4/runs.jsonl --rubric-csv eval_runs/live_s4/rubric_packets/rater_quang_huy.csv --rubric-csv eval_runs/live_s4/rubric_packets/rater_thu_an.csv --unblind-key eval_runs/live_s4/rubric_packets/unblind_key.json
+```
