@@ -101,11 +101,18 @@ class ProviderHttp:
         budget = current_budget()
         for attempt in range(1, MAX_ATTEMPTS + 1):
             budget.charge_http(kind)
-            timeout = max(0.1, min(self.timeout_seconds, budget.remaining_seconds()))
+            total_timeout = max(0.1, min(self.timeout_seconds, budget.remaining_seconds()))
+            timeout = httpx.Timeout(total_timeout, connect=min(5.0, total_timeout))
             try:
                 response = self.client.request(method, url, timeout=timeout, **kwargs)
+            except httpx.ConnectTimeout:
+                # Failed TCP SYN should recover quickly with the remaining single retry.
+                logger.warning("%s connect timed out (attempt %s)", self.provider, attempt)
+                if attempt < MAX_ATTEMPTS:
+                    continue
+                raise ProviderTimeout() from None
             except httpx.TimeoutException:
-                # No retry: a second wait would eat the deadline of the whole plan.
+                # No retry on read/pool timeouts: a second full wait would eat the plan deadline.
                 logger.warning("%s timed out (attempt %s)", self.provider, attempt)
                 raise ProviderTimeout() from None
             except httpx.TransportError:

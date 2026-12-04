@@ -65,7 +65,7 @@ _LOCAL_QUOTES: dict[str, tuple[str, MoneyRange, str, str]] = {
     ),
     "car": (
         "group_leg",
-        MoneyRange(lower=50_000, upper=120_000),
+        MoneyRange(lower=25_000, upper=60_000),
         "estimate",
         "Ước tính tham khảo taxi/xe công nghệ hoặc nhiên liệu di chuyển nội vùng theo chặng.",
     ),

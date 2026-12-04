@@ -61,7 +61,11 @@ def create_app(
     clients: list[httpx.Client] = []
 
     def provider_http(name: str, headers: dict[str, str]) -> ProviderHttp:
-        client = httpx.Client(headers=headers, follow_redirects=False)
+        client = httpx.Client(
+            headers=headers,
+            follow_redirects=False,
+            transport=httpx.HTTPTransport(retries=2),
+        )
         clients.append(client)
         return ProviderHttp(name, client, timeout_seconds=settings.provider_timeout_seconds)
 
@@ -80,6 +84,7 @@ def create_app(
             catalog_v2 = OrsCatalog(
                 provider_http("openrouteservice", {"Authorization": settings.ors_api_key}),
                 base_url=settings.ors_base_url,
+                enable_regional_highlights=True,
             )
         else:
             catalog_v2 = UnconfiguredLiveCatalog()
@@ -138,6 +143,7 @@ def create_app(
     app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(
         catalog_v2,
         cost_catalog=active_cost_catalog,
+        max_pois_per_day=3,
         llm_planner=active_llm_planner,
         rag_retriever=active_rag,
     )

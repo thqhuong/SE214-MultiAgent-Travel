@@ -346,6 +346,20 @@ def test_timeout_maps_to_504_without_retry():
     assert caught.value.status_code == 504 and len(rec.requests) == 1
 
 
+def test_connect_timeout_retries_once_then_succeeds():
+    rec = Recorder(httpx.ConnectTimeout("syn drop"), geo(feature("Huế", "Thừa Thiên Huế", 107.58, 16.46)))
+    with request_scope() as budget:
+        assert ors(rec).search("Huế", limit=1)[0].name == "Huế"
+    assert len(rec.requests) == 2 and budget.external_http_calls == 2
+
+
+def test_connect_timeout_exhausted_maps_to_504():
+    rec = Recorder(httpx.ConnectTimeout("syn drop"), httpx.ConnectTimeout("syn drop again"))
+    with pytest.raises(ProviderTimeout) as caught:
+        ors(rec).search("Huế", limit=1)
+    assert caught.value.status_code == 504 and len(rec.requests) == 2
+
+
 def test_connection_errors_retry_once_then_503():
     rec = Recorder(httpx.ConnectError("down"))
     with pytest.raises(ProviderUnavailable) as caught:

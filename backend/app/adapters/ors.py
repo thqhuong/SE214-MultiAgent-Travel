@@ -25,6 +25,8 @@ from app.core.catalog_v2 import (
     normalize,
 )
 from app.core.errors import LocationNeedsClarification
+from app.core.vn_regional_pois import regional_highlights_for
+from app.core.vn_transport_hubs import has_vietnamese_diacritics
 from app.models.contracts_v2 import (
     Capability,
     MinuteRange,
@@ -124,7 +126,180 @@ _NOISE_CATEGORIES = frozenset(
         "pub",
         "biergarten",
         "casino",
+        "hotel",
+        "guest_house",
+        "hostel",
+        "motel",
+        "apartment",
+        "resort",
+        "chalet",
+        "camp_site",
+        "caravan_site",
+        "bridge",
+        "wayside_cross",
+        "wayside_shrine",
+        "information",
+        "atm",
+        "bank",
+        "fuel",
+        "charging_station",
+        "pharmacy",
+        "hospital",
+        "clinic",
+        "doctors",
+        "dentist",
+        "school",
+        "kindergarten",
+        "university",
+        "college",
+        "office",
+        "convenience",
+        "supermarket",
+        "mall",
+        "fast_food",
+        "post_office",
+        "police",
+        "fire_station",
+        "townhall",
+        "courthouse",
+        "embassy",
+        "cemetery",
+        "grave_yard",
+        "club",
+        "stripclub",
+        "adult_gaming_centre",
+        "canteen",
+        "food_court",
+        "ice_cream",
+        "juice_bar",
+        "bakery",
+        "pastry",
+        "beverage",
+        "souvenir",
+        "gift",
+        "department_store",
+        "mini_market",
+        "kiosk",
     }
+)
+_JUNK_POI_EXACT = frozenset(
+    {
+        "bruecke",
+        "brucke",
+        "bridge",
+        "unnamed",
+        "no name",
+        "unknown",
+        "cong vien",
+        "nha hang",
+        "quan an",
+        "pho",
+        "bun",
+        "com",
+        "cho",
+        "bia co",
+        "bai dau xe",
+        "bai do xe",
+        "bai giu xe",
+    }
+)
+_JUNK_SUBSTRINGS = (
+    "can tin",
+    "cantin",
+    "canteen",
+    "bai dau xe",
+    "bai do xe",
+    "bai giu xe",
+    "free ship",
+    "souvenir",
+    "minimart",
+    "sieu thi",
+    "mi cay",
+    "kem xoi",
+    "karaoke",
+    "billiards",
+    "coffee house",
+    "khuon vien",
+    "dai hoc",
+    "hoc vien",
+    "truong ",
+    "ky tuc xa",
+    "vuon bang",
+    "san van dong",
+    "nha thi dau",
+    "uy ban",
+    "tru so",
+    "benh vien",
+    "tram y te",
+    "nghia trang",
+    "nha van hoa",
+    "nha thieu nhi",
+)
+_PRIMARY_VN_TOURIST_PROVINCE = {
+    "hanoi": "hanoi",
+    "hochiminh": "hochiminh",
+    "danang": "danang",
+    "hoian": "quangnam",
+    "cantho": "cantho",
+    "ninhbinh": "ninhbinh",
+    "hue": "thuathienhue",
+    "dalat": "lamdong",
+    "nhatrang": "khanhhoa",
+    "halong": "quangninh",
+    "sapa": "laocai",
+    "phuquoc": "kiengiang",
+    "vungtau": "bariavungtau",
+    "quynhon": "binhdinh",
+    "haiphong": "haiphong",
+}
+_JUNK_TOKENS = frozenset({"club", "lounge", "karaoke", "plaza", "pub", "bar"})
+_FAMOUS_BRIDGES = frozenset(
+    {
+        "cau rong",
+        "cau vang",
+        "chua cau",
+        "cau nhat ban",
+        "cau trang tien",
+        "cau truong tien",
+        "cau long bien",
+        "cau the huc",
+        "cau anh sao",
+        "cau can tho",
+        "cau song han",
+        "cau bai chay",
+        "cau tinh yeu",
+        "cau my thuan",
+        "cau thuan phuoc",
+        "cau tran thi ly",
+    }
+)
+_LANDMARK_PREFIXES = (
+    "chua ",
+    "den ",
+    "bao tang ",
+    "cong vien ",
+    "ho ",
+    "nui ",
+    "hang ",
+    "dong ",
+    "pho co",
+    "quang truong ",
+    "vuon ",
+    "khu du lich ",
+    "thap ",
+    "lang ",
+    "dinh ",
+    "nha tho ",
+    "bai bien ",
+    "bien ",
+    "thac ",
+    "cho ",
+    "ben ",
+    "mieu ",
+    "phu ",
+    "van mieu",
+    "kinh thanh",
+    "hoang thanh",
 )
 _PRIORITY_CATEGORIES = frozenset(
     {
@@ -196,6 +371,18 @@ def _parse_osm_opening_hours(raw: str | None) -> str | None:
     return f"{oh:02d}:{om:02d}-{ch:02d}:{cm:02d}"
 
 
+def _is_low_quality_poi_name(name: str) -> bool:
+    """Filter out obvious foreign stubs, unnamed markers, numeric codes, eateries/clubs & bridges."""
+    normed = normalize(re.sub(r"[.\-_,/]+", " ", name))
+    if len(normed) < 3 or normed.isdigit() or normed in _JUNK_POI_EXACT:
+        return True
+    if any(sub in normed for sub in _JUNK_SUBSTRINGS):
+        return True
+    if set(normed.split()) & _JUNK_TOKENS:
+        return True
+    return normed.startswith("cau ") and normed not in _FAMOUS_BRIDGES
+
+
 def _loose(text: str) -> str:
     """Pelias spells provinces unaccented and sometimes joined ("Hanoi"); compare without spaces."""
     return _canonical_place(text)
@@ -204,9 +391,16 @@ def _loose(text: str) -> str:
 class OrsCatalog:
     data_mode = "live"
 
-    def __init__(self, http: ProviderHttp, *, base_url: str = DEFAULT_BASE_URL) -> None:
+    def __init__(
+        self,
+        http: ProviderHttp,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        enable_regional_highlights: bool = False,
+    ) -> None:
         self.http = http
         self.base_url = base_url.rstrip("/")
+        self.enable_regional_highlights = enable_regional_highlights
 
     # --- capabilities ---
 
@@ -269,6 +463,12 @@ class OrsCatalog:
             exact = [p for p in exact if _loose(p.province) == province]
         if len(exact) == 1:
             return exact[0]
+        if self.enable_regional_highlights and not query.province and len(exact) > 1:
+            expected_prov = _PRIMARY_VN_TOURIST_PROVINCE.get(needle)
+            if expected_prov:
+                preferred = [p for p in exact if _loose(p.province) == expected_prov]
+                if len(preferred) == 1:
+                    return preferred[0]
         # boundary.country=VN means "no hit" may also be a foreign place; either way the user
         # must clarify. Never auto-pick the first fuzzy hit.
         suggestions = [
@@ -303,7 +503,7 @@ class OrsCatalog:
         )
         body = json_body(response)
         collections = body if isinstance(body, list) else [body]
-        filtered: list[tuple[tuple[int, int, int], CatalogPoi]] = []
+        filtered: list[tuple[tuple[int, int, int, int, int], CatalogPoi]] = []
         fallback: list[CatalogPoi] = []
         seen: set[str] = set()
         for idx, feature in enumerate(
@@ -317,6 +517,8 @@ class OrsCatalog:
                 continue
             seen.add(norm_name)
             fallback.append(poi)
+            if _is_low_quality_poi_name(poi.name):
+                continue
             props = feature.get("properties", {})
             cat_names = {
                 str(c.get("category_name") or "").lower()
@@ -324,12 +526,49 @@ class OrsCatalog:
             }
             if cat_names and cat_names <= _NOISE_CATEGORIES:
                 continue
-            is_priority = 0 if (cat_names & _PRIORITY_CATEGORIES) else 1
+            is_sustenance_only = 1 if poi.categories == ("food",) else 0
+            is_landmark = bool(cat_names & _PRIORITY_CATEGORIES) or any(
+                norm_name.startswith(prefix) for prefix in _LANDMARK_PREFIXES
+            )
+            is_priority = 0 if is_landmark else 1
+            diacritic_rank = 0 if has_vietnamese_diacritics(poi.name) else 1
             has_hours = 0 if poi.opening_hours else 1
-            filtered.append(((is_priority, has_hours, idx), poi))
-        if filtered:
-            return [poi for _, poi in sorted(filtered, key=lambda item: item[0])]
-        return fallback
+            filtered.append(((is_sustenance_only, is_priority, diacritic_rank, has_hours, idx), poi))
+        ors_pois = [poi for _, poi in sorted(filtered, key=lambda item: item[0])] if filtered else fallback
+        if not self.enable_regional_highlights:
+            return ors_pois
+        return self._merge_with_regional_highlights(place_id, ors_pois)
+
+    def _merge_with_regional_highlights(
+        self, place_id: str, ors_pois: list[CatalogPoi]
+    ) -> list[CatalogPoi]:
+        place = current_budget().cache.get(("place", place_id))
+        if place is None:
+            return ors_pois
+        regional = regional_highlights_for(place.name, place.province)
+        sightseeing_ors = [p for p in ors_pois if p.categories != ("food",)]
+        base_ors = sightseeing_ors if len(sightseeing_ors) + len(regional) >= 4 else ors_pois
+        if len(regional) >= 4:
+            base_ors = [
+                p
+                for p in base_ors
+                if has_vietnamese_diacritics(p.name)
+                and not normalize(p.name).startswith(("tuong ", "tuong dai ", "cong vien "))
+                and normalize(p.name) != "to quoc ghi cong"
+            ]
+        if not regional:
+            return base_ors
+        merged: list[CatalogPoi] = []
+        seen_names: set[str] = set()
+        # Prioritize curated iconic regional highlights ahead of supplementary live ORS POIs
+        for pool in (regional, base_ors):
+            for poi in pool:
+                key = normalize(poi.name)
+                if key in seen_names:
+                    continue
+                seen_names.add(key)
+                merged.append(poi)
+        return merged
 
     @staticmethod
     def _to_poi(feature: dict) -> CatalogPoi | None:
@@ -340,7 +579,14 @@ class OrsCatalog:
         if not name or not coords:
             return None
         groups = {c.get("category_group") for c in (props.get("category_ids") or {}).values()}
-        categories = tuple(sorted({POI_GROUPS[g] for g in groups if g in POI_GROUPS}))
+        cat_set = {POI_GROUPS[g] for g in groups if g in POI_GROUPS}
+        cat_names = {
+            str(c.get("category_name") or "").lower()
+            for c in (props.get("category_ids") or {}).values()
+        }
+        if cat_names & {"park", "garden", "viewpoint"}:
+            cat_set.add("nature")
+        categories = tuple(sorted(cat_set))
         return CatalogPoi(
             poi_id=f"ORS-POI:{props.get('osm_type', 'n')}{props.get('osm_id', name)}",
             name=name,

@@ -40,6 +40,13 @@ from app.core.timeline_v2 import (
     select_local_mode,
 )
 from app.core.validator_v2 import PlanValidationOutcome, PlanValidatorV2
+from app.core.vn_regional_pois import SOURCE_VN_GUIDE_POI, vn_guide_poi_source_ref
+from app.core.vn_transport_hubs import (
+    SOURCE_VN_HUB_REF,
+    vi_mode_label,
+    vi_place_display_name,
+    vn_hub_source_ref,
+)
 from app.models.contracts_v2 import (
     AllowedChange,
     Assumption,
@@ -523,8 +530,9 @@ class CoordinatorPlanServiceV2:
         repair_req: RepairRequestV2 | None,
     ) -> tuple[list[CatalogPoi], int, bool]:
         ranked = list(bundle.ranked_pois)
+        is_live = self.catalog.data_mode == "live"
         if attempt == 0 or repair_req is None:
-            return ranked, self.max_pois_per_day, False
+            return ranked, self.max_pois_per_day, is_live
 
         reasons = set(repair_req.reason_codes)
         interests = set(request.interests)
@@ -532,9 +540,11 @@ class CoordinatorPlanServiceV2:
         budget_exceeded = "BUDGET_EXCEEDED" in reasons
 
         if budget_exceeded and not time_exceeded:
-            # Repair Round 1: If we scheduled >1 POI per day, reduce to 1 POI per day first
+            # Repair Round 1: Step down gently in live mode (e.g. 4 -> 2 POIs/day) before 1 POI/day
             if attempt == 1 and self.max_pois_per_day > 1 and len(ranked) > request.days:
-                return ranked[: request.days], 1, True
+                step_per_day = 2 if (is_live and self.max_pois_per_day >= 3) else 1
+                if len(ranked) > request.days * step_per_day or step_per_day == 1:
+                    return ranked[: request.days * step_per_day], step_per_day, True
 
             # Repair Round 2 (or Round 1 when max_pois_per_day == 1):
             # Replace expensive paid POIs with free/lower-cost POIs from the ranked pool
@@ -849,9 +859,34 @@ class CoordinatorPlanServiceV2:
         total = chosen.budget_result.budget.total_range_vnd
         chosen_pois = chosen.schedule_result.scheduled_pois
         geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
-        summary_exp = Explanation(
-            explanation_id="E-SUMMARY",
-            text=(
+        if self.catalog.data_mode == "live":
+            orig_display = vi_place_display_name(bundle.origin.name)
+            dest_display = vi_place_display_name(bundle.destination.name)
+            ic_mode_vi = vi_mode_label(
+                chosen.schedule_result.transport.intercity.selected_mode,
+                request.transport.intercity.label,
+            )
+            lc_mode_vi = vi_mode_label(
+                chosen.schedule_result.transport.local.selected_mode,
+                request.transport.local.label,
+            )
+            trip_label = "khứ hồi" if request.trip_type == "round_trip" else "một chiều"
+            transport_phrase = (
+                f"di chuyển tại chỗ bằng {lc_mode_vi}"
+                if bundle.origin.place_id == bundle.destination.place_id
+                else f"di chuyển liên tỉnh bằng {ic_mode_vi}, nội vùng bằng {lc_mode_vi}"
+            )
+            summary_text = (
+                f"Lịch trình {request.days} ngày ({trip_label}) từ {orig_display} đến "
+                f"{dest_display} ({transport_phrase}), gồm {len(chosen_pois)} điểm tham quan; "
+                + (
+                    f"dự toán {total.lower:,}–{total.upper:,} VND."
+                    if total
+                    else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
+                )
+            )
+        else:
+            summary_text = (
                 f"Lịch trình {request.days} ngày từ {bundle.origin.name} đến "
                 f"{bundle.destination.name} với {len(chosen_pois)} điểm tham quan; "
                 + (
@@ -859,7 +894,10 @@ class CoordinatorPlanServiceV2:
                     if total
                     else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
                 )
-            ),
+            )
+        summary_exp = Explanation(
+            explanation_id="E-SUMMARY",
+            text=summary_text,
             source_ids=geo_source_ids,
         )
         explanations = [summary_exp, *chosen.explanations]
@@ -1027,6 +1065,10 @@ class CoordinatorPlanServiceV2:
                     provenance_mode="user",
                 )
             )
+        if SOURCE_VN_HUB_REF in source_ids and SOURCE_VN_HUB_REF not in existing_ids:
+            sources.append(vn_hub_source_ref())
+        if SOURCE_VN_GUIDE_POI in source_ids and SOURCE_VN_GUIDE_POI not in existing_ids:
+            sources.append(vn_guide_poi_source_ref())
         return sources
 
     @staticmethod

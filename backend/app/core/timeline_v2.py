@@ -15,7 +15,17 @@ from datetime import timedelta
 from itertools import pairwise
 from typing import Literal
 
-from app.core.catalog_v2 import SOURCE_ROUTE, CatalogPoi, PlaceCatalog
+from app.core.catalog_v2 import SOURCE_ROUTE, CatalogPoi, PlaceCatalog, RouteEstimate, normalize
+from app.core.vn_transport_hubs import (
+    SOURCE_VN_HUB_REF,
+    build_live_anchor_name,
+    build_practical_trip_tips,
+    build_projected_day_schedule_note,
+    estimate_reference_transit_guide,
+    resolve_hub,
+    vi_mode_label,
+    vi_place_display_name,
+)
 from app.models.contracts_v2 import (
     Assumption,
     Explanation,
@@ -39,6 +49,11 @@ MAX_POIS_PER_DAY = 3
 DEFAULT_POI_VISIT_RANGE = MinuteRange(lower=30, upper=120)
 MINUTES_PER_DAY = 24 * 60
 _OPENING_HOURS_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _is_beach_name(name: str) -> bool:
+    norm = normalize(name)
+    return "bai bien" in norm or "bien " in norm
 
 
 def parse_opening_hours(window: str | None) -> tuple[int, int] | None:
@@ -130,6 +145,7 @@ def select_intercity_mode(
 ) -> ModeSelection:
     """Resolve intercity transport preference without silently overriding concrete user choices."""
     requested = request.transport.intercity.preference
+    is_live = catalog.data_mode == "live"
     same_place = origin.place_id == destination.place_id
     data_label = "dữ liệu mẫu" if catalog.data_mode == "fixture" else "dữ liệu tuyến OpenRouteService"
     if same_place:
@@ -143,28 +159,54 @@ def select_intercity_mode(
     if requested == "suggest":
         for mode in ("car", "motorbike", "coach", "train", "flight"):
             if catalog.intercity_route(orig_id, dest_id, mode):
+                mode_display = vi_mode_label(mode) if is_live else f"'{mode}'"
                 return ModeSelection(
                     requested_mode=requested,
                     selected_mode=mode,
                     route_support="supported",
-                    reason=f"Đề xuất '{mode}' vì {data_label} có thời gian tuyến cho mode này.",
+                    reason=f"Đề xuất {mode_display} vì {data_label} có thời gian tuyến cho mode này."
+                    if not is_live
+                    else f"Đề xuất {mode_display} vì {data_label} hỗ trợ định tuyến cho chặng này.",
                 )
         return ModeSelection(
             requested_mode=requested,
             selected_mode="car",
             route_support="unavailable",
-            reason=f"{data_label.capitalize()} không có tuyến liên vùng; tạm hiển thị ô tô, chưa xác minh.",
+            reason=(
+                "Dữ liệu tuyến OpenRouteService chưa có tuyến liên vùng; tạm hiển thị Ô tô, chưa xác minh."
+                if is_live
+                else f"{data_label.capitalize()} không có tuyến liên vùng; tạm hiển thị ô tô, chưa xác minh."
+            ),
         )
     supported = catalog.intercity_route(orig_id, dest_id, requested) is not None
+    req_display = vi_mode_label(requested, request.transport.intercity.label)
+    if is_live:
+        if supported:
+            reason = (
+                f"Phương tiện {req_display} do người dùng chọn; thời gian di chuyển ước tính từ "
+                f"{data_label}."
+            )
+        elif requested == "motorbike":
+            reason = (
+                "Phương tiện Xe máy do người dùng chọn; OpenRouteService chưa hỗ trợ định tuyến "
+                "riêng cho xe máy, dùng tham khảo đường bộ để ước tính khung giờ."
+            )
+        else:
+            reason = (
+                f"Phương tiện {req_display} do người dùng chọn; chưa có lịch chạy trực tuyến, "
+                "dùng bến/ga/sân bay và khung giờ tham khảo."
+            )
+    else:
+        reason = (
+            f"Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ {data_label}."
+            if supported
+            else f"Phương tiện do người dùng chọn; {data_label} chưa có thời gian cho mode này."
+        )
     return ModeSelection(
         requested_mode=requested,
         selected_mode=requested,
         route_support="supported" if supported else "unavailable",
-        reason=(
-            f"Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ {data_label}."
-            if supported
-            else f"Phương tiện do người dùng chọn; {data_label} chưa có thời gian cho mode này."
-        ),
+        reason=reason,
     )
 
 
@@ -175,6 +217,7 @@ def select_local_mode(
 ) -> ModeSelection:
     """Resolve local transport preference at the destination area."""
     requested = request.transport.local.preference
+    is_live = catalog.data_mode == "live"
     area = destination.place_id
     data_label = "dữ liệu mẫu" if catalog.data_mode == "fixture" else "dữ liệu tuyến OpenRouteService"
     has_point_route = callable(getattr(catalog, "point_route", None))
@@ -189,7 +232,8 @@ def select_local_mode(
         return catalog.local_route(area, mode) is not None
 
     if requested == "suggest":
-        for mode in ("walk", "motorbike", "car"):
+        mode_order = ("car", "motorbike", "walk") if is_live else ("walk", "motorbike", "car")
+        for mode in mode_order:
             if _local_supported(mode):
                 return ModeSelection(
                     requested_mode=requested,
@@ -197,8 +241,8 @@ def select_local_mode(
                     route_support="supported",
                     reason=(
                         f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian nội vùng."
-                        if catalog.data_mode == "fixture"
-                        else f"Đề xuất '{mode}' vì {data_label} hỗ trợ định tuyến nội vùng."
+                        if not is_live
+                        else f"Đề xuất {vi_mode_label(mode)} vì {data_label} hỗ trợ định tuyến nội vùng."
                     ),
                 )
         return ModeSelection(
@@ -207,12 +251,13 @@ def select_local_mode(
             route_support="unavailable",
             reason=(
                 "Dữ liệu mẫu không có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh."
-                if catalog.data_mode == "fixture"
-                else f"{data_label.capitalize()} chưa có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh."
+                if not is_live
+                else f"{data_label.capitalize()} chưa có thời gian nội vùng; tạm hiển thị Ô tô, chưa xác minh."
             ),
         )
     supported = _local_supported(requested)
-    if catalog.data_mode == "fixture":
+    req_display = vi_mode_label(requested, request.transport.local.label)
+    if not is_live:
         reason = (
             "Phương tiện tại chỗ do người dùng chọn; dùng thời gian nội vùng của dữ liệu mẫu."
             if supported
@@ -220,9 +265,12 @@ def select_local_mode(
         )
     else:
         reason = (
-            f"Phương tiện tại chỗ do người dùng chọn; dùng {data_label}."
+            f"Phương tiện tại chỗ {req_display} do người dùng chọn; dùng {data_label}."
             if supported
-            else f"Phương tiện tại chỗ do người dùng chọn; {data_label} chưa hỗ trợ thời gian tuyến."
+            else (
+                f"Phương tiện tại chỗ {req_display} do người dùng chọn; {data_label} chưa hỗ trợ "
+                "định tuyến tự động cho phương tiện này."
+            )
         )
     return ModeSelection(
         requested_mode=requested,
@@ -321,6 +369,7 @@ class DayScheduler:
             poi_registry=poi_registry,
             ranked_pois=ranked_pois,
             adaptive_trim=self.adaptive_trim,
+            max_pois_per_day=self.max_pois_per_day,
         )
         return ctx.build()
 
@@ -370,6 +419,7 @@ class _ScheduleContext:
         poi_registry: dict[str, MinuteRange],
         ranked_pois: list[CatalogPoi],
         adaptive_trim: bool,
+        max_pois_per_day: int = MAX_POIS_PER_DAY,
     ) -> None:
         self.catalog = catalog
         self.request = request
@@ -380,6 +430,7 @@ class _ScheduleContext:
         self.poi_registry = poi_registry
         self.ranked_pois = ranked_pois
         self.adaptive_trim = adaptive_trim
+        self.max_pois_per_day = max_pois_per_day
 
         self.geo_source_ids = sorted({*origin.source_ids, *destination.source_ids})
         self.source_ids: set[str] = set(self.geo_source_ids)
@@ -401,35 +452,138 @@ class _ScheduleContext:
         )
         return assumption_id
 
-    def _anchor(self, stop_id: str, kind: str, place: ResolvedPlaceV2) -> dict:
+    def _anchor(
+        self,
+        stop_id: str,
+        kind: str,
+        place: ResolvedPlaceV2,
+        *,
+        role: str | None = None,
+    ) -> dict:
+        is_live = self.catalog.data_mode == "live"
+        display_place = vi_place_display_name(place.name) if is_live else place.name
         assumption_ids = []
         if kind == "stay_area_anchor":
             assumption_ids.append(
                 self._assume(
                     "A-STAY-AREA",
                     "stay_area",
-                    f"Khu vực lưu trú dùng tọa độ đại diện của {place.name}; chưa chọn chỗ nghỉ "
+                    f"Khu vực lưu trú dùng tọa độ đại diện của {display_place}; chưa chọn chỗ nghỉ "
                     "thực.",
                     list(place.source_ids),
                 )
             )
+        if (
+            is_live
+            and kind in ("origin_anchor", "destination_anchor")
+            and not self.same_place
+            and self.transport.intercity.selected_mode in ("coach", "train", "flight")
+        ):
+            assumption_ids.append(
+                self._assume(
+                    "A-HUB-REF",
+                    "access",
+                    "Điểm đón/trả (bến xe, nhà ga, sân bay) là đầu mối tham khảo tại địa phương; "
+                    "xác nhận điểm đón chính xác với nhà vận chuyển khi đặt vé.",
+                    [SOURCE_VN_HUB_REF],
+                )
+            )
+
+        coords = place.coordinates
+        if is_live and role is not None:
+            partner = self.destination if place.place_id == self.origin.place_id else self.origin
+            if kind == "destination_anchor" and not self.same_place:
+                hub = resolve_hub(
+                    display_place,
+                    place.province,
+                    self.transport.intercity.selected_mode,
+                    partner_coords=partner.coordinates,
+                )
+                if hub.hub_coordinates is not None:
+                    coords = hub.hub_coordinates
+            name = build_live_anchor_name(
+                role=role,
+                place=place,
+                intercity_mode=self.transport.intercity.selected_mode,
+                intercity_label=self.request.transport.intercity.label,
+                partner_place=partner,
+            )
+        else:
+            name = place.name
+
         return {
             "stop_id": stop_id,
             "kind": kind,
             "place_id": place.place_id,
-            "name": place.name,
-            "coordinates": place.coordinates,
+            "name": name,
+            "coordinates": coords,
             "visit_minutes": 0,
             "source_ids": list(place.source_ids),
             "assumption_ids": assumption_ids,
             "_location": place.place_id,
         }
 
-    def _poi_stop(self, stop_id: str, poi: CatalogPoi) -> dict:
+    @staticmethod
+    def _live_target_dwell(
+        poi: CatalogPoi,
+        day_poi_count: int,
+        *,
+        is_return_day: bool = False,
+    ) -> int:
+        norm = normalize(poi.name)
+        if any(
+            kw in norm
+            for kw in (
+                "khu du lich",
+                "trang an",
+                "tam coc",
+                "bai dinh",
+                "ngu hanh son",
+                "rung dua",
+                "co do hoa lu",
+                "thien vien",
+                "lang du lich",
+                "ba na",
+                "fansipan",
+                "dai noi",
+            )
+        ):
+            target = 120 if day_poi_count <= 1 else 105
+        elif any(kw in norm for kw in ("bao tang", "pho co", "hang mua", "lang gom", "bai bien", "bien ")):
+            target = 105 if day_poi_count <= 1 else 90
+        elif any(kw in norm for kw in ("nha co", "cho noi", "thanh dien hai")):
+            target = 75
+        elif any(kw in norm for kw in ("cho ", "chua ong", "chua cau", "hoi quan", "nha tho")):
+            target = 60
+        elif any(kw in norm for kw in ("cau ", "tuong ")):
+            target = 45
+        elif day_poi_count <= 1:
+            target = 105
+        else:
+            target = 75 if ({"nature", "culture", "adventure"} & set(poi.categories)) else 60
+
+        if is_return_day and day_poi_count == 2:
+            return max(target, 60 if "cau rong" in norm else 75)
+        return target
+
+    def _poi_stop(
+        self,
+        stop_id: str,
+        poi: CatalogPoi,
+        *,
+        day_poi_count: int = 2,
+        is_return_day: bool = False,
+    ) -> dict:
         self.source_ids.update(poi.source_ids)
         locked_range = self.poi_registry.get(poi.poi_id, poi.visit_minutes_range)
         # Never allow 0-minute POI visits; always respect locked minimum.
-        visit_minutes = max(1, locked_range.lower)
+        if self.catalog.data_mode == "live":
+            target = self._live_target_dwell(
+                poi, day_poi_count, is_return_day=is_return_day
+            )
+            visit_minutes = min(locked_range.upper, max(locked_range.lower, target))
+        else:
+            visit_minutes = max(1, locked_range.lower)
         dwell = self._assume(
             "A-DWELL",
             "timing",
@@ -464,16 +618,18 @@ class _ScheduleContext:
 
     def _break_stop(self, stop_id: str, ref: dict) -> dict:
         minutes = self.request.constraints.min_break_minutes_per_day
+        is_live = self.catalog.data_mode == "live"
         note = self._assume(
             "A-BREAK",
             "timing",
             f"Nghỉ/ăn uống {minutes} phút tại cùng khu vực điểm trước; không tự chọn quán cụ thể.",
         )
+        label_prefix = "Nghỉ trưa & ăn uống gần" if is_live else "Nghỉ và ăn uống gần"
         return {
             "stop_id": stop_id,
             "kind": "break",
             "location_ref_stop_id": ref["stop_id"],
-            "name": f"Nghỉ và ăn uống gần {ref['name']}",
+            "name": f"{label_prefix} {ref['name']}",
             "visit_minutes": minutes,
             "assumption_ids": [note],
             "_coordinates": ref.get("coordinates"),
@@ -483,30 +639,53 @@ class _ScheduleContext:
     def _day_stops(self, day: int, day_pois: list[CatalogPoi]) -> list[dict]:
         prefix = f"D{day}-S"
         stops: list[dict] = []
+        is_live = self.catalog.data_mode == "live"
 
-        def add(builder, *args):
-            stops.append(builder(f"{prefix}{len(stops) + 1}", *args))
+        def add(builder, *args, **kwargs):
+            stops.append(builder(f"{prefix}{len(stops) + 1}", *args, **kwargs))
 
         if day == 1:
-            add(self._anchor, "origin_anchor", self.origin)
-            if not self.same_place:
-                add(self._anchor, "destination_anchor", self.destination)
+            if self.same_place:
+                add(self._anchor, "origin_anchor", self.origin, role="same_place_origin")
+            else:
+                add(self._anchor, "origin_anchor", self.origin, role="outbound_origin")
+                add(self._anchor, "destination_anchor", self.destination, role="outbound_dest")
         else:
-            add(self._anchor, "stay_area_anchor", self.destination)
+            add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkout")
 
+        if is_live and (day > 1 or self.same_place) and len(day_pois) >= 2 and (
+            to_minutes(self.request.constraints.day_start) <= 9 * 60 + 30
+        ):
+            break_after_index = 1
+        else:
+            break_after_index = 0
+
+        is_return_day = (
+            day == self.request.days
+            and self.request.trip_type == "round_trip"
+            and not self.same_place
+        )
         for index, poi in enumerate(day_pois):
-            add(self._poi_stop, poi)
-            if index == 0 and self.request.constraints.min_break_minutes_per_day > 0:
+            add(
+                self._poi_stop,
+                poi,
+                day_poi_count=len(day_pois),
+                is_return_day=is_return_day,
+            )
+            if index == break_after_index and self.request.constraints.min_break_minutes_per_day > 0:
                 add(self._break_stop, stops[-1])
 
         if day < self.request.days:
-            add(self._anchor, "stay_area_anchor", self.destination)
+            add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkin")
         elif self.request.trip_type == "round_trip":
-            if not self.same_place:
-                add(self._anchor, "destination_anchor", self.destination)
-            add(self._anchor, "origin_anchor", self.origin)
+            if self.same_place:
+                add(self._anchor, "origin_anchor", self.origin, role="same_place_end")
+            else:
+                add(self._anchor, "destination_anchor", self.destination, role="return_dest")
+                add(self._anchor, "origin_anchor", self.origin, role="return_origin")
         else:
-            add(self._anchor, "destination_anchor", self.destination)
+            end_role = "same_place_end"
+            add(self._anchor, "destination_anchor", self.destination, role=end_role)
         return stops
 
     def _leg(self, leg_id: str, start: dict, end: dict) -> dict:
@@ -620,30 +799,42 @@ class _ScheduleContext:
     ) -> list[dict]:
         prefix = f"D{day}-S"
         stops: list[dict] = []
+        is_live = self.catalog.data_mode == "live"
 
-        def add(builder, *args):
-            stops.append(builder(f"{prefix}{len(stops) + 1}", *args))
+        def add(builder, *args, **kwargs):
+            stops.append(builder(f"{prefix}{len(stops) + 1}", *args, **kwargs))
 
         if day == 1:
-            add(self._anchor, "origin_anchor", self.origin)
-            if not self.same_place:
-                add(self._anchor, "destination_anchor", self.destination)
+            if self.same_place:
+                add(self._anchor, "origin_anchor", self.origin, role="same_place_origin")
+            else:
+                add(self._anchor, "origin_anchor", self.origin, role="outbound_origin")
+                add(self._anchor, "destination_anchor", self.destination, role="outbound_dest")
         else:
-            add(self._anchor, "stay_area_anchor", self.destination)
+            add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkout")
+
+        if is_live and (day > 1 or self.same_place) and len(day_specs) >= 2 and (
+            to_minutes(self.request.constraints.day_start) <= 9 * 60 + 30
+        ):
+            break_after_index = 1
+        else:
+            break_after_index = 0
 
         for index, spec in enumerate(day_specs):
             add(self._poi_stop_from_spec, spec)
-            if index == 0 and self.request.constraints.min_break_minutes_per_day > 0:
+            if index == break_after_index and self.request.constraints.min_break_minutes_per_day > 0:
                 add(self._break_stop, stops[-1])
 
         if day < total_days:
-            add(self._anchor, "stay_area_anchor", self.destination)
+            add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkin")
         elif self.request.trip_type == "round_trip":
-            if not self.same_place:
-                add(self._anchor, "destination_anchor", self.destination)
-            add(self._anchor, "origin_anchor", self.origin)
+            if self.same_place:
+                add(self._anchor, "origin_anchor", self.origin, role="same_place_end")
+            else:
+                add(self._anchor, "destination_anchor", self.destination, role="return_dest")
+                add(self._anchor, "origin_anchor", self.origin, role="return_origin")
         else:
-            add(self._anchor, "destination_anchor", self.destination)
+            add(self._anchor, "destination_anchor", self.destination, role="same_place_end")
         return stops
 
     def _simulate_day_stops(
@@ -672,7 +863,88 @@ class _ScheduleContext:
             if clock is not None:
                 clock += stop["visit_minutes"]
             stop["departure_time"] = clock
+        if self.catalog.data_mode == "live":
+            is_ret = (
+                day == self.request.days
+                and self.request.trip_type == "round_trip"
+                and not self.same_place
+            )
+            for idx, s in enumerate(stops):
+                if s.get("kind") != "break" or not isinstance(s.get("name"), str):
+                    continue
+                arr_t = s.get("arrival_time")
+                next_stop = stops[idx + 1] if idx + 1 < len(stops) else None
+                if (
+                    is_ret
+                    and next_stop is not None
+                    and next_stop.get("kind") == "destination_anchor"
+                    and arr_t is not None
+                    and arr_t >= 10 * 60 + 45
+                    and s["name"].startswith("Nghỉ trưa & ăn uống gần ")
+                ):
+                    loc_label = s["name"][len("Nghỉ trưa & ăn uống gần ") :]
+                    prefix_lbl = (
+                        "Ăn trưa sớm & nghỉ ngơi trước khi ra điểm đón chiều về gần "
+                        if arr_t < 11 * 60 + 30
+                        else "Ăn trưa & nghỉ ngơi trước khi ra điểm đón chiều về gần "
+                    )
+                    s["name"] = prefix_lbl + loc_label
+                elif (
+                    arr_t is not None
+                    and arr_t < 10 * 60 + 45
+                    and s["name"].startswith("Nghỉ trưa & ăn uống")
+                ):
+                    s["name"] = s["name"].replace(
+                        "Nghỉ trưa & ăn uống", "Nghỉ giải lao & ăn nhẹ", 1
+                    )
         return stops, legs, clock, travel, missing_duration, day_missing_legs
+
+    def _adjust_live_afternoon_beach_break(
+        self, day: int, stops: list[dict], day_start: int, day_end: int
+    ) -> list[dict]:
+        """Extend midday break before an afternoon beach stop so travelers avoid 12:00-15:00 sun."""
+        if self.catalog.data_mode != "live" or not (day > 1 or self.same_place):
+            return stops
+        target_break_idx = next(
+            (
+                i
+                for i in range(len(stops) - 1)
+                if stops[i].get("kind") == "break"
+                and stops[i + 1].get("kind") == "poi"
+                and _is_beach_name(str(stops[i + 1].get("name") or ""))
+            ),
+            None,
+        )
+        if target_break_idx is None:
+            return stops
+
+        probe = [dict(s) for s in stops]
+        sim_stops, _, end_clock, _, _, _ = self._simulate_day_stops(day, probe, day_start)
+        arr_beach = sim_stops[target_break_idx + 1].get("arrival_time")
+        if arr_beach is None or end_clock is None or not (11 * 60 + 30 <= arr_beach < 15 * 60):
+            return stops
+
+        target_arr = 15 * 60 + 15
+        max_extra = (day_end - 15) - end_clock
+        beach_stop = sim_stops[target_break_idx + 1]
+        opening = parse_opening_hours(beach_stop.get("opening_hours"))
+        if opening is not None:
+            max_extra = min(max_extra, opening[1] - (arr_beach + beach_stop["visit_minutes"]))
+        extra_wait = min(target_arr - arr_beach, max_extra)
+        if extra_wait < 30:
+            return stops
+
+        adjusted = [dict(s) for s in stops]
+        adjusted[target_break_idx]["visit_minutes"] += extra_wait
+        ref_name = (
+            adjusted[target_break_idx - 1]["name"]
+            if target_break_idx > 0
+            else self.destination.name
+        )
+        adjusted[target_break_idx]["name"] = (
+            f"Nghỉ trưa, ăn uống & nghỉ tránh nắng buổi trưa (gần {ref_name} / tại khách sạn)"
+        )
+        return adjusted
 
     def _insert_opening_wait_breaks(
         self, day: int, stops: list[dict], day_start: int
@@ -725,10 +997,14 @@ class _ScheduleContext:
         return out
 
     def _simulate_day(
-        self, day: int, day_pois: list[CatalogPoi], day_start: int
+        self, day: int, day_pois: list[CatalogPoi], day_start: int, day_end: int | None = None
     ) -> tuple[list[dict], list[dict], int | None, int, bool, list[str]]:
         stops = self._day_stops(day, day_pois)
         stops = self._insert_opening_wait_breaks(day, stops, day_start)
+        resolved_end = (
+            day_end if day_end is not None else to_minutes(self.request.constraints.day_end)
+        )
+        stops = self._adjust_live_afternoon_beach_break(day, stops, day_start, resolved_end)
         return self._simulate_day_stops(day, stops, day_start)
 
     def _fits_day_constraints(
@@ -847,26 +1123,133 @@ class _ScheduleContext:
                 )
             )
 
-    def _road_reference(self) -> None:
+    def _road_reference(self) -> RouteEstimate | None:
         mode = self.transport.intercity.selected_mode
         if self.same_place or mode == "car" or self.transport.intercity.route_support != (
             "unavailable"
         ):
-            return
+            return None
         car = self.catalog.intercity_route(self.origin.place_id, self.destination.place_id, "car")
         if car is None:
-            return
+            return None
         self.source_ids.update(car.source_ids)
+        mode_label = (
+            vi_mode_label(mode, self.request.transport.intercity.label)
+            if self.catalog.data_mode == "live"
+            else f"'{mode}'"
+        )
         self.explanations.append(
             Explanation(
                 explanation_id="E-ROAD-REF",
                 text=(
                     f"Tham khảo đường bộ bằng ô tô: khoảng {car.distance_meters // 1000} km, "
                     f"{car.duration_minutes.lower}–{car.duration_minutes.upper} phút. Số liệu "
-                    f"này không dùng làm thời gian của '{mode}'."
+                    f"này không dùng làm thời gian của {mode_label}."
                 ),
                 source_ids=list(car.source_ids),
             )
+        )
+        return car
+
+    def _add_live_transport_explanation(self, days: list[ItineraryDayV2]) -> None:
+        """Add clear Vietnamese hub, mode, and reference timing guidance in live mode."""
+        if self.catalog.data_mode != "live" or not days:
+            return
+        outbound_leg = next(
+            (leg for leg in days[0].legs if leg.scope == "intercity"),
+            None,
+        )
+        return_leg = next(
+            (leg for leg in reversed(days[-1].legs) if leg.scope == "intercity"),
+            None,
+        )
+        road_ref = None
+        if (
+            not self.same_place
+            and self.transport.intercity.selected_mode != "car"
+            and self.transport.intercity.route_support == "unavailable"
+        ):
+            road_ref = self.catalog.intercity_route(
+                self.origin.place_id, self.destination.place_id, "car"
+            )
+        guide_text = estimate_reference_transit_guide(
+            origin=self.origin,
+            destination=self.destination,
+            same_place=self.same_place,
+            transport=self.transport,
+            intercity_label=self.request.transport.intercity.label,
+            local_label=self.request.transport.local.label,
+            day_start=self.request.constraints.day_start,
+            outbound_dep=outbound_leg.departure_time if outbound_leg else None,
+            outbound_arr=outbound_leg.arrival_time if outbound_leg else None,
+            outbound_distance_m=outbound_leg.distance_meters if outbound_leg else None,
+            return_dep=return_leg.departure_time if return_leg else None,
+            return_arr=return_leg.arrival_time if return_leg else None,
+            road_reference=road_ref,
+            trip_type=self.request.trip_type,
+        )
+        exp_sources: list[str] = [*self.geo_source_ids]
+        if not self.same_place:
+            self.source_ids.add(SOURCE_VN_HUB_REF)
+            exp_sources.append(SOURCE_VN_HUB_REF)
+        if outbound_leg and outbound_leg.source_ids:
+            exp_sources.extend(outbound_leg.source_ids)
+        if road_ref and road_ref.source_ids:
+            self.source_ids.update(road_ref.source_ids)
+            exp_sources.extend(road_ref.source_ids)
+        dedup_sources = list(dict.fromkeys(exp_sources))
+        if (
+            not self.same_place
+            and outbound_leg is not None
+            and outbound_leg.route_support == "unavailable"
+        ):
+            projected_note = build_projected_day_schedule_note(
+                day_stops=days[0].stops,
+                day_legs=days[0].legs,
+                origin=self.origin,
+                destination=self.destination,
+                mode=self.transport.intercity.selected_mode,
+                day_start=self.request.constraints.day_start,
+                road_reference=road_ref,
+                trip_type=self.request.trip_type,
+            )
+            if projected_note:
+                self.explanations.insert(
+                    0,
+                    Explanation(
+                        explanation_id="E-TIMING-GUIDE",
+                        text=projected_note,
+                        source_ids=dedup_sources,
+                    ),
+                )
+        day1_end = (
+            to_minutes(days[0].stops[-1].arrival_time)
+            if days and days[0].stops and days[0].stops[-1].arrival_time
+            else None
+        )
+        practical_tips = build_practical_trip_tips(
+            destination_name=self.destination.name,
+            intercity_mode=self.transport.intercity.selected_mode,
+            local_mode=self.transport.local.selected_mode,
+            scheduled_poi_names=[p.name for p in self.scheduled_pois],
+            day1_end_clock=day1_end,
+            day_start=self.request.constraints.day_start,
+        )
+        if practical_tips:
+            self.explanations.append(
+                Explanation(
+                    explanation_id="E-PRACTICAL-TIPS",
+                    text=practical_tips,
+                    source_ids=dedup_sources,
+                )
+            )
+        self.explanations.insert(
+            0,
+            Explanation(
+                explanation_id="E-TRANSPORT-HUB",
+                text=guide_text,
+                source_ids=dedup_sources,
+            ),
         )
 
     def _to_day(self, day: int, stops: list[dict], legs: list[dict]) -> ItineraryDayV2:
@@ -892,6 +1275,99 @@ class _ScheduleContext:
                 for leg in legs
             ],
         )
+
+    @staticmethod
+    def _order_day_pois_for_comfort(pois: list[CatalogPoi]) -> list[CatalogPoi]:
+        """Put early-closing morning sights first and beaches/bridges late in the day."""
+        def sort_key(poi: CatalogPoi) -> tuple[int]:
+            opening = parse_opening_hours(poi.opening_hours)
+            if opening is not None and opening[1] <= 12 * 60 + 30:
+                return (-1,)
+            norm = normalize(poi.name)
+            if any(kw in norm for kw in ("bai bien", "bien ", "cau rong", "cau tinh yeu", "pho co hoa lu")):
+                return (1,)
+            return (0,)
+
+        return sorted(pois, key=sort_key)
+
+    def _live_day_pois(self) -> list[list[CatalogPoi]]:
+        """Allocate POIs per day in live mode: keep early sights Day 2+, return days & Day 1 balanced."""
+        days = self.request.days
+        if days <= 1 or self.same_place:
+            return [
+                self._order_day_pois_for_comfort(self.ranked_pois[d - 1 :: days])
+                for d in range(1, days + 1)
+            ]
+
+        morning_only: list[CatalogPoi] = []
+        regular: list[CatalogPoi] = []
+        for poi in self.ranked_pois:
+            opening = parse_opening_hours(poi.opening_hours)
+            if opening is not None and opening[1] <= 12 * 60 + 30:
+                morning_only.append(poi)
+            else:
+                regular.append(poi)
+
+        # Cross-province Day 1 arrives mid-morning: cap to 2 POIs (never early-closing morning sights).
+        day1_cap = 2
+        day1_pois = regular[:day1_cap]
+        remaining = morning_only + regular[day1_cap:]
+        if not day1_pois and remaining:
+            day1_pois = remaining[:1]
+            remaining = remaining[1:]
+
+        later_days = days - 1
+        final_day_cap = (
+            2
+            if (
+                self.request.trip_type == "round_trip"
+                and self.transport.intercity.selected_mode in ("flight", "coach", "train")
+            )
+            else self.max_pois_per_day
+        )
+        buckets: list[list[CatalogPoi]] = [day1_pois, *([] for _ in range(later_days))]
+        if later_days >= 2 and self.request.trip_type == "round_trip":
+            beach_pois = [p for p in remaining if _is_beach_name(p.name)]
+            non_beach = [p for p in remaining if not _is_beach_name(p.name)]
+            middle_days = later_days - 1
+            placed_beaches: list[tuple[int, CatalogPoi]] = []
+            # Reserve middle-day afternoon slots for beaches so beaches never land on return morning.
+            reserved_beach = [0] * middle_days
+            for b_idx, b_poi in enumerate(beach_pois):
+                m_idx = b_idx % middle_days
+                if reserved_beach[m_idx] < self.max_pois_per_day:
+                    reserved_beach[m_idx] += 1
+                    placed_beaches.append((m_idx + 1, b_poi))
+            for item_idx, poi in enumerate(non_beach):
+                for offset in range(later_days):
+                    target_idx = 1 + ((item_idx + offset) % later_days)
+                    if target_idx == days - 1:
+                        cap = final_day_cap
+                    else:
+                        cap = max(0, self.max_pois_per_day - reserved_beach[target_idx - 1])
+                    if len(buckets[target_idx]) < cap:
+                        buckets[target_idx].append(poi)
+                        break
+            for target_idx, b_poi in placed_beaches:
+                if len(buckets[target_idx]) < self.max_pois_per_day:
+                    buckets[target_idx].append(b_poi)
+        else:
+            for item_idx, poi in enumerate(remaining):
+                for offset in range(later_days):
+                    target_idx = 1 + ((item_idx + offset) % later_days)
+                    cap = final_day_cap if target_idx == days - 1 else self.max_pois_per_day
+                    if len(buckets[target_idx]) < cap:
+                        buckets[target_idx].append(poi)
+                        break
+        # Balance if return day ended empty while an earlier bucket has >1
+        if later_days >= 2 and not buckets[-1] and len(buckets[1]) > 1:
+            non_beach_idx = next(
+                (i for i in range(len(buckets[1]) - 1, -1, -1) if not _is_beach_name(buckets[1][i].name)),
+                None,
+            )
+            if non_beach_idx is not None:
+                buckets[-1].append(buckets[1].pop(non_beach_idx))
+        return [self._order_day_pois_for_comfort(b) for b in buckets]
 
     def build(self) -> TimelineScheduleResult:
         if not self.ranked_pois:
@@ -940,8 +1416,12 @@ class _ScheduleContext:
         empty_days: list[str] = []
         all_travel: list[int | None] = []
 
+        live_alloc = self._live_day_pois() if self.catalog.data_mode == "live" else None
         for day in range(1, self.request.days + 1):
-            initial_day_pois = self.ranked_pois[day - 1 :: self.request.days]
+            if live_alloc is not None:
+                initial_day_pois = live_alloc[day - 1]
+            else:
+                initial_day_pois = self.ranked_pois[day - 1 :: self.request.days]
             day_pois, dropped = self._select_day_pois_adaptively(
                 day, initial_day_pois, day_start, day_end
             )
@@ -960,6 +1440,7 @@ class _ScheduleContext:
 
         self.travel_minutes_upper = None if None in all_travel else sum(all_travel)
         self._report_gaps(missing_legs, empty_days, self.dropped_poi_ids)
+        self._add_live_transport_explanation(days)
 
         interests = set(self.request.interests)
         chosen = self.scheduled_pois if days else []
@@ -1044,6 +1525,7 @@ class _ScheduleContext:
         ]
         self.travel_minutes_upper = None if None in all_travel else sum(all_travel)
         self._report_gaps(missing_legs, empty_days, [])
+        self._add_live_transport_explanation(days)
 
         interests = set(self.request.interests)
         chosen = self.scheduled_pois if days else []
