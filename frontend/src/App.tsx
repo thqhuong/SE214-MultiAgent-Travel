@@ -483,6 +483,7 @@ export const App: React.FC = () => {
               request={currentRequest}
               onEditCriteria={() => setIsEditDrawerOpen(true)}
               onExport={handleExport}
+              onQuickReplan={handleReplan}
               isRecalculating={isRecalculating}
               isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
             />

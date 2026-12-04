@@ -1,16 +1,332 @@
 import React, { useState } from 'react';
-import { PlanResponse, PlanRequest, Stop } from '../types/plan';
+import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg } from '../types/plan';
 import {
   Info,
   Clock,
   Bike,
   Car,
+  Bus,
+  TrainFront,
+  Plane,
+  Footprints,
+  Navigation,
   CheckCircle2,
   CircleAlert,
   ChevronRight,
   Download,
   TriangleAlert,
 } from 'lucide-react';
+
+const MODE_LABELS_VI: Record<string, string> = {
+  car: 'Ô tô',
+  motorbike: 'Xe máy',
+  coach: 'Xe khách',
+  train: 'Tàu hỏa',
+  flight: 'Máy bay',
+  walk: 'Đi bộ',
+  other: 'Phương tiện khác',
+};
+
+const PLACE_DISPLAY_VI: Record<string, string> = {
+  hanoi: 'Hà Nội',
+  'ho chi minh city': 'TP. Hồ Chí Minh',
+  'ho chi minh': 'TP. Hồ Chí Minh',
+  'ninh binh': 'Ninh Bình',
+  'da nang': 'Đà Nẵng',
+  'hoi an': 'Hội An',
+  'can tho': 'Cần Thơ',
+  hue: 'Huế',
+  'da lat': 'Đà Lạt',
+  'nha trang': 'Nha Trang',
+  'ha long': 'Hạ Long',
+  'sa pa': 'Sa Pa',
+  sapa: 'Sa Pa',
+  'phu quoc': 'Phú Quốc',
+  'vung tau': 'Vũng Tàu',
+  'quy nhon': 'Quy Nhơn',
+  'quang ngai': 'Quảng Ngãi',
+  'hai phong': 'Hải Phòng',
+  'hoa binh': 'Hòa Bình',
+  'bac lieu': 'Bạc Liêu',
+};
+
+function viPlaceName(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  return PLACE_DISPLAY_VI[key] ?? raw;
+}
+
+function formatModeVi(mode: string, customLabel?: string | null): string {
+  if (mode === 'other' && customLabel) return customLabel;
+  return MODE_LABELS_VI[mode] ?? mode;
+}
+
+function boardingVerbVi(mode: string): string {
+  switch (mode) {
+    case 'flight':
+      return 'cất cánh';
+    case 'coach':
+      return 'xe chạy';
+    case 'train':
+      return 'tàu chạy';
+    default:
+      return 'khởi hành';
+  }
+}
+
+function renderModeIcon(mode: string) {
+  switch (mode) {
+    case 'motorbike':
+      return <Bike size={16} />;
+    case 'coach':
+      return <Bus size={16} />;
+    case 'train':
+      return <TrainFront size={16} />;
+    case 'flight':
+      return <Plane size={16} />;
+    case 'walk':
+      return <Footprints size={16} />;
+    default:
+      return <Car size={16} />;
+  }
+}
+
+function getDayTitle(
+  dayNumber: number,
+  totalDays: number,
+  tripType: string,
+  originName: string,
+  destName: string,
+  theme?: string
+): string {
+  if (theme) return theme;
+  const samePlace = originName.trim().toLowerCase() === destName.trim().toLowerCase();
+  if (totalDays <= 1) {
+    return samePlace ? `Khám phá ${destName}` : `Di chuyển & khám phá ${destName}`;
+  }
+  if (dayNumber === 1) {
+    return samePlace ? `Khởi hành & tham quan ${destName}` : `Khởi hành đến ${destName}`;
+  }
+  if (dayNumber === totalDays) {
+    return tripType === 'round_trip'
+      ? `Tham quan ${destName} & trở về ${originName}`
+      : `Tham quan & kết thúc tại ${destName}`;
+  }
+  return `Khám phá trọng tâm ${destName}`;
+}
+
+interface ProjectedStopClock {
+  arrival: string | null;
+  departure: string | null;
+  estimated: boolean;
+}
+
+interface ProjectedLegInfo {
+  departure: string | null;
+  arrival: string | null;
+  estimated: boolean;
+  refMinutesRange: { lower: number; upper: number } | null;
+  estKm: number | null;
+  boardingRunClock?: string | null;
+}
+
+function clockToMinutes(clock: string | null | undefined): number | null {
+  if (!clock) return null;
+  const [h, m] = clock.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function minutesToClock(total: number | null): string | null {
+  if (total === null || total < 0 || total >= 24 * 60) return null;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function haversineKm(c1: [number, number], c2: [number, number]): number {
+  const rad = Math.PI / 180;
+  const dLon = (c2[0] - c1[0]) * rad;
+  const dLat = (c2[1] - c1[1]) * rad;
+  const lat1 = c1[1] * rad;
+  const lat2 = c2[1] * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function formatRefDurationVi(lowerMin: number, upperMin: number): string {
+  const fmt = (mins: number) => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    if (h === 0) return `${m} phút`;
+    if (m === 0) return `${h}g`;
+    return `${h}g${String(m).padStart(2, '0')}`;
+  };
+  return lowerMin === upperMin ? fmt(lowerMin) : `${fmt(lowerMin)}–${fmt(upperMin)}`;
+}
+
+function computeProjectedDayTimeline(
+  day: ItineraryDay | undefined,
+  plan: PlanResponse,
+  request: PlanRequest
+): {
+  stopClocks: Record<string, ProjectedStopClock>;
+  legClocks: Record<string, ProjectedLegInfo>;
+} {
+  const stopClocks: Record<string, ProjectedStopClock> = {};
+  const legClocks: Record<string, ProjectedLegInfo> = {};
+  if (!day || !day.stops?.length) return { stopClocks, legClocks };
+
+  const isLive = plan.data_mode === 'live';
+  const origCoords = plan.resolved_locations?.origin?.coordinates;
+  const destCoords = plan.resolved_locations?.destination?.coordinates;
+  const roadExp = plan.explanations?.find((e) => e.explanation_id === 'E-ROAD-REF')?.text;
+  const roadKmMatch = roadExp?.match(/khoảng\s+(\d+)\s*km/i);
+  const roadDurMatch = roadExp?.match(/(\d+)\s*[–-]\s*(\d+)\s*phút/i);
+  const parsedRoadKm = roadKmMatch ? Number(roadKmMatch[1]) : null;
+  const parsedRoadLowerMin = roadDurMatch ? Number(roadDurMatch[1]) : null;
+  const parsedRoadUpperMin = roadDurMatch ? Number(roadDurMatch[2]) : null;
+  const straightKm = origCoords && destCoords ? haversineKm(origCoords, destCoords) : null;
+  const estKm =
+    parsedRoadKm ?? (straightKm !== null ? Math.max(1, Math.round(straightKm * 1.25)) : null);
+
+  let clock = clockToMinutes(day.stops[0].arrival_time) ?? clockToMinutes(request.constraints.day_start);
+  let usingEstimated = false;
+
+  const legByFrom = new Map<string, Leg>();
+  for (const l of day.legs || []) {
+    legByFrom.set(l.from_stop_id, l);
+  }
+
+  for (let i = 0; i < day.stops.length; i++) {
+    const stop = day.stops[i];
+    if (stop.arrival_time && stop.departure_time) {
+      clock = clockToMinutes(stop.departure_time);
+      usingEstimated = false;
+      stopClocks[stop.stop_id] = {
+        arrival: stop.arrival_time,
+        departure: stop.departure_time,
+        estimated: false,
+      };
+    } else if (isLive && clock !== null) {
+      usingEstimated = true;
+      const arr = minutesToClock(clock);
+      const dep = minutesToClock(clock + (stop.visit_minutes || 0));
+      clock = clock + (stop.visit_minutes || 0);
+      stopClocks[stop.stop_id] = { arrival: arr, departure: dep, estimated: true };
+    } else {
+      stopClocks[stop.stop_id] = {
+        arrival: stop.arrival_time,
+        departure: stop.departure_time,
+        estimated: false,
+      };
+    }
+
+    const leg = legByFrom.get(stop.stop_id);
+    if (!leg) continue;
+
+    if (leg.departure_time && leg.arrival_time && leg.duration_minutes_range) {
+      legClocks[leg.leg_id] = {
+        departure: leg.departure_time,
+        arrival: leg.arrival_time,
+        estimated: false,
+        refMinutesRange: null,
+        estKm: leg.distance_meters != null ? Math.round(leg.distance_meters / 1000) : null,
+      };
+      clock = clockToMinutes(leg.arrival_time);
+      usingEstimated = false;
+    } else if (leg.duration_minutes_range && clock !== null && isLive) {
+      usingEstimated = true;
+      const depClock = minutesToClock(clock);
+      const step = leg.duration_minutes_range.upper + leg.buffer_minutes;
+      clock += step;
+      legClocks[leg.leg_id] = {
+        departure: depClock,
+        arrival: minutesToClock(clock),
+        estimated: true,
+        refMinutesRange: null,
+        estKm: leg.distance_meters != null ? Math.round(leg.distance_meters / 1000) : null,
+      };
+    } else if (isLive && clock !== null && leg.scope === 'intercity' && estKm !== null) {
+      usingEstimated = true;
+      const depClock = minutesToClock(clock);
+      let boarding = 0;
+      let low = 45;
+      let high = 65;
+      let egress = 0;
+      if (leg.mode === 'coach') {
+        boarding = 25;
+        low =
+          parsedRoadLowerMin !== null
+            ? parsedRoadLowerMin + 15
+            : Math.max(25, Math.round(estKm * 1.1));
+        high =
+          parsedRoadUpperMin !== null
+            ? parsedRoadUpperMin + 35
+            : Math.max(low + 15, Math.round(estKm * 1.35));
+        egress = 5;
+      } else if (leg.mode === 'train') {
+        boarding = 30;
+        low = Math.max(60, Math.round((estKm / 52) * 60));
+        high = Math.max(low + 20, Math.round((estKm / 42) * 60));
+        egress = 10;
+      } else if (leg.mode === 'flight') {
+        boarding = 90;
+        if (straightKm !== null && straightKm < 260) {
+          low = 45;
+          high = 75;
+          egress = 20;
+        } else {
+          const airMin = Math.round(((straightKm ?? estKm) / 700) * 60) + 15;
+          low = Math.max(60, airMin);
+          high = low + 20;
+          egress = 25;
+        }
+      } else {
+        low =
+          parsedRoadLowerMin !== null
+            ? parsedRoadLowerMin + 10
+            : Math.max(20, Math.round(estKm * 1.25));
+        high =
+          parsedRoadUpperMin !== null
+            ? parsedRoadUpperMin + 30
+            : Math.max(low + 15, Math.round(estKm * 1.55));
+      }
+      const boardingRunClock = boarding > 0 ? minutesToClock(clock + boarding) : null;
+      const mid = Math.floor((low + high) / 2);
+      clock += boarding + mid + egress;
+      legClocks[leg.leg_id] = {
+        departure: depClock,
+        arrival: minutesToClock(clock),
+        estimated: true,
+        refMinutesRange: { lower: low, upper: high },
+        estKm,
+        boardingRunClock,
+      };
+    } else if (isLive && clock !== null && leg.scope === 'local') {
+      usingEstimated = true;
+      const depClock = minutesToClock(clock);
+      clock += 10 + (leg.buffer_minutes || 15);
+      legClocks[leg.leg_id] = {
+        departure: depClock,
+        arrival: minutesToClock(clock),
+        estimated: true,
+        refMinutesRange: { lower: 8, upper: 15 },
+        estKm: 3,
+      };
+    } else {
+      legClocks[leg.leg_id] = {
+        departure: leg.departure_time,
+        arrival: leg.arrival_time,
+        estimated: usingEstimated,
+        refMinutesRange: null,
+        estKm: null,
+      };
+    }
+  }
+  return { stopClocks, legClocks };
+}
 
 const findingGuidance: Record<string, string | undefined> = {
   BUDGET_EXCEEDED: 'Hãy tăng ngân sách nhóm hoặc rút ngắn chuyến đi.',
@@ -26,6 +342,7 @@ interface PlanResultViewProps {
   request: PlanRequest;
   onEditCriteria: () => void;
   onExport: () => void;
+  onQuickReplan?: (updated: PlanRequest) => void;
   isRecalculating?: boolean;
   isRetainedPreviousPlan?: boolean;
 }
@@ -35,6 +352,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   request,
   onEditCriteria,
   onExport,
+  onQuickReplan,
   isRecalculating = false,
   isRetainedPreviousPlan = false,
 }) => {
@@ -59,8 +377,53 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
     return `${formatVnd(range.lower)} – ${formatVnd(range.upper)}`;
   };
 
-  const originName = plan.resolved_locations?.origin?.name || request.origin.query;
-  const destName = plan.resolved_locations?.destination?.name || request.destination.query;
+  const originName = viPlaceName(plan.resolved_locations?.origin?.name || request.origin.query);
+  const destName = viPlaceName(plan.resolved_locations?.destination?.name || request.destination.query);
+  const totalDays = plan.days?.length || request.days;
+  const intercityLabel = formatModeVi(
+    plan.transport?.intercity?.selected_mode || request.transport.intercity.preference,
+    request.transport.intercity.label
+  );
+  const localLabel = formatModeVi(
+    plan.transport?.local?.selected_mode || request.transport.local.preference,
+    request.transport.local.label
+  );
+  const sameProvince = plan.resolved_locations?.relation === 'same_province';
+  const isLiveMode = plan.data_mode === 'live';
+  const projectedDay = computeProjectedDayTimeline(activeDay, plan, request);
+
+  const feasibilityBadgeLabel = isLiveMode
+    ? plan.feasibility === 'feasible'
+      ? 'Lịch trình khả thi'
+      : plan.feasibility === 'infeasible'
+      ? 'Cần điều chỉnh'
+      : 'Khung giờ tham khảo'
+    : plan.feasibility === 'feasible'
+    ? 'Khả thi (Feasible)'
+    : plan.feasibility === 'infeasible'
+    ? 'Không khả thi (Infeasible)'
+    : 'Chưa xác minh (Unverified)';
+
+  const selectedIntercity = plan.transport?.intercity?.selected_mode;
+  const statusBadgeLabel = isLiveMode
+    ? plan.status === 'complete'
+      ? 'Thông tin đầy đủ'
+      : plan.status === 'partial'
+      ? selectedIntercity === 'motorbike'
+        ? 'Ước tính giờ tự lái'
+        : selectedIntercity === 'coach'
+        ? 'Cần xác nhận giờ xe khách'
+        : selectedIntercity === 'train'
+        ? 'Cần xác nhận giờ tàu hỏa'
+        : selectedIntercity === 'flight'
+        ? 'Cần xác nhận giờ bay'
+        : 'Cần xác nhận giờ thực tế'
+      : 'Chưa tìm thấy điểm phù hợp'
+    : plan.status === 'complete'
+    ? 'Dữ liệu đầy đủ (Complete)'
+    : plan.status === 'partial'
+    ? 'Dữ liệu thiếu một phần (Partial)'
+    : 'Không tìm thấy dữ liệu';
 
   return (
     <div className="plan-result" aria-busy={isRecalculating}>
@@ -100,7 +463,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
           <div className="hero__badges">
             <span className="badge-glass">
-              {plan.data_mode === 'fixture' ? 'Dữ liệu mẫu (Fixture)' : 'Dữ liệu trực tiếp (Live)'}
+              {isLiveMode ? 'Dữ liệu trực tiếp' : 'Dữ liệu mẫu (Fixture)'}
             </span>
             {isRetainedPreviousPlan && (
               <span className="badge-glass badge-glass--warn" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
@@ -108,49 +471,103 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                 Kết quả lượt tính trước đó
               </span>
             )}
-            <span className="badge-glass">
-              {plan.feasibility === 'feasible'
-                ? 'Khả thi (Feasible)'
-                : plan.feasibility === 'infeasible'
-                ? 'Không khả thi (Infeasible)'
-                : 'Chưa xác minh (Unverified)'}
-            </span>
-            <span className="badge-glass">
-              {plan.status === 'complete'
-                ? 'Dữ liệu đầy đủ (Complete)'
-                : plan.status === 'partial'
-                ? 'Dữ liệu thiếu một phần (Partial)'
-                : 'Không tìm thấy dữ liệu'}
-            </span>
+            <span className="badge-glass">{feasibilityBadgeLabel}</span>
+            <span className="badge-glass">{statusBadgeLabel}</span>
           </div>
         </div>
       </section>
 
       {/* Main Grid: Timeline on Left (1fr), Budget Dossier on Right (380px) */}
       <div className="layout">
-        {/* LEFT COLUMN: Day Selector & Timeline */}
+        {/* LEFT COLUMN: Trip Overview, Day Selector & Timeline */}
         <section style={{ minWidth: 0 }}>
+          {/* Tóm tắt phương tiện, điểm đón/trả & hướng dẫn lịch trình */}
+          <article className="trip-brief" aria-label="Phương tiện và hướng dẫn hành trình">
+            <div className="trip-brief__head">
+              <Navigation size={16} />
+              <h2>Phương tiện, điểm đón/trả &amp; khung giờ dự kiến</h2>
+            </div>
+
+            <div className="trip-brief__modes">
+              {!sameProvince && (
+                <div className="trip-mode-pill">
+                  <span className="trip-mode-pill__icon">
+                    {renderModeIcon(plan.transport?.intercity?.selected_mode || 'car')}
+                  </span>
+                  <div>
+                    <div className="trip-mode-pill__title">
+                      Di chuyển liên tỉnh: <strong>{intercityLabel}</strong>
+                    </div>
+                    {plan.transport?.intercity?.reason && (
+                      <p className="trip-mode-pill__reason">{plan.transport.intercity.reason}</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="trip-mode-pill">
+                <span className="trip-mode-pill__icon">
+                  {renderModeIcon(plan.transport?.local?.selected_mode || 'car')}
+                </span>
+                <div>
+                  <div className="trip-mode-pill__title">
+                    Di chuyển tại {destName}: <strong>{localLabel}</strong>
+                  </div>
+                  {plan.transport?.local?.reason && (
+                    <p className="trip-mode-pill__reason">{plan.transport.local.reason}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {plan.explanations && plan.explanations.length > 0 && (
+              <ul className="trip-brief__notes">
+                {plan.explanations.map((exp) => (
+                  <li key={exp.explanation_id}>{exp.text}</li>
+                ))}
+              </ul>
+            )}
+          </article>
+
           {/* 7. Day Tabs Navigation */}
           <div className="day-tabs" role="group" aria-label="Chọn ngày trong lịch trình">
-            {plan.days?.map((day) => (
-              <button
-                key={day.day_number}
-                type="button"
-                aria-pressed={activeDay?.day_number === day.day_number}
-                className={`day-tab ${activeDay?.day_number === day.day_number ? 'is-active' : ''}`}
-                onClick={() => setActiveDayNumber(day.day_number)}
-              >
-                Ngày {day.day_number}
-                {day.theme ? ` · ${day.theme}` : ''}
-              </button>
-            ))}
+            {plan.days?.map((day) => {
+              const title = getDayTitle(
+                day.day_number,
+                totalDays,
+                request.trip_type,
+                originName,
+                destName,
+                day.theme
+              );
+              return (
+                <button
+                  key={day.day_number}
+                  type="button"
+                  aria-pressed={activeDay?.day_number === day.day_number}
+                  className={`day-tab ${activeDay?.day_number === day.day_number ? 'is-active' : ''}`}
+                  onClick={() => setActiveDayNumber(day.day_number)}
+                >
+                  Ngày {day.day_number}
+                  {` · ${title}`}
+                </button>
+              );
+            })}
           </div>
 
           {activeDay && (
             <div>
               <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--ink)', wordBreak: 'break-word' }}>
-                  Lịch trình Ngày {activeDay.day_number}: {activeDay.theme || 'Khám phá văn hóa & danh lam'}
+                  Lịch trình Ngày {activeDay.day_number}:{' '}
+                  {getDayTitle(
+                    activeDay.day_number,
+                    totalDays,
+                    request.trip_type,
+                    originName,
+                    destName,
+                    activeDay.theme
+                  )}
                 </h2>
                 <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
                   {activeDay.stops?.length || 0} điểm dừng chân
@@ -171,13 +588,65 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                       ? 'stay'
                       : 'visit';
 
+                  const stopClock = projectedDay.stopClocks[stop.stop_id];
+                  const shownArr = stopClock?.arrival ?? stop.arrival_time ?? stop.departure_time;
+                  const shownDep = stopClock?.departure ?? stop.departure_time;
+                  const isEstimatedClock = Boolean(stopClock?.estimated);
+                  const shownArrLabel = shownArr ? (isEstimatedClock ? `~${shownArr}` : shownArr) : null;
+                  const shownDepLabel = shownDep ? (isEstimatedClock ? `~${shownDep}` : shownDep) : null;
+
+                  const timeSubLabel =
+                    stop.visit_minutes === 0
+                      ? isEstimatedClock
+                        ? 'Dự kiến tham khảo'
+                        : stop.kind === 'origin_anchor'
+                        ? idx === 0
+                          ? 'Khởi hành'
+                          : 'Về đến nơi'
+                        : stop.kind === 'stay_area_anchor'
+                        ? idx === 0
+                          ? 'Xuất phát'
+                          : 'Nghỉ đêm'
+                        : idx === 0 || isLastStop
+                        ? 'Kết thúc'
+                        : 'Điểm đón/đến'
+                      : shownArrLabel && shownDepLabel
+                      ? isEstimatedClock
+                        ? `→ ${shownDepLabel} · dự kiến`
+                        : `→ ${shownDepLabel}`
+                      : '';
+
+                  const legClock = connectingLeg ? projectedDay.legClocks[connectingLeg.leg_id] : undefined;
+                  const legModeText = connectingLeg
+                    ? formatModeVi(
+                        connectingLeg.mode,
+                        connectingLeg.scope === 'intercity'
+                          ? request.transport.intercity.label
+                          : request.transport.local.label
+                      )
+                    : '';
+
+                  const isSameLocationZeroMove = Boolean(
+                    connectingLeg &&
+                      connectingLeg.distance_meters === 0 &&
+                      connectingLeg.duration_minutes_range?.upper === 0 &&
+                      connectingLeg.buffer_minutes === 0
+                  );
+
                   return (
                     <React.Fragment key={stop.stop_id}>
                       <li className="tl-item" data-type={stopType}>
                         {/* Cột 1: Giờ */}
-                        <div className="tl-time">
-                          <strong>{stop.arrival_time || stop.departure_time || 'Chưa rõ giờ'}</strong>
-                          <span>{stop.arrival_time && stop.departure_time ? stop.departure_time : (stop.departure_time && !stop.arrival_time ? 'Rời đi' : '')}</span>
+                        <div className={`tl-time ${isEstimatedClock ? 'tl-time--estimated' : ''}`}>
+                          <strong>
+                            {shownArrLabel ||
+                              (connectingLeg?.mode === 'motorbike'
+                                ? 'Theo thực tế'
+                                : 'Theo lịch hãng')}
+                          </strong>
+                          <span>
+                            {shownArrLabel ? timeSubLabel : 'Chưa gắn giờ thực'}
+                          </span>
                         </div>
 
                         {/* Cột 2: Đường ray & chấm */}
@@ -194,9 +663,39 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                               </h3>
                               {stop.opening_hours && (
                                 <p className="tl-card__sub">
-                                  Thời gian hoạt động / mở cửa: {stop.opening_hours}
+                                  {stop.opening_hours === '00:00-23:59'
+                                    ? 'Giờ mở cửa: Cả ngày (24/7)'
+                                    : `Giờ mở cửa tham khảo: ${stop.opening_hours}`}
                                 </p>
                               )}
+                              {plan.data_mode === 'live' &&
+                                stop.kind === 'poi' &&
+                                stop.name.toLowerCase().includes('chợ nổi cái răng') &&
+                                request.constraints.day_start > '06:30' &&
+                                onQuickReplan && (
+                                  <div className="tl-early-tip">
+                                    <span>
+                                      Chợ họp sung nhất 05:30–07:30 (lịch đang dùng giờ bắt đầu{' '}
+                                      {request.constraints.day_start}).
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="tl-early-tip__btn"
+                                      disabled={isRecalculating}
+                                      onClick={() =>
+                                        onQuickReplan({
+                                          ...request,
+                                          constraints: {
+                                            ...request.constraints,
+                                            day_start: '05:30',
+                                          },
+                                        })
+                                      }
+                                    >
+                                      Đổi xuất phát sớm 05:30 &amp; tính lại
+                                    </button>
+                                  </div>
+                                )}
                             </div>
 
                             <span className={`tag tag--${stopType}`}>
@@ -207,15 +706,29 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                                 : stop.kind === 'break'
                                 ? 'Nghỉ ngơi / Ăn uống'
                                 : stop.kind === 'origin_anchor'
-                                ? 'Xuất phát'
-                                : 'Điểm đến'}
+                                ? idx === 0
+                                  ? 'Xuất phát'
+                                  : 'Về đến'
+                                : 'Điểm trung chuyển'}
                             </span>
                           </header>
 
                           <footer className="tl-card__foot">
                             <span>
                               <Clock size={14} style={{ verticalAlign: '-2px', marginRight: '4px', color: 'var(--ink-muted)' }} />
-                              Thời lượng: <b>{stop.visit_minutes !== null && stop.visit_minutes !== undefined ? `${stop.visit_minutes} phút` : 'Chưa xác định'}</b>
+                              {stop.visit_minutes > 0 ? (
+                                <>
+                                  Thời lượng dự kiến: <b>{stop.visit_minutes} phút</b>
+                                </>
+                              ) : (
+                                <b>
+                                  {stop.kind === 'stay_area_anchor'
+                                    ? 'Mốc khu vực lưu trú trung tâm'
+                                    : stop.kind === 'origin_anchor'
+                                    ? 'Mốc xuất phát / kết thúc chuyến đi'
+                                    : 'Mốc điểm đón / trả chính'}
+                                </b>
+                              )}
                             </span>
                             {stop.source_ids && stop.source_ids.length > 0 && (
                               <span className="source">
@@ -232,37 +745,77 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                           <div className="tl-time" />
                           <div className="tl-rail tl-rail--dashed" />
                           <div className="tl-move__body">
-                            {connectingLeg.mode === 'motorbike' ? (
-                              <Bike size={16} />
+                            {isSameLocationZeroMove ? (
+                              <span className="tl-move__same">
+                                Tại cùng khu vực · Không phát sinh chặng di chuyển
+                              </span>
                             ) : (
-                              <Car size={16} />
-                            )}
-                            <span style={{ fontWeight: 600 }}>
-                              {connectingLeg.scope === 'intercity' ? 'Di chuyển liên tỉnh' : 'Chặng di chuyển nội vùng'}
-                              {connectingLeg.mode ? ` (${connectingLeg.mode})` : ''}
-                            </span>
+                              <>
+                                {renderModeIcon(connectingLeg.mode)}
+                                <span style={{ fontWeight: 600 }}>
+                                  {connectingLeg.scope === 'intercity'
+                                    ? 'Chặng liên tỉnh'
+                                    : 'Chặng nội vùng'}{' '}
+                                  &middot; {legModeText}
+                                </span>
 
-                            <span className="tl-move__meta">
-                              {connectingLeg.distance_meters !== null && connectingLeg.distance_meters !== undefined && (
-                                <span>{(connectingLeg.distance_meters / 1000).toFixed(1)} km</span>
-                              )}
-                              {connectingLeg.distance_meters != null && connectingLeg.duration_minutes_range ? ' · ' : ''}
-                              {connectingLeg.duration_minutes_range ? (
-                                <span>
-                                  ~{connectingLeg.duration_minutes_range.lower === connectingLeg.duration_minutes_range.upper
-                                    ? connectingLeg.duration_minutes_range.lower
-                                    : `${connectingLeg.duration_minutes_range.lower}–${connectingLeg.duration_minutes_range.upper}`}{' '}
-                                  phút
+                                {legClock?.departure && legClock?.arrival && (
+                                  <span
+                                    className={`tl-move__clock ${
+                                      legClock.estimated ? 'tl-move__clock--estimated' : ''
+                                    }`}
+                                  >
+                                    {legClock.boardingRunClock
+                                      ? `Có mặt ${legClock.departure} (${boardingVerbVi(connectingLeg.mode)} ~${legClock.boardingRunClock}) → ~${legClock.arrival} (dự kiến)`
+                                      : `${legClock.estimated ? `~${legClock.departure}` : legClock.departure} → ${
+                                          legClock.estimated ? `~${legClock.arrival}` : legClock.arrival
+                                        }${legClock.estimated ? ' (dự kiến)' : ''}`}
+                                  </span>
+                                )}
+
+                                <span className="tl-move__meta">
+                                  {(connectingLeg.distance_meters !== null &&
+                                    connectingLeg.distance_meters !== undefined) ? (
+                                    <span>{(connectingLeg.distance_meters / 1000).toFixed(1)} km</span>
+                                  ) : legClock?.estKm ? (
+                                    <span>~{legClock.estKm} km tham khảo</span>
+                                  ) : null}
+                                  {(connectingLeg.distance_meters != null || legClock?.estKm) &&
+                                  (connectingLeg.duration_minutes_range || legClock?.refMinutesRange)
+                                    ? ' · '
+                                    : ''}
+                                  {connectingLeg.duration_minutes_range ? (
+                                    <span>
+                                      ~
+                                      {connectingLeg.duration_minutes_range.lower ===
+                                      connectingLeg.duration_minutes_range.upper
+                                        ? connectingLeg.duration_minutes_range.lower
+                                        : `${connectingLeg.duration_minutes_range.lower}–${connectingLeg.duration_minutes_range.upper}`}{' '}
+                                      phút
+                                    </span>
+                                  ) : legClock?.refMinutesRange ? (
+                                    <span style={{ color: 'var(--warn-ink)' }}>
+                                      Ước tính {formatRefDurationVi(legClock.refMinutesRange.lower, legClock.refMinutesRange.upper)}
+                                      {connectingLeg.scope === 'local'
+                                        ? ' (ước tính nội vùng)'
+                                        : connectingLeg.mode === 'motorbike'
+                                        ? ' (tùy tốc độ & dừng nghỉ)'
+                                        : ' (xác nhận giờ vé thực tế)'}
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: 'var(--warn-ink)', fontStyle: 'italic' }}>
+                                      {connectingLeg.mode === 'motorbike'
+                                        ? 'Thời gian tự lái tham khảo ở mục Hướng dẫn phía trên'
+                                        : `Chưa có lịch chạy trực tuyến cho ${legModeText} (xem khung giờ tham khảo phía trên)`}
+                                    </span>
+                                  )}
+                                  {connectingLeg.duration_minutes_range &&
+                                    connectingLeg.buffer_minutes > 0 && (
+                                      <span> · +{connectingLeg.buffer_minutes} phút dự phòng</span>
+                                    )}
                                 </span>
-                              ) : (
-                                <span style={{ color: 'var(--warn-ink)', fontStyle: 'italic' }}>
-                                  Thời gian di chuyển: Chưa xác định
-                                </span>
-                              )}
-                              {connectingLeg.buffer_minutes > 0 && (
-                                <span> · +{connectingLeg.buffer_minutes}m đệm</span>
-                              )}
-                            </span>
+                              </>
+                            )}
                           </div>
                         </li>
                       )}

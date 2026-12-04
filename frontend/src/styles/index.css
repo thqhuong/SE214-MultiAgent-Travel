@@ -672,8 +672,84 @@ h4 { font-size: 15px; font-weight: 600; }
 }
 
 /* ==========================================================================
-   7. Tab/Pill Ngày (Day Tabs)
+   7. Tóm tắt phương tiện & Tab Ngày (Trip Brief + Day Tabs)
    ========================================================================== */
+
+.trip-brief {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: var(--s-4) var(--s-5);
+  margin-bottom: var(--s-4);
+}
+
+.trip-brief__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary-ink);
+  margin-bottom: var(--s-3);
+}
+
+.trip-brief__head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.trip-brief__modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--s-3);
+}
+
+.trip-mode-pill {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+
+.trip-mode-pill__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  flex: none;
+}
+
+.trip-mode-pill__title {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.trip-mode-pill__reason {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.trip-brief__notes {
+  margin: var(--s-3) 0 0;
+  padding: var(--s-3) 0 0 18px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 
 .day-tabs {
   display: flex;
@@ -927,6 +1003,38 @@ h4 { font-size: 15px; font-weight: 600; }
   font-size: 12.5px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.tl-move__clock {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-move__clock--estimated {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px dashed var(--warn-line);
+}
+
+.tl-time--estimated strong {
+  color: var(--warn-ink);
+}
+
+.tl-time--estimated span {
+  color: var(--warn-ink);
+}
+
+.tl-move__same {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-style: italic;
 }
 
 /* Animations vào trang */
@@ -1758,4 +1866,39 @@ h4 { font-size: 15px; font-weight: 600; }
 
 .finding-list {
   padding-inline-start: 1.25rem;
+}
+
+.tl-early-tip {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  color: var(--warn-ink);
+  font-size: 12.5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tl-early-tip__btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--warn-line);
+  background: var(--surface);
+  color: var(--warn-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tl-early-tip__btn:hover:not(:disabled) {
+  background: #FEF3C7;
+}
+
+.tl-early-tip__btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
