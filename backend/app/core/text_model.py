@@ -17,11 +17,26 @@ class ModelResult:
 class TextModel(Protocol):
     name: str
 
-    def generate(self, prompt: str, *, max_output_tokens: int) -> ModelResult: ...
+    def generate(
+        self,
+        prompt: str,
+        *,
+        max_output_tokens: int,
+        temperature: float | None = None,
+        top_p: float | None = None,
+    ) -> ModelResult: ...
 
 
 class DisabledTextModel:
     name = "disabled"
 
-    def generate(self, prompt: str, *, max_output_tokens: int) -> ModelResult:
+    def generate(
+        self,
+        prompt: str,
+        *,
+        max_output_tokens: int,
+        temperature: float | None = None,
+        top_p: float | None = None,
+    ) -> ModelResult:
+        del prompt, max_output_tokens, temperature, top_p
         raise ProviderNotConfigured()

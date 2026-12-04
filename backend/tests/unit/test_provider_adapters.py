@@ -401,14 +401,20 @@ def test_gemini_generate_parses_text_and_settles_tokens():
         )
     )
     with request_scope() as budget:
-        result = gemini(rec).generate("Giải thích lịch trình", max_output_tokens=64)
+        result = gemini(rec).generate(
+            "Giải thích lịch trình",
+            max_output_tokens=2048,
+            temperature=0.2,
+            top_p=1.0,
+        )
     assert result.text == "Xin chào!"
     assert (result.input_tokens, result.output_tokens) == (12, 5)
     assert budget.total_tokens == 17 and budget.model_calls == 1
     request = rec.requests[0]
     assert request.url.path == "/v1beta/models/gemini-test:generateContent"
     assert request.headers["x-goog-api-key"] == KEY and KEY not in str(request.url)
-    assert json.loads(request.content)["generationConfig"]["maxOutputTokens"] == 64
+    gen_cfg = json.loads(request.content)["generationConfig"]
+    assert gen_cfg == {"maxOutputTokens": 2048, "temperature": 0.2, "topP": 1.0}
 
 
 def rate_limited(quota_id: str, delay: str = "17s") -> httpx.Response:

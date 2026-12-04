@@ -10,7 +10,7 @@ shared request resource accounting (`ResourceLedgerV2`).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Literal, Protocol, TypedDict
 
@@ -71,6 +71,86 @@ from app.models.contracts_v2 import (
 MAX_REPAIR_ROUNDS = 2
 MAX_POI_QUERIES = 6
 EvalMode = Literal["H", "L", "M0", "M1"]
+FALLBACK_WARNING_CODES = frozenset(
+    {"LLM_FALLBACK_BEST_SAFE", "LLM_OUTPUT_INVALID_FALLBACK", "MODEL_UNAVAILABLE"}
+)
+
+
+@dataclass(frozen=True)
+class AttemptTrace:
+    """Validation and fallback telemetry recorded for a single candidate attempt."""
+
+    attempt_index: int
+    candidate_id: str
+    feasibility: Literal["feasible", "unverified", "infeasible"]
+    status: Literal["complete", "partial", "no_data"]
+    rejected_from_candidates: bool
+    violation_codes: tuple[str, ...]
+    unknown_codes: tuple[str, ...]
+    warning_codes: tuple[str, ...]
+    fallback_used: bool
+    scheduled_poi_count: int
+    travel_minutes_upper: int | None
+    budget_upper_vnd: int | None
+
+    @property
+    def is_blocked(self) -> bool:
+        return self.rejected_from_candidates or len(self.violation_codes) > 0
+
+
+@dataclass(frozen=True)
+class PlanExecutionTrace:
+    """Execution trace across all attempts of one CoordinatorPlanServiceV2.plan call."""
+
+    eval_mode: EvalMode
+    attempts: tuple[AttemptTrace, ...]
+    termination_reason: str
+    rag_citation_count: int
+    poi_registry_size: int
+
+    @property
+    def raw_proposals_total(self) -> int:
+        return len(self.attempts)
+
+    @property
+    def raw_proposals_blocked(self) -> int:
+        return sum(1 for item in self.attempts if item.is_blocked)
+
+    @property
+    def structural_rejections(self) -> int:
+        return sum(1 for item in self.attempts if item.rejected_from_candidates)
+
+    @property
+    def initial_proposal_blocked(self) -> bool:
+        return bool(self.attempts) and self.attempts[0].is_blocked
+
+    @property
+    def blocked_violation_codes(self) -> list[str]:
+        return [
+            code
+            for item in self.attempts
+            if item.is_blocked
+            for code in item.violation_codes
+        ]
+
+    @property
+    def any_fallback_used(self) -> bool:
+        return any(item.fallback_used for item in self.attempts)
+
+    def to_dict(self) -> dict:
+        return {
+            "eval_mode": self.eval_mode,
+            "termination_reason": self.termination_reason,
+            "rag_citation_count": self.rag_citation_count,
+            "poi_registry_size": self.poi_registry_size,
+            "raw_proposals_total": self.raw_proposals_total,
+            "raw_proposals_blocked": self.raw_proposals_blocked,
+            "structural_rejections": self.structural_rejections,
+            "initial_proposal_blocked": self.initial_proposal_blocked,
+            "blocked_violation_codes": self.blocked_violation_codes,
+            "any_fallback_used": self.any_fallback_used,
+            "attempts": [asdict(item) for item in self.attempts],
+        }
 
 
 @dataclass
@@ -186,6 +266,8 @@ class POISelectionBundle:
     ranked_pois: list[CatalogPoi]
     poi_registry: dict[str, MinuteRange]
     catalog: PlaceCatalog | None = None
+    eval_mode: EvalMode | None = None
+    rag_advisories: tuple[ChunkRef, ...] = ()
 
 
 class POIAgentV2:
@@ -321,6 +403,7 @@ class CoordinatorStateV2(TypedDict, total=False):
     request_id: str
     ledger: ResourceLedgerV2
     poi_bundle: POISelectionBundle
+    rag_citations: list[ChunkRef]
     attempt_index: int
     repair_request: RepairRequestV2 | None
     current_schedule: TimelineScheduleResult
@@ -329,6 +412,7 @@ class CoordinatorStateV2(TypedDict, total=False):
     best_valid: EvaluatedCandidate | None
     best_diagnostic: EvaluatedCandidate | None
     last_candidate: EvaluatedCandidate | None
+    attempt_traces: list[AttemptTrace]
     should_repair: bool
     termination_reason: Literal[
         "accepted", "no_progress", "repair_limit", "resource_limit", "no_data"
@@ -367,7 +451,7 @@ class CoordinatorPlanServiceV2:
         self.llm_planner = llm_planner
         self.rag_retriever = rag_retriever
         if max_repair_rounds is None:
-            self.max_repair_rounds = 0 if eval_mode == "M0" else MAX_REPAIR_ROUNDS
+            self.max_repair_rounds = MAX_REPAIR_ROUNDS
         else:
             self.max_repair_rounds = max(0, min(MAX_REPAIR_ROUNDS, max_repair_rounds))
         self.emit_model_warning = emit_model_warning
@@ -411,21 +495,33 @@ class CoordinatorPlanServiceV2:
 
     def _node_poi_agent(self, state: CoordinatorStateV2) -> dict:
         request = state["request"]
-        bundle = self.poi_agent.prepare(request)
+        ledger = state["ledger"]
+        bundle = replace(self.poi_agent.prepare(request), eval_mode=self.eval_mode)
         if not bundle.ranked_pois:
             return {
                 "poi_bundle": bundle,
+                "rag_citations": [],
+                "attempt_traces": [],
                 "termination_reason": "no_data",
                 "should_repair": False,
             }
+        rag_citations: list[ChunkRef] = []
+        if self.eval_mode == "M1" and self.rag_retriever is not None:
+            rag_citations = list(
+                self.rag_retriever.retrieve(request, bundle=bundle, ledger=ledger)
+            )
+            if rag_citations:
+                bundle = replace(bundle, rag_advisories=tuple(rag_citations))
         return {
             "poi_bundle": bundle,
+            "rag_citations": rag_citations,
             "attempt_index": 0,
             "repair_request": None,
             "seen_fingerprints": set(),
             "best_valid": None,
             "best_diagnostic": None,
             "last_candidate": None,
+            "attempt_traces": [],
             "should_repair": False,
         }
 
@@ -642,6 +738,22 @@ class CoordinatorPlanServiceV2:
             warnings=warnings,
             outcome=outcome,
         )
+        warning_codes = tuple(w.code for w in warnings)
+        attempt_trace = AttemptTrace(
+            attempt_index=attempt,
+            candidate_id=candidate_id,
+            feasibility=outcome.report.feasibility,
+            status=outcome.status,
+            rejected_from_candidates=outcome.rejected_from_candidates,
+            violation_codes=tuple(v.code for v in outcome.report.violations),
+            unknown_codes=tuple(u.code for u in outcome.report.unknowns),
+            warning_codes=warning_codes,
+            fallback_used=any(code in FALLBACK_WARNING_CODES for code in warning_codes),
+            scheduled_poi_count=len(schedule_res.scheduled_pois),
+            travel_minutes_upper=outcome.report.soft_score.travel_minutes_upper,
+            budget_upper_vnd=outcome.report.soft_score.budget_upper_vnd,
+        )
+        attempt_traces = [*state.get("attempt_traces", []), attempt_trace]
 
         # Update best_valid and best_diagnostic if candidate is not structurally rejected
         if not outcome.rejected_from_candidates:
@@ -671,6 +783,7 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "accepted",
             }
@@ -684,6 +797,7 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "no_progress",
             }
@@ -695,17 +809,19 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "resource_limit",
             }
 
-        # Check if repair ceiling (max 2 repair rounds, or 0 for M0) has been reached
+        # Check if repair ceiling (max 2 repair rounds) has been reached
         if ledger.repair_rounds >= self.max_repair_rounds:
             return {
                 "seen_fingerprints": seen_fingerprints,
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "repair_limit",
             }
@@ -719,6 +835,7 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "no_progress",
             }
@@ -731,6 +848,7 @@ class CoordinatorPlanServiceV2:
             "best_valid": best_valid,
             "best_diagnostic": best_diagnostic,
             "last_candidate": evaluated,
+            "attempt_traces": attempt_traces,
             "should_repair": True,
         }
 
@@ -850,11 +968,14 @@ class CoordinatorPlanServiceV2:
         )
         assert chosen is not None, "Coordinator must have at least one evaluated candidate"
 
-        rag_citations: list[ChunkRef] = []
-        if self.eval_mode == "M1" and self.rag_retriever is not None:
+        if "rag_citations" in state:
+            rag_citations = list(state["rag_citations"])
+        elif self.eval_mode == "M1" and self.rag_retriever is not None:
             rag_citations = list(
                 self.rag_retriever.retrieve(request, bundle=bundle, ledger=ledger)
             )
+        else:
+            rag_citations = []
 
         total = chosen.budget_result.budget.total_range_vnd
         chosen_pois = chosen.schedule_result.scheduled_pois
@@ -900,7 +1021,19 @@ class CoordinatorPlanServiceV2:
             text=summary_text,
             source_ids=geo_source_ids,
         )
-        explanations = [summary_exp, *chosen.explanations]
+        rag_explanations = (
+            [
+                Explanation(
+                    explanation_id=f"E-RAG-{idx}",
+                    text=f"[{chunk.title}] {chunk.excerpt}",
+                    citation_ids=[chunk.citation_id],
+                )
+                for idx, chunk in enumerate(rag_citations, start=1)
+            ]
+            if self.eval_mode == "M1" and self.llm_planner is not None
+            else []
+        )
+        explanations = [summary_exp, *chosen.explanations, *rag_explanations]
         usage = self._merged_resource_usage(
             ledger, repair_rounds=ledger.repair_rounds, termination_reason=termination_reason
         )
@@ -1101,7 +1234,9 @@ class CoordinatorPlanServiceV2:
         warnings.extend(budget_res.warnings)
         return warnings
 
-    def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
+    def plan_with_trace(
+        self, request: PlanRequestV2, *, request_id: str
+    ) -> tuple[PlanResponseV2, PlanExecutionTrace]:
         with ensure_request_scope():
             ledger = ResourceLedgerV2(limits=self.limits)
             result = self.graph.invoke(
@@ -1112,4 +1247,17 @@ class CoordinatorPlanServiceV2:
                 },
                 config={"recursion_limit": 25},
             )
-            return result["response"]
+        response = result["response"]
+        bundle = result.get("poi_bundle")
+        trace = PlanExecutionTrace(
+            eval_mode=self.eval_mode,
+            attempts=tuple(result.get("attempt_traces", [])),
+            termination_reason=response.resource_usage.termination_reason,
+            rag_citation_count=len(response.rag_citations),
+            poi_registry_size=len(bundle.poi_registry) if bundle is not None else 0,
+        )
+        return response, trace
+
+    def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
+        response, _ = self.plan_with_trace(request, request_id=request_id)
+        return response

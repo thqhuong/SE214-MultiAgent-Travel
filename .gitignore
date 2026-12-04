@@ -40,6 +40,9 @@ pnpm-debug.log*
 *.tmp
 *.bak
 
+# Benchmark run outputs (SCRUM-41)
+backend/eval_runs/
+
 # IDE & OS
 .vscode/settings.json
 .idea/

@@ -67,17 +67,29 @@ class GeminiTextModel:
         self.name = model
         self.base_url = base_url.rstrip("/")
 
-    def generate(self, prompt: str, *, max_output_tokens: int) -> ModelResult:
+    def generate(
+        self,
+        prompt: str,
+        *,
+        max_output_tokens: int,
+        temperature: float | None = None,
+        top_p: float | None = None,
+    ) -> ModelResult:
         budget = current_budget()
         reserved = len(prompt.encode("utf-8")) + max_output_tokens
         budget.reserve_tokens(reserved)
+        generation_config: dict[str, int | float] = {"maxOutputTokens": max_output_tokens}
+        if temperature is not None:
+            generation_config["temperature"] = temperature
+        if top_p is not None:
+            generation_config["topP"] = top_p
         response = self.http.request(
             "model",
             "POST",
             f"{self.base_url}/models/{self.name}:generateContent",
             json={
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": max_output_tokens},
+                "generationConfig": generation_config,
             },
         )
         body = json_body(response)

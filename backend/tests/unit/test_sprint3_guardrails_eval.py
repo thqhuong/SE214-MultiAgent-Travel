@@ -256,16 +256,34 @@ def test_coordinator_eval_modes_h_l_m0_m1_isolation_and_fallback():
     assert res_l.resource_usage.external_http_calls == llm_l.calls
     assert res_l.rag_citations == []
 
-    # M0 mode: uses LLM planner, RAG off, default 0 repair rounds on budget failure
+    # M0 mode (v1.1-s4-unconfounded): uses LLM planner + up to 2 repair rounds, RAG stays off
     llm_m0 = FakeLLMPlanner(catalog)
     svc_m0 = CoordinatorPlanServiceV2(
         catalog, cost_catalog=cost_catalog, eval_mode="M0", llm_planner=llm_m0, rag_retriever=rag
     )
+    assert svc_m0.max_repair_rounds == 2
     res_m0 = svc_m0.plan(make_v2_request(budget_vnd=500_000), request_id="mode-m0")
     assert res_m0.feasibility == "infeasible"
-    assert res_m0.resource_usage.repair_rounds == 0
-    assert res_m0.resource_usage.termination_reason == "repair_limit"
+    assert res_m0.resource_usage.repair_rounds <= 2
     assert res_m0.rag_citations == []
+
+    # Explicit max_repair_rounds=0 still disables repair rounds when requested
+    llm_m0_no_repair = FakeLLMPlanner(catalog)
+    svc_m0_no_repair = CoordinatorPlanServiceV2(
+        catalog,
+        cost_catalog=cost_catalog,
+        eval_mode="M0",
+        llm_planner=llm_m0_no_repair,
+        rag_retriever=rag,
+        max_repair_rounds=0,
+    )
+    res_m0_no_repair = svc_m0_no_repair.plan(
+        make_v2_request(budget_vnd=500_000), request_id="mode-m0-no-repair"
+    )
+    assert res_m0_no_repair.feasibility == "infeasible"
+    assert res_m0_no_repair.resource_usage.repair_rounds == 0
+    assert res_m0_no_repair.resource_usage.termination_reason == "repair_limit"
+    assert res_m0_no_repair.rag_citations == []
 
     # M1 mode: uses LLM planner + RAG citations + up to 2 repairs
     llm_m1 = FakeLLMPlanner(catalog)
