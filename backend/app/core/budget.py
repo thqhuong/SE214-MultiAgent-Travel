@@ -87,6 +87,17 @@ def request_scope(budget: RequestBudget | None = None) -> Iterator[RequestBudget
         _current.reset(token)
 
 
+@contextmanager
+def ensure_request_scope() -> Iterator[RequestBudget]:
+    """Reuse the active RequestBudget if already inside request_scope(), else open a fresh one."""
+    active = _current.get()
+    if active is not None:
+        yield active
+        return
+    with request_scope() as budget:
+        yield budget
+
+
 class AdmissionLimiter:
     """At most N plans in flight per instance; a full instance answers 429, never queues."""
 

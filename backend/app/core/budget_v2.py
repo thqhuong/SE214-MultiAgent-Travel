@@ -387,14 +387,15 @@ class BudgetCalculator:
                     quote.assumption_text or "Chi phí liên vùng chiều đi ước tính.",
                     quote.source_ids,
                 )
-                amount = self.multiply_money_range(1, quote.unit_price_range_vnd)
+                qty = float(request.travelers) if quote.unit == "person_leg" else 1.0
+                amount = self.multiply_money_range(qty, quote.unit_price_range_vnd)
                 items.append(
                     CostItem(
                         cost_id="C-OUT",
                         category="transport",
                         basis_refs=refs,
                         required=True,
-                        quantity=1.0,
+                        quantity=qty,
                         unit=quote.unit,
                         unit_price_range_vnd=quote.unit_price_range_vnd,
                         amount_range_vnd=amount,
@@ -471,14 +472,15 @@ class BudgetCalculator:
                     quote.assumption_text or "Chi phí liên vùng chiều về ước tính.",
                     quote.source_ids,
                 )
-                amount = self.multiply_money_range(1, quote.unit_price_range_vnd)
+                qty = float(request.travelers) if quote.unit == "person_leg" else 1.0
+                amount = self.multiply_money_range(qty, quote.unit_price_range_vnd)
                 items.append(
                     CostItem(
                         cost_id="C-RETURN",
                         category="transport",
                         basis_refs=refs,
                         required=True,
-                        quantity=1.0,
+                        quantity=qty,
                         unit=quote.unit,
                         unit_price_range_vnd=quote.unit_price_range_vnd,
                         amount_range_vnd=amount,

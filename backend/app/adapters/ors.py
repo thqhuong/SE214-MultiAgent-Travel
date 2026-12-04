@@ -12,6 +12,7 @@ public live demo.
 """
 
 import math
+import re
 from datetime import UTC, datetime
 
 from app.adapters.http import ProviderHttp, json_body
@@ -24,6 +25,8 @@ from app.core.catalog_v2 import (
     normalize,
 )
 from app.core.errors import LocationNeedsClarification
+from app.core.vn_regional_pois import regional_highlights_for
+from app.core.vn_transport_hubs import has_vietnamese_diacritics
 from app.models.contracts_v2 import (
     Capability,
     MinuteRange,
@@ -69,13 +72,262 @@ POI_GROUP_IDS_BY_NAME = {
 }
 POI_GROUP_IDS = sorted(POI_GROUP_IDS_BY_NAME.values())
 POI_BUFFER_METERS = 2000
-POI_LIMIT = 30
+POI_LIMIT = 100
 # Policy estimate (api-contract-v1 §6) when the provider has no dwell evidence.
 POLICY_VISIT_RANGE = MinuteRange(lower=30, upper=120)
 POLICY_VISIT_NOTE = (
     "Nguồn POI không có thời lượng tham quan; dùng khoảng ước tính chính sách 30–120 phút."
 )
 GEO_SIZE = 10
+
+_ADMIN_PREFIXES = (
+    "thanh pho ",
+    "tp ",
+    "tinh ",
+    "thi xa ",
+    "huyen ",
+    "quan ",
+    "thi tran ",
+)
+_ADMIN_SUFFIXES = (" city", " province", " district", " town")
+_PLACE_ALIASES = {
+    "tphcm": "hochiminh",
+    "tphochiminh": "hochiminh",
+    "hcm": "hochiminh",
+    "saigon": "hochiminh",
+    "hn": "hanoi",
+}
+_LAYER_PRIORITY = {
+    "locality": 0,
+    "localadmin": 1,
+    "county": 2,
+    "region": 3,
+    "macrocounty": 4,
+    "neighbourhood": 5,
+}
+_NOISE_CATEGORIES = frozenset(
+    {
+        "pitch",
+        "track",
+        "playground",
+        "swimming_pool",
+        "sports_centre",
+        "stadium",
+        "fitness_station",
+        "water",
+        "drain",
+        "ditch",
+        "parking",
+        "bench",
+        "toilets",
+        "drinking_water",
+        "nightclub",
+        "bar",
+        "pub",
+        "biergarten",
+        "casino",
+        "hotel",
+        "guest_house",
+        "hostel",
+        "motel",
+        "apartment",
+        "resort",
+        "chalet",
+        "camp_site",
+        "caravan_site",
+        "bridge",
+        "wayside_cross",
+        "wayside_shrine",
+        "information",
+        "atm",
+        "bank",
+        "fuel",
+        "charging_station",
+        "pharmacy",
+        "hospital",
+        "clinic",
+        "doctors",
+        "dentist",
+        "school",
+        "kindergarten",
+        "university",
+        "college",
+        "office",
+        "convenience",
+        "supermarket",
+        "mall",
+        "fast_food",
+        "post_office",
+        "police",
+        "fire_station",
+        "townhall",
+        "courthouse",
+        "embassy",
+        "cemetery",
+        "grave_yard",
+        "club",
+        "stripclub",
+        "adult_gaming_centre",
+        "canteen",
+        "food_court",
+        "ice_cream",
+        "juice_bar",
+        "bakery",
+        "pastry",
+        "beverage",
+        "souvenir",
+        "gift",
+        "department_store",
+        "mini_market",
+        "kiosk",
+    }
+)
+_JUNK_POI_EXACT = frozenset(
+    {
+        "bruecke",
+        "brucke",
+        "bridge",
+        "unnamed",
+        "no name",
+        "unknown",
+        "cong vien",
+        "nha hang",
+        "quan an",
+        "pho",
+        "bun",
+        "com",
+        "cho",
+        "bia co",
+        "bai dau xe",
+        "bai do xe",
+        "bai giu xe",
+    }
+)
+_JUNK_SUBSTRINGS = (
+    "can tin",
+    "cantin",
+    "canteen",
+    "bai dau xe",
+    "bai do xe",
+    "bai giu xe",
+    "free ship",
+    "souvenir",
+    "minimart",
+    "sieu thi",
+    "mi cay",
+    "kem xoi",
+    "karaoke",
+    "billiards",
+    "coffee house",
+    "khuon vien",
+    "dai hoc",
+    "hoc vien",
+    "truong ",
+    "ky tuc xa",
+    "vuon bang",
+    "san van dong",
+    "nha thi dau",
+    "uy ban",
+    "tru so",
+    "benh vien",
+    "tram y te",
+    "nghia trang",
+    "nha van hoa",
+    "nha thieu nhi",
+)
+_PRIMARY_VN_TOURIST_PROVINCE = {
+    "hanoi": "hanoi",
+    "hochiminh": "hochiminh",
+    "danang": "danang",
+    "hoian": "quangnam",
+    "cantho": "cantho",
+    "ninhbinh": "ninhbinh",
+    "hue": "thuathienhue",
+    "dalat": "lamdong",
+    "nhatrang": "khanhhoa",
+    "halong": "quangninh",
+    "sapa": "laocai",
+    "phuquoc": "kiengiang",
+    "vungtau": "bariavungtau",
+    "quynhon": "binhdinh",
+    "haiphong": "haiphong",
+}
+_JUNK_TOKENS = frozenset({"club", "lounge", "karaoke", "plaza", "pub", "bar"})
+_FAMOUS_BRIDGES = frozenset(
+    {
+        "cau rong",
+        "cau vang",
+        "chua cau",
+        "cau nhat ban",
+        "cau trang tien",
+        "cau truong tien",
+        "cau long bien",
+        "cau the huc",
+        "cau anh sao",
+        "cau can tho",
+        "cau song han",
+        "cau bai chay",
+        "cau tinh yeu",
+        "cau my thuan",
+        "cau thuan phuoc",
+        "cau tran thi ly",
+    }
+)
+_LANDMARK_PREFIXES = (
+    "chua ",
+    "den ",
+    "bao tang ",
+    "cong vien ",
+    "ho ",
+    "nui ",
+    "hang ",
+    "dong ",
+    "pho co",
+    "quang truong ",
+    "vuon ",
+    "khu du lich ",
+    "thap ",
+    "lang ",
+    "dinh ",
+    "nha tho ",
+    "bai bien ",
+    "bien ",
+    "thac ",
+    "cho ",
+    "ben ",
+    "mieu ",
+    "phu ",
+    "van mieu",
+    "kinh thanh",
+    "hoang thanh",
+)
+_PRIORITY_CATEGORIES = frozenset(
+    {
+        "attraction",
+        "museum",
+        "monument",
+        "memorial",
+        "temple",
+        "pagoda",
+        "viewpoint",
+        "park",
+        "garden",
+        "theme_park",
+        "zoo",
+        "artwork",
+        "gallery",
+        "castle",
+        "ruins",
+        "archaeological_site",
+        "beach",
+        "peak",
+        "cave_entrance",
+        "waterfall",
+        "historic",
+        "marketplace",
+    }
+)
+_OSM_HOURS_RE = re.compile(r"(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})")
 
 
 def _capability(mode: str) -> Capability:
@@ -84,17 +336,71 @@ def _capability(mode: str) -> Capability:
     return "road_reference_only" if mode in ROAD_REFERENCE_ONLY else "unavailable"
 
 
+def _canonical_place(text: str) -> str:
+    """Normalize Vietnamese/English admin names so 'Thành phố Hồ Chí Minh' matches 'Ho Chi Minh City'."""
+    normed = normalize(re.sub(r"[.\-_,/]+", " ", text))
+    for prefix in _ADMIN_PREFIXES:
+        if normed.startswith(prefix):
+            normed = normed[len(prefix) :].strip()
+            break
+    for suffix in _ADMIN_SUFFIXES:
+        if normed.endswith(suffix):
+            normed = normed[: -len(suffix)].strip()
+            break
+    compact = normed.replace(" ", "")
+    return _PLACE_ALIASES.get(compact, compact)
+
+
+def _parse_osm_opening_hours(raw: str | None) -> str | None:
+    """Extract normalized 'HH:MM-HH:MM' window from OSM opening_hours when available."""
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if cleaned == "24/7":
+        return "00:00-23:59"
+    match = _OSM_HOURS_RE.search(cleaned)
+    if not match:
+        return None
+    oh, om, ch, cm = (int(g) for g in match.groups())
+    if ch == 24 and cm == 0:
+        ch, cm = 23, 59
+    if not (0 <= oh <= 23 and 0 <= om <= 59 and 0 <= ch <= 23 and 0 <= cm <= 59):
+        return None
+    if oh * 60 + om >= ch * 60 + cm:
+        return None
+    return f"{oh:02d}:{om:02d}-{ch:02d}:{cm:02d}"
+
+
+def _is_low_quality_poi_name(name: str) -> bool:
+    """Filter out obvious foreign stubs, unnamed markers, numeric codes, eateries/clubs & bridges."""
+    normed = normalize(re.sub(r"[.\-_,/]+", " ", name))
+    if len(normed) < 3 or normed.isdigit() or normed in _JUNK_POI_EXACT:
+        return True
+    if any(sub in normed for sub in _JUNK_SUBSTRINGS):
+        return True
+    if set(normed.split()) & _JUNK_TOKENS:
+        return True
+    return normed.startswith("cau ") and normed not in _FAMOUS_BRIDGES
+
+
 def _loose(text: str) -> str:
     """Pelias spells provinces unaccented and sometimes joined ("Hanoi"); compare without spaces."""
-    return normalize(text).replace(" ", "")
+    return _canonical_place(text)
 
 
 class OrsCatalog:
     data_mode = "live"
 
-    def __init__(self, http: ProviderHttp, *, base_url: str = DEFAULT_BASE_URL) -> None:
+    def __init__(
+        self,
+        http: ProviderHttp,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        enable_regional_highlights: bool = False,
+    ) -> None:
         self.http = http
         self.base_url = base_url.rstrip("/")
+        self.enable_regional_highlights = enable_regional_highlights
 
     # --- capabilities ---
 
@@ -113,10 +419,9 @@ class OrsCatalog:
             f"{self.base_url}{GEOCODE_PATH}",
             params={"text": text, "boundary.country": "VN", "size": size},
         )
-        places: list[ResolvedPlaceV2] = []
-        seen: set[tuple[str, str]] = set()
+        by_key: dict[tuple[str, str], tuple[int, int, ResolvedPlaceV2]] = {}
         cache = current_budget().cache
-        for feature in json_body(response).get("features", []):
+        for idx, feature in enumerate(json_body(response).get("features", [])):
             props = feature.get("properties", {})
             coords = feature.get("geometry", {}).get("coordinates")
             # The HeiGIT gateway sends only `country_a` ("VNM"); older Pelias also sent country_code.
@@ -127,10 +432,9 @@ class OrsCatalog:
             province = props.get("region") or props.get("macroregion") or name
             if not name:
                 continue
-            key = (normalize(name), normalize(province))
-            if key in seen:  # dedup: Pelias often returns the same locality from two layers
-                continue
-            seen.add(key)
+            key = (_canonical_place(name), _canonical_place(province))
+            layer = str(props.get("layer") or "").lower()
+            prio = _LAYER_PRIORITY.get(layer, 10)
             place = ResolvedPlaceV2(
                 place_id=f"ORS:{props.get('gid') or props.get('id') or name}",
                 name=name,
@@ -138,9 +442,13 @@ class OrsCatalog:
                 coordinates=(float(coords[0]), float(coords[1])),
                 source_ids=[SOURCE_GEO],
             )
+            existing = by_key.get(key)
+            if existing is None or (prio, idx) < (existing[0], existing[1]):
+                by_key[key] = (prio, idx, place)
+        ordered = [item[2] for item in sorted(by_key.values(), key=lambda x: (x[0], x[1]))]
+        for place in ordered:
             cache[("place", place.place_id)] = place
-            places.append(place)
-        return places
+        return ordered
 
     def search(self, query: str, *, limit: int) -> list[ResolvedPlaceV2]:
         return self._geocode(query, limit)
@@ -155,6 +463,12 @@ class OrsCatalog:
             exact = [p for p in exact if _loose(p.province) == province]
         if len(exact) == 1:
             return exact[0]
+        if self.enable_regional_highlights and not query.province and len(exact) > 1:
+            expected_prov = _PRIMARY_VN_TOURIST_PROVINCE.get(needle)
+            if expected_prov:
+                preferred = [p for p in exact if _loose(p.province) == expected_prov]
+                if len(preferred) == 1:
+                    return preferred[0]
         # boundary.country=VN means "no hit" may also be a foreign place; either way the user
         # must clarify. Never auto-pick the first fuzzy hit.
         suggestions = [
@@ -189,25 +503,90 @@ class OrsCatalog:
         )
         body = json_body(response)
         collections = body if isinstance(body, list) else [body]
-        pois: list[CatalogPoi] = []
+        filtered: list[tuple[tuple[int, int, int, int, int], CatalogPoi]] = []
+        fallback: list[CatalogPoi] = []
         seen: set[str] = set()
-        for collection in collections:
-            for feature in collection.get("features", []):
-                poi = self._to_poi(feature)
-                if poi and normalize(poi.name) not in seen:
-                    seen.add(normalize(poi.name))
-                    pois.append(poi)
-        return pois
+        for idx, feature in enumerate(
+            f for col in collections if isinstance(col, dict) for f in col.get("features", [])
+        ):
+            poi = self._to_poi(feature)
+            if not poi:
+                continue
+            norm_name = normalize(poi.name)
+            if norm_name in seen:
+                continue
+            seen.add(norm_name)
+            fallback.append(poi)
+            if _is_low_quality_poi_name(poi.name):
+                continue
+            props = feature.get("properties", {})
+            cat_names = {
+                str(c.get("category_name") or "").lower()
+                for c in (props.get("category_ids") or {}).values()
+            }
+            if cat_names and cat_names <= _NOISE_CATEGORIES:
+                continue
+            is_sustenance_only = 1 if poi.categories == ("food",) else 0
+            is_landmark = bool(cat_names & _PRIORITY_CATEGORIES) or any(
+                norm_name.startswith(prefix) for prefix in _LANDMARK_PREFIXES
+            )
+            is_priority = 0 if is_landmark else 1
+            diacritic_rank = 0 if has_vietnamese_diacritics(poi.name) else 1
+            has_hours = 0 if poi.opening_hours else 1
+            filtered.append(((is_sustenance_only, is_priority, diacritic_rank, has_hours, idx), poi))
+        ors_pois = [poi for _, poi in sorted(filtered, key=lambda item: item[0])] if filtered else fallback
+        if not self.enable_regional_highlights:
+            return ors_pois
+        return self._merge_with_regional_highlights(place_id, ors_pois)
+
+    def _merge_with_regional_highlights(
+        self, place_id: str, ors_pois: list[CatalogPoi]
+    ) -> list[CatalogPoi]:
+        place = current_budget().cache.get(("place", place_id))
+        if place is None:
+            return ors_pois
+        regional = regional_highlights_for(place.name, place.province)
+        sightseeing_ors = [p for p in ors_pois if p.categories != ("food",)]
+        base_ors = sightseeing_ors if len(sightseeing_ors) + len(regional) >= 4 else ors_pois
+        if len(regional) >= 4:
+            base_ors = [
+                p
+                for p in base_ors
+                if has_vietnamese_diacritics(p.name)
+                and not normalize(p.name).startswith(("tuong ", "tuong dai ", "cong vien "))
+                and normalize(p.name) != "to quoc ghi cong"
+            ]
+        if not regional:
+            return base_ors
+        merged: list[CatalogPoi] = []
+        seen_names: set[str] = set()
+        # Prioritize curated iconic regional highlights ahead of supplementary live ORS POIs
+        for pool in (regional, base_ors):
+            for poi in pool:
+                key = normalize(poi.name)
+                if key in seen_names:
+                    continue
+                seen_names.add(key)
+                merged.append(poi)
+        return merged
 
     @staticmethod
     def _to_poi(feature: dict) -> CatalogPoi | None:
         props = feature.get("properties", {})
-        name = (props.get("osm_tags") or {}).get("name")
+        tags = props.get("osm_tags") or {}
+        name = tags.get("name")
         coords = feature.get("geometry", {}).get("coordinates")
         if not name or not coords:
             return None
         groups = {c.get("category_group") for c in (props.get("category_ids") or {}).values()}
-        categories = tuple(sorted({POI_GROUPS[g] for g in groups if g in POI_GROUPS}))
+        cat_set = {POI_GROUPS[g] for g in groups if g in POI_GROUPS}
+        cat_names = {
+            str(c.get("category_name") or "").lower()
+            for c in (props.get("category_ids") or {}).values()
+        }
+        if cat_names & {"park", "garden", "viewpoint"}:
+            cat_set.add("nature")
+        categories = tuple(sorted(cat_set))
         return CatalogPoi(
             poi_id=f"ORS-POI:{props.get('osm_type', 'n')}{props.get('osm_id', name)}",
             name=name,
@@ -216,6 +595,7 @@ class OrsCatalog:
             visit_minutes_range=POLICY_VISIT_RANGE,
             source_ids=(SOURCE_POI,),
             visit_minutes_note=POLICY_VISIT_NOTE,
+            opening_hours=_parse_osm_opening_hours(tags.get("opening_hours")),
         )
 
     def _route(self, start: tuple[float, float], end: tuple[float, float], mode: str):
@@ -258,8 +638,14 @@ class OrsCatalog:
 
     def local_route(self, place_id: str, mode: str) -> RouteEstimate | None:
         # The planner asks for one "typical" in-area leg without coordinates; ORS only routes
-        # concrete pairs, so report unavailable rather than invent a typical duration.
+        # concrete pairs via point_route(), so report unavailable for area-wide lookups.
         return None
+
+    def point_route(
+        self, start: tuple[float, float], end: tuple[float, float], mode: str
+    ) -> RouteEstimate | None:
+        """Route a concrete coordinate pair using OpenRouteService directions."""
+        return self._route(start, end, mode)
 
     def sources(self, source_ids: set[str]) -> list[SourceRefV2]:
         kinds = {SOURCE_GEO: "geocoding", SOURCE_POI: "poi", SOURCE_ROUTE: "route"}

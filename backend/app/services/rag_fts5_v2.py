@@ -453,7 +453,12 @@ class SqliteFts5RagRetriever:
     ) -> list[ChunkRef]:
         del ledger  # Local SQLite FTS5 retrieval consumes 0 external HTTP/model calls.
         dest = bundle.destination
-        query_parts = [dest.name, dest.province, *request.interests]
+        query_parts = [dest.name, dest.province, request.destination.query]
+        aliases: list[str] = [dest.name, dest.province, request.destination.query]
+        if request.destination.province:
+            query_parts.append(request.destination.province)
+            aliases.append(request.destination.province)
+        query_parts.extend(request.interests)
         for poi in bundle.ranked_pois[:10]:
             query_parts.append(poi.name)
             query_parts.extend(poi.categories)
@@ -461,7 +466,7 @@ class SqliteFts5RagRetriever:
         return self.index.search(
             query,
             place_id=dest.place_id,
-            place_aliases=(dest.name, dest.province),
+            place_aliases=tuple(dict.fromkeys(aliases)),
             top_k=self.top_k,
             min_abs_bm25=self.min_abs_bm25,
         )

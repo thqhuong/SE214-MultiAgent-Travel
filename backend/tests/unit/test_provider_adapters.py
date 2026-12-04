@@ -346,6 +346,20 @@ def test_timeout_maps_to_504_without_retry():
     assert caught.value.status_code == 504 and len(rec.requests) == 1
 
 
+def test_connect_timeout_retries_once_then_succeeds():
+    rec = Recorder(httpx.ConnectTimeout("syn drop"), geo(feature("Huế", "Thừa Thiên Huế", 107.58, 16.46)))
+    with request_scope() as budget:
+        assert ors(rec).search("Huế", limit=1)[0].name == "Huế"
+    assert len(rec.requests) == 2 and budget.external_http_calls == 2
+
+
+def test_connect_timeout_exhausted_maps_to_504():
+    rec = Recorder(httpx.ConnectTimeout("syn drop"), httpx.ConnectTimeout("syn drop again"))
+    with pytest.raises(ProviderTimeout) as caught:
+        ors(rec).search("Huế", limit=1)
+    assert caught.value.status_code == 504 and len(rec.requests) == 2
+
+
 def test_connection_errors_retry_once_then_503():
     rec = Recorder(httpx.ConnectError("down"))
     with pytest.raises(ProviderUnavailable) as caught:
@@ -531,3 +545,85 @@ def test_ors_poi_filter_uses_live_group_ids_for_every_mapped_group():
     # every interest tag is still reachable through the filter
     assert {POI_GROUPS[g] for g in POI_GROUP_IDS_BY_NAME} == set(POI_GROUPS.values())
     assert POI_GROUP_IDS == [220, 260, 330, 560, 620]
+
+
+def test_ors_resolve_handles_vietnamese_admin_prefixes_and_english_suffixes():
+    def feat_layer(name, region, lon, lat, layer):
+        item = feature(name, region, lon, lat, gid=f"wof:{layer}:{name}")
+        item["properties"]["layer"] = layer
+        return item
+
+    rec = Recorder(
+        geo(feat_layer("Ho Chi Minh City", "Ho Chi Minh", 106.69, 10.78, "locality")),
+        geo(
+            feat_layer("Chi hội Tin Lành", "Quang Ngai", 108.82, 15.11, "venue"),
+            feat_layer("Quang Ngai", "Quang Ngai", 108.81, 15.11, "county"),
+        ),
+        geo(feat_layer("Ho Chi Minh City", "Ho Chi Minh", 106.69, 10.78, "locality")),
+    )
+    with request_scope():
+        catalog = ors(rec)
+        hcm = catalog.resolve(
+            PlaceQueryV2(query="Thành phố Hồ Chí Minh", province="Hồ Chí Minh"), field="origin"
+        )
+        qn = catalog.resolve(
+            PlaceQueryV2(query="Thành phố Quảng Ngãi", province="Quảng Ngãi"), field="destination"
+        )
+        hcm_short = catalog.resolve(PlaceQueryV2(query="TP.HCM"), field="origin")
+    assert hcm.coordinates == (106.69, 10.78)
+    assert qn.name == "Quang Ngai"
+    assert hcm_short.name == "Ho Chi Minh City"
+
+
+def test_ors_pois_filter_noise_prioritize_attractions_and_parse_opening_hours():
+    def poi_with_cat(osm_id, name, group, cat_name, hours=None, lon=108.33, lat=15.88):
+        tags = {"name": name}
+        if hours:
+            tags["opening_hours"] = hours
+        return {
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+            "properties": {
+                "osm_id": osm_id,
+                "osm_type": 1,
+                "osm_tags": tags,
+                "category_ids": {"1": {"category_name": cat_name, "category_group": group}},
+            },
+        }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/pelias/v1/search":
+            return geo(feature("Hoi An", "Quang Nam", 108.335, 15.879))
+        return httpx.Response(
+            200,
+            json={
+                "type": "FeatureCollection",
+                "features": [
+                    poi_with_cat(1, "Sân bóng A", "leisure_and_entertainment", "pitch"),
+                    poi_with_cat(2, "Hồ nước B", "natural", "water"),
+                    poi_with_cat(3, "Quán cà phê C", "sustenance", "cafe", hours="Mo-Su 07:00-22:00"),
+                    poi_with_cat(4, "Chùa Cầu", "tourism", "attraction", hours="Mo-Su 08:00-18:00"),
+                ],
+            },
+        )
+
+    catalog = ors(handler)
+    with request_scope():
+        place = catalog.resolve(PlaceQueryV2(query="Hội An", province="Quảng Nam"), field="destination")
+        pois = catalog.list_pois(place.place_id)
+    assert [p.name for p in pois] == ["Chùa Cầu", "Quán cà phê C"]
+    assert pois[0].opening_hours == "08:00-18:00"
+    assert pois[1].opening_hours == "07:00-22:00"
+
+
+def test_ors_point_route_routes_coordinate_pairs_and_uses_cache():
+    rec = Recorder(
+        httpx.Response(200, json={"routes": [{"summary": {"distance": 1850, "duration": 660}}]})
+    )
+    catalog = ors(rec)
+    with request_scope() as budget:
+        first = catalog.point_route((105.97, 20.25), (105.98, 20.26), "walk")
+        second = catalog.point_route((105.97, 20.25), (105.98, 20.26), "walk")
+    assert first is not None and first == second
+    assert first.distance_meters == 1850
+    assert (first.duration_minutes.lower, first.duration_minutes.upper) == (11, 11)
+    assert budget.external_http_calls == 1

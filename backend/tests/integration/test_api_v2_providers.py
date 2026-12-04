@@ -139,7 +139,10 @@ def test_live_plan_uses_ors_within_search_bound():
     assert plan["resource_usage"]["external_http_calls"] == len(fake.paths)
     ids = {s["id"] for s in plan["sources"]}
     assert {"S-ORS-GEO", "S-ORS-POI", "S-ORS-ROUTE"} <= ids
-    assert all(s["provenance_mode"] == "live" for s in plan["sources"])
+    by_id = {s["id"]: s["provenance_mode"] for s in plan["sources"]}
+    for ors_id in ("S-ORS-GEO", "S-ORS-POI", "S-ORS-ROUTE"):
+        assert by_id[ors_id] == "live"
+    assert "snapshot" not in set(by_id.values())
     # Every referenced source exists in the response.
     for key in ("origin", "destination"):
         loc = plan["resolved_locations"][key]
@@ -237,3 +240,35 @@ def test_each_plan_request_gets_a_fresh_budget():
     for _ in range(2):
         assert client.post("/api/v2/plans", json=plan_body()).status_code == 500
     assert len(set(seen)) == 2
+
+
+def test_live_plan_produces_complete_feasible_itinerary_with_local_clocks_costs_and_rag():
+    fake = FakeOrs()
+    body = plan_body()
+    body["transport"]["local"] = {"preference": "walk", "label": None}
+    response = live_client(fake).post("/api/v2/plans", json=body)
+    assert response.status_code == 200, response.text
+    plan = response.json()
+
+    assert plan["status"] == "complete"
+    assert plan["feasibility"] == "feasible"
+    assert plan["budget"]["manifest_complete"] is True
+    assert plan["budget"]["total_range_vnd"] is not None
+    assert plan["budget"]["within_budget"] is True
+    assert len(plan["rag_citations"]) >= 1
+    assert any(s["id"] == "S-VN-REF-PRICE" and s["provenance_mode"] == "catalog" for s in plan["sources"])
+
+    for day in plan["days"]:
+        pois = [s for s in day["stops"] if s["kind"] == "poi"]
+        assert len(pois) >= 1
+        for stop in day["stops"]:
+            assert stop["arrival_time"] is not None
+            assert stop["departure_time"] is not None
+        local_legs = [
+            leg for leg in day["legs"] if leg["scope"] == "local" and leg["distance_meters"] != 0
+        ]
+        assert len(local_legs) >= 1
+        for leg in local_legs:
+            assert leg["route_support"] == "supported"
+            assert leg["duration_minutes_range"] is not None
+            assert "S-ORS-ROUTE" in leg["source_ids"]
