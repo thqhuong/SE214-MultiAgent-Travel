@@ -674,10 +674,61 @@ class _ScheduleContext:
             stop["departure_time"] = clock
         return stops, legs, clock, travel, missing_duration, day_missing_legs
 
+    def _insert_opening_wait_breaks(
+        self, day: int, stops: list[dict], day_start: int
+    ) -> list[dict]:
+        """Represent waiting before a POI's opening_hours as a break stop so clocks stay consistent."""
+        out: list[dict] = [dict(stops[0])]
+        clock: int | None = day_start + out[0]["visit_minutes"]
+        for raw_stop in stops[1:]:
+            stop = dict(raw_stop)
+            prev = out[-1]
+            probe_leg = self._leg("D-PROBE", prev, stop)
+            if probe_leg["duration"] is None or clock is None:
+                clock = None
+                out.append(stop)
+                continue
+            arr = clock + probe_leg["duration"]["upper"] + probe_leg["buffer_minutes"]
+            if stop.get("kind") == "poi":
+                opening = parse_opening_hours(stop.get("opening_hours"))
+                if opening is not None and arr < opening[0]:
+                    wait_min = opening[0] - arr
+                    if prev.get("kind") == "break":
+                        prev["visit_minutes"] += wait_min
+                    else:
+                        wait_note = self._assume(
+                            "A-BREAK-WAIT",
+                            "timing",
+                            "Chèn khoảng nghỉ chờ điểm tham quan đến giờ mở cửa thực tế.",
+                        )
+                        out.append(
+                            {
+                                "stop_id": "TEMP",
+                                "kind": "break",
+                                "location_ref_stop_id": prev["stop_id"],
+                                "name": f"Nghỉ chờ mở cửa {stop['name']}",
+                                "visit_minutes": wait_min,
+                                "assumption_ids": [wait_note],
+                                "_coordinates": prev.get("coordinates") or prev.get("_coordinates"),
+                                "_location": prev["_location"],
+                            }
+                        )
+                    arr = opening[0]
+            clock = arr + stop["visit_minutes"]
+            out.append(stop)
+
+        # Re-number stop IDs cleanly and update break references.
+        for idx, item in enumerate(out):
+            item["stop_id"] = f"D{day}-S{idx + 1}"
+            if item.get("kind") == "break" and idx > 0:
+                item["location_ref_stop_id"] = out[idx - 1]["stop_id"]
+        return out
+
     def _simulate_day(
         self, day: int, day_pois: list[CatalogPoi], day_start: int
     ) -> tuple[list[dict], list[dict], int | None, int, bool, list[str]]:
         stops = self._day_stops(day, day_pois)
+        stops = self._insert_opening_wait_breaks(day, stops, day_start)
         return self._simulate_day_stops(day, stops, day_start)
 
     def _fits_day_constraints(

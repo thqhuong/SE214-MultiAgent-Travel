@@ -15,7 +15,7 @@ class Settings:
     ors_base_url: str = "https://api.heigit.org"
     gemini_api_key: str | None = field(default=None, repr=False)
     gemini_model: str = "gemini-2.5-flash"
-    provider_timeout_seconds: float = 10.0
+    provider_timeout_seconds: float = 20.0
 
     def __post_init__(self) -> None:
         if self.environment not in ("production", "development", "test"):
@@ -41,5 +41,5 @@ class Settings:
             ors_base_url=os.getenv("SE214_ORS_BASE_URL") or "https://api.heigit.org",
             gemini_api_key=os.getenv("SE214_GEMINI_API_KEY") or None,
             gemini_model=os.getenv("SE214_GEMINI_MODEL") or "gemini-2.5-flash",
-            provider_timeout_seconds=float(os.getenv("SE214_PROVIDER_TIMEOUT_SECONDS") or 10),
+            provider_timeout_seconds=float(os.getenv("SE214_PROVIDER_TIMEOUT_SECONDS") or 20),
         )

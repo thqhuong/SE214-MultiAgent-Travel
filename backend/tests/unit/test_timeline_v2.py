@@ -381,3 +381,41 @@ def test_timeline_examples_file_matches_scheduler_output():
     res3 = schedule_daily_itinerary(FixtureCatalog(), req3, adaptive_trim=True)
     assert sc3["result"]["feasibility"] == res3.feasibility == "unverified"
     assert sc3["result"]["unknowns"][0]["code"] == "ROUTE_DURATION_MISSING"
+
+
+def test_heuristic_scheduler_waits_for_poi_opening_hours():
+    """Heuristic DayScheduler must wait until opening_hours start rather than arriving early."""
+    from app.core.catalog_v2 import CatalogPoi
+    from app.core.timeline_v2 import DayScheduler
+    from app.models.contracts_v2 import MinuteRange
+
+    base = FixtureCatalog()
+    poi_with_hours = CatalogPoi(
+        poi_id="FX-OPEN-1",
+        name="Bảo tàng Mở Cửa 09:30",
+        coordinates=(105.97, 20.25),
+        categories=("culture",),
+        visit_minutes_range=MinuteRange(lower=60, upper=60),
+        source_ids=("S-FX-POI",),
+        opening_hours="09:30-17:00",
+    )
+    req = PlanRequestV2(
+        origin={"query": "Ninh Bình", "province": "Ninh Bình"},
+        destination={"query": "Ninh Bình", "province": "Ninh Bình"},
+        trip_type="round_trip",
+        days=1,
+        travelers=2,
+        budget_vnd=2_000_000,
+        interests=["culture"],
+        transport={
+            "intercity": {"preference": "car"},
+            "local": {"preference": "car"},
+        },
+        constraints={"day_start": "08:00", "day_end": "18:00", "max_daily_travel_minutes": 180},
+    )
+    res = DayScheduler(base, adaptive_trim=True).schedule(req, candidate_pois=[poi_with_hours])
+    poi_stop = next(s for s in res.days[0].stops if s.kind == "poi")
+    assert poi_stop.arrival_time == "09:30"
+    assert poi_stop.departure_time == "10:30"
+    assert res.feasibility == "feasible"
+    assert not any(v.code == "POI_OUTSIDE_OPENING_HOURS" for v in res.violations)

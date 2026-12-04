@@ -119,6 +119,11 @@ _NOISE_CATEGORIES = frozenset(
         "bench",
         "toilets",
         "drinking_water",
+        "nightclub",
+        "bar",
+        "pub",
+        "biergarten",
+        "casino",
     }
 )
 _PRIORITY_CATEGORIES = frozenset(

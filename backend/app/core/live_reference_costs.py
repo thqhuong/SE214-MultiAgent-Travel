@@ -20,8 +20,8 @@ SOURCE_VN_REF_PRICE = "S-VN-REF-PRICE"
 _INTERCITY_QUOTES: dict[str, tuple[str, MoneyRange, str]] = {
     "car": (
         "group_leg",
-        MoneyRange(lower=350_000, upper=750_000),
-        "Ước tính tham khảo chi phí nhiên liệu/cầu đường hoặc thuê xe theo chặng liên tỉnh tại Việt Nam.",
+        MoneyRange(lower=250_000, upper=450_000),
+        "Ước tính tham khảo chi phí nhiên liệu/cầu đường hoặc xe liên tỉnh theo chặng tại Việt Nam.",
     ),
     "coach": (
         "person_leg",
@@ -136,7 +136,7 @@ class LiveReferenceCostCatalog:
         del place_id
         return PriceQuote(
             unit="room_night",
-            unit_price_range_vnd=MoneyRange(lower=600_000, upper=950_000),
+            unit_price_range_vnd=MoneyRange(lower=500_000, upper=800_000),
             evidence_level="estimate",
             source_ids=(SOURCE_VN_REF_PRICE,),
             assumption_id="A-REF-STAY",
@@ -150,7 +150,7 @@ class LiveReferenceCostCatalog:
         del place_id
         return PriceQuote(
             unit="person_meal",
-            unit_price_range_vnd=MoneyRange(lower=70_000, upper=120_000),
+            unit_price_range_vnd=MoneyRange(lower=60_000, upper=90_000),
             evidence_level="estimate",
             source_ids=(SOURCE_VN_REF_PRICE,),
             assumption_id="A-REF-FOOD",
@@ -165,13 +165,13 @@ class LiveReferenceCostCatalog:
         del poi_id, place_id
         return PriceQuote(
             unit="person_visit",
-            unit_price_range_vnd=MoneyRange(lower=0, upper=100_000),
+            unit_price_range_vnd=MoneyRange(lower=0, upper=50_000),
             evidence_level="estimate",
             source_ids=(SOURCE_VN_REF_PRICE,),
             assumption_id="A-REF-ACTIVITY",
             assumption_text=(
                 "Ước tính tham khảo vé tham quan điểm du lịch nội địa Việt Nam "
-                "(0–100.000đ/người-lượt); xác minh giá niêm yết tại cổng."
+                "(0–50.000đ/người-lượt); xác minh giá niêm yết tại cổng."
             ),
         )
 
