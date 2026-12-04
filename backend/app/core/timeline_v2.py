@@ -131,6 +131,7 @@ def select_intercity_mode(
     """Resolve intercity transport preference without silently overriding concrete user choices."""
     requested = request.transport.intercity.preference
     same_place = origin.place_id == destination.place_id
+    data_label = "dữ liệu mẫu" if catalog.data_mode == "fixture" else "dữ liệu tuyến OpenRouteService"
     if same_place:
         return ModeSelection(
             requested_mode=requested,
@@ -146,13 +147,13 @@ def select_intercity_mode(
                     requested_mode=requested,
                     selected_mode=mode,
                     route_support="supported",
-                    reason=f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian tuyến cho mode này.",
+                    reason=f"Đề xuất '{mode}' vì {data_label} có thời gian tuyến cho mode này.",
                 )
         return ModeSelection(
             requested_mode=requested,
             selected_mode="car",
             route_support="unavailable",
-            reason="Dữ liệu mẫu không có tuyến liên vùng; tạm hiển thị ô tô, chưa xác minh.",
+            reason=f"{data_label.capitalize()} không có tuyến liên vùng; tạm hiển thị ô tô, chưa xác minh.",
         )
     supported = catalog.intercity_route(orig_id, dest_id, requested) is not None
     return ModeSelection(
@@ -160,9 +161,9 @@ def select_intercity_mode(
         selected_mode=requested,
         route_support="supported" if supported else "unavailable",
         reason=(
-            "Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ dữ liệu mẫu."
+            f"Phương tiện do người dùng chọn; thời gian là ước tính tuyến từ {data_label}."
             if supported
-            else "Phương tiện do người dùng chọn; dữ liệu mẫu chưa có thời gian cho mode này."
+            else f"Phương tiện do người dùng chọn; {data_label} chưa có thời gian cho mode này."
         ),
     )
 
@@ -175,30 +176,42 @@ def select_local_mode(
     """Resolve local transport preference at the destination area."""
     requested = request.transport.local.preference
     area = destination.place_id
+    data_label = "dữ liệu mẫu" if catalog.data_mode == "fixture" else "dữ liệu tuyến OpenRouteService"
+    has_point_route = callable(getattr(catalog, "point_route", None))
+    supported_point_modes: set[str] = set()
+    if has_point_route:
+        _, local_caps = catalog.capabilities()
+        supported_point_modes = {m.mode for m in local_caps if m.capability == "supported"}
+
+    def _local_supported(mode: str) -> bool:
+        if has_point_route:
+            return mode in supported_point_modes
+        return catalog.local_route(area, mode) is not None
+
     if requested == "suggest":
         for mode in ("walk", "motorbike", "car"):
-            if catalog.local_route(area, mode):
+            if _local_supported(mode):
                 return ModeSelection(
                     requested_mode=requested,
                     selected_mode=mode,
                     route_support="supported",
-                    reason=f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian nội vùng.",
+                    reason=f"Đề xuất '{mode}' vì {data_label} hỗ trợ định tuyến nội vùng.",
                 )
         return ModeSelection(
             requested_mode=requested,
             selected_mode="car",
             route_support="unavailable",
-            reason="Dữ liệu mẫu không có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh.",
+            reason=f"{data_label.capitalize()} chưa có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh.",
         )
-    supported = catalog.local_route(area, requested) is not None
+    supported = _local_supported(requested)
     return ModeSelection(
         requested_mode=requested,
         selected_mode=requested,
         route_support="supported" if supported else "unavailable",
         reason=(
-            "Phương tiện tại chỗ do người dùng chọn; dùng thời gian nội vùng của dữ liệu mẫu."
+            f"Phương tiện tại chỗ do người dùng chọn; dùng {data_label}."
             if supported
-            else "Phương tiện tại chỗ do người dùng chọn; dữ liệu mẫu chưa có thời gian."
+            else f"Phương tiện tại chỗ do người dùng chọn; {data_label} chưa hỗ trợ thời gian tuyến."
         ),
     )
 
@@ -408,13 +421,16 @@ class _ScheduleContext:
             or "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
             list(poi.source_ids),
         )
-        access = self._assume(
-            "A-ACCESS",
-            "access",
-            f"Giả định POI tiếp cận được trong giờ đặt lịch; {self.data_label} không có giờ mở "
-            "cửa.",
-            list(poi.source_ids),
-        )
+        assumption_ids = [dwell]
+        if poi.opening_hours is None:
+            access = self._assume(
+                "A-ACCESS",
+                "access",
+                f"Giả định POI tiếp cận được trong giờ đặt lịch; {self.data_label} không có giờ mở "
+                "cửa.",
+                list(poi.source_ids),
+            )
+            assumption_ids.append(access)
         return {
             "stop_id": stop_id,
             "kind": "poi",
@@ -423,8 +439,9 @@ class _ScheduleContext:
             "coordinates": poi.coordinates,
             "visit_minutes": visit_minutes,
             "visit_minutes_range": locked_range,
+            "opening_hours": poi.opening_hours,
             "source_ids": list(poi.source_ids),
-            "assumption_ids": [access, dwell],
+            "assumption_ids": assumption_ids,
             "_location": poi.poi_id,
         }
 
@@ -440,6 +457,7 @@ class _ScheduleContext:
             "kind": "break",
             "location_ref_stop_id": ref["stop_id"],
             "name": f"Nghỉ và ăn uống gần {ref['name']}",
+            "coordinates": ref.get("coordinates"),
             "visit_minutes": minutes,
             "assumption_ids": [note],
             "_location": ref["_location"],
@@ -498,12 +516,20 @@ class _ScheduleContext:
             self.origin.place_id,
             self.destination.place_id,
         }
+        used_point_route = False
         if intercity:
             mode = self.transport.intercity.selected_mode
             route = self.catalog.intercity_route(start["_location"], end["_location"], mode)
         else:
             mode = local
-            route = self.catalog.local_route(self.destination.place_id, mode)
+            point_router = getattr(self.catalog, "point_route", None)
+            start_coords = start.get("coordinates")
+            end_coords = end.get("coordinates")
+            if callable(point_router) and start_coords is not None and end_coords is not None:
+                route = point_router(start_coords, end_coords, mode)
+                used_point_route = True
+            else:
+                route = self.catalog.local_route(self.destination.place_id, mode)
         buffer = self.request.constraints.transfer_buffer_minutes
         assumption_ids = [
             self._assume(
@@ -512,7 +538,11 @@ class _ScheduleContext:
                 f"Dành thêm {buffer} phút mỗi chặng có di chuyển; dùng cận trên thời gian tuyến.",
             )
         ]
-        if not intercity and (route is not None or self.catalog.data_mode == "fixture"):
+        if (
+            not intercity
+            and not used_point_route
+            and (route is not None or self.catalog.data_mode == "fixture")
+        ):
             local_sources = list(route.source_ids) if route is not None else [SOURCE_ROUTE]
             assumption_ids.append(
                 self._assume(

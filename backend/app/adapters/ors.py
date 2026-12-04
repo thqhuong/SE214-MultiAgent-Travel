@@ -12,6 +12,7 @@ public live demo.
 """
 
 import math
+import re
 from datetime import UTC, datetime
 
 from app.adapters.http import ProviderHttp, json_body
@@ -69,13 +70,84 @@ POI_GROUP_IDS_BY_NAME = {
 }
 POI_GROUP_IDS = sorted(POI_GROUP_IDS_BY_NAME.values())
 POI_BUFFER_METERS = 2000
-POI_LIMIT = 30
+POI_LIMIT = 100
 # Policy estimate (api-contract-v1 §6) when the provider has no dwell evidence.
 POLICY_VISIT_RANGE = MinuteRange(lower=30, upper=120)
 POLICY_VISIT_NOTE = (
     "Nguồn POI không có thời lượng tham quan; dùng khoảng ước tính chính sách 30–120 phút."
 )
 GEO_SIZE = 10
+
+_ADMIN_PREFIXES = (
+    "thanh pho ",
+    "tp ",
+    "tinh ",
+    "thi xa ",
+    "huyen ",
+    "quan ",
+    "thi tran ",
+)
+_ADMIN_SUFFIXES = (" city", " province", " district", " town")
+_PLACE_ALIASES = {
+    "tphcm": "hochiminh",
+    "tphochiminh": "hochiminh",
+    "hcm": "hochiminh",
+    "saigon": "hochiminh",
+    "hn": "hanoi",
+}
+_LAYER_PRIORITY = {
+    "locality": 0,
+    "localadmin": 1,
+    "county": 2,
+    "region": 3,
+    "macrocounty": 4,
+    "neighbourhood": 5,
+}
+_NOISE_CATEGORIES = frozenset(
+    {
+        "pitch",
+        "track",
+        "playground",
+        "swimming_pool",
+        "sports_centre",
+        "stadium",
+        "fitness_station",
+        "water",
+        "drain",
+        "ditch",
+        "parking",
+        "bench",
+        "toilets",
+        "drinking_water",
+    }
+)
+_PRIORITY_CATEGORIES = frozenset(
+    {
+        "attraction",
+        "museum",
+        "monument",
+        "memorial",
+        "temple",
+        "pagoda",
+        "viewpoint",
+        "park",
+        "garden",
+        "theme_park",
+        "zoo",
+        "artwork",
+        "gallery",
+        "castle",
+        "ruins",
+        "archaeological_site",
+        "beach",
+        "peak",
+        "cave_entrance",
+        "waterfall",
+        "historic",
+        "marketplace",
+    }
+)
+_OSM_HOURS_RE = re.compile(r"(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})")
 
 
 def _capability(mode: str) -> Capability:
@@ -84,9 +156,44 @@ def _capability(mode: str) -> Capability:
     return "road_reference_only" if mode in ROAD_REFERENCE_ONLY else "unavailable"
 
 
+def _canonical_place(text: str) -> str:
+    """Normalize Vietnamese/English admin names so 'Thành phố Hồ Chí Minh' matches 'Ho Chi Minh City'."""
+    normed = normalize(re.sub(r"[.\-_,/]+", " ", text))
+    for prefix in _ADMIN_PREFIXES:
+        if normed.startswith(prefix):
+            normed = normed[len(prefix) :].strip()
+            break
+    for suffix in _ADMIN_SUFFIXES:
+        if normed.endswith(suffix):
+            normed = normed[: -len(suffix)].strip()
+            break
+    compact = normed.replace(" ", "")
+    return _PLACE_ALIASES.get(compact, compact)
+
+
+def _parse_osm_opening_hours(raw: str | None) -> str | None:
+    """Extract normalized 'HH:MM-HH:MM' window from OSM opening_hours when available."""
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if cleaned == "24/7":
+        return "00:00-23:59"
+    match = _OSM_HOURS_RE.search(cleaned)
+    if not match:
+        return None
+    oh, om, ch, cm = (int(g) for g in match.groups())
+    if ch == 24 and cm == 0:
+        ch, cm = 23, 59
+    if not (0 <= oh <= 23 and 0 <= om <= 59 and 0 <= ch <= 23 and 0 <= cm <= 59):
+        return None
+    if oh * 60 + om >= ch * 60 + cm:
+        return None
+    return f"{oh:02d}:{om:02d}-{ch:02d}:{cm:02d}"
+
+
 def _loose(text: str) -> str:
     """Pelias spells provinces unaccented and sometimes joined ("Hanoi"); compare without spaces."""
-    return normalize(text).replace(" ", "")
+    return _canonical_place(text)
 
 
 class OrsCatalog:
@@ -113,10 +220,9 @@ class OrsCatalog:
             f"{self.base_url}{GEOCODE_PATH}",
             params={"text": text, "boundary.country": "VN", "size": size},
         )
-        places: list[ResolvedPlaceV2] = []
-        seen: set[tuple[str, str]] = set()
+        by_key: dict[tuple[str, str], tuple[int, int, ResolvedPlaceV2]] = {}
         cache = current_budget().cache
-        for feature in json_body(response).get("features", []):
+        for idx, feature in enumerate(json_body(response).get("features", [])):
             props = feature.get("properties", {})
             coords = feature.get("geometry", {}).get("coordinates")
             # The HeiGIT gateway sends only `country_a` ("VNM"); older Pelias also sent country_code.
@@ -127,10 +233,9 @@ class OrsCatalog:
             province = props.get("region") or props.get("macroregion") or name
             if not name:
                 continue
-            key = (normalize(name), normalize(province))
-            if key in seen:  # dedup: Pelias often returns the same locality from two layers
-                continue
-            seen.add(key)
+            key = (_canonical_place(name), _canonical_place(province))
+            layer = str(props.get("layer") or "").lower()
+            prio = _LAYER_PRIORITY.get(layer, 10)
             place = ResolvedPlaceV2(
                 place_id=f"ORS:{props.get('gid') or props.get('id') or name}",
                 name=name,
@@ -138,9 +243,13 @@ class OrsCatalog:
                 coordinates=(float(coords[0]), float(coords[1])),
                 source_ids=[SOURCE_GEO],
             )
+            existing = by_key.get(key)
+            if existing is None or (prio, idx) < (existing[0], existing[1]):
+                by_key[key] = (prio, idx, place)
+        ordered = [item[2] for item in sorted(by_key.values(), key=lambda x: (x[0], x[1]))]
+        for place in ordered:
             cache[("place", place.place_id)] = place
-            places.append(place)
-        return places
+        return ordered
 
     def search(self, query: str, *, limit: int) -> list[ResolvedPlaceV2]:
         return self._geocode(query, limit)
@@ -189,20 +298,39 @@ class OrsCatalog:
         )
         body = json_body(response)
         collections = body if isinstance(body, list) else [body]
-        pois: list[CatalogPoi] = []
+        filtered: list[tuple[tuple[int, int, int], CatalogPoi]] = []
+        fallback: list[CatalogPoi] = []
         seen: set[str] = set()
-        for collection in collections:
-            for feature in collection.get("features", []):
-                poi = self._to_poi(feature)
-                if poi and normalize(poi.name) not in seen:
-                    seen.add(normalize(poi.name))
-                    pois.append(poi)
-        return pois
+        for idx, feature in enumerate(
+            f for col in collections if isinstance(col, dict) for f in col.get("features", [])
+        ):
+            poi = self._to_poi(feature)
+            if not poi:
+                continue
+            norm_name = normalize(poi.name)
+            if norm_name in seen:
+                continue
+            seen.add(norm_name)
+            fallback.append(poi)
+            props = feature.get("properties", {})
+            cat_names = {
+                str(c.get("category_name") or "").lower()
+                for c in (props.get("category_ids") or {}).values()
+            }
+            if cat_names and cat_names <= _NOISE_CATEGORIES:
+                continue
+            is_priority = 0 if (cat_names & _PRIORITY_CATEGORIES) else 1
+            has_hours = 0 if poi.opening_hours else 1
+            filtered.append(((is_priority, has_hours, idx), poi))
+        if filtered:
+            return [poi for _, poi in sorted(filtered, key=lambda item: item[0])]
+        return fallback
 
     @staticmethod
     def _to_poi(feature: dict) -> CatalogPoi | None:
         props = feature.get("properties", {})
-        name = (props.get("osm_tags") or {}).get("name")
+        tags = props.get("osm_tags") or {}
+        name = tags.get("name")
         coords = feature.get("geometry", {}).get("coordinates")
         if not name or not coords:
             return None
@@ -216,6 +344,7 @@ class OrsCatalog:
             visit_minutes_range=POLICY_VISIT_RANGE,
             source_ids=(SOURCE_POI,),
             visit_minutes_note=POLICY_VISIT_NOTE,
+            opening_hours=_parse_osm_opening_hours(tags.get("opening_hours")),
         )
 
     def _route(self, start: tuple[float, float], end: tuple[float, float], mode: str):
@@ -258,8 +387,14 @@ class OrsCatalog:
 
     def local_route(self, place_id: str, mode: str) -> RouteEstimate | None:
         # The planner asks for one "typical" in-area leg without coordinates; ORS only routes
-        # concrete pairs, so report unavailable rather than invent a typical duration.
+        # concrete pairs via point_route(), so report unavailable for area-wide lookups.
         return None
+
+    def point_route(
+        self, start: tuple[float, float], end: tuple[float, float], mode: str
+    ) -> RouteEstimate | None:
+        """Route a concrete coordinate pair using OpenRouteService directions."""
+        return self._route(start, end, mode)
 
     def sources(self, source_ids: set[str]) -> list[SourceRefV2]:
         kinds = {SOURCE_GEO: "geocoding", SOURCE_POI: "poi", SOURCE_ROUTE: "route"}
