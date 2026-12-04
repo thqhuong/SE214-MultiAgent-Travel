@@ -195,24 +195,40 @@ def select_local_mode(
                     requested_mode=requested,
                     selected_mode=mode,
                     route_support="supported",
-                    reason=f"Đề xuất '{mode}' vì {data_label} hỗ trợ định tuyến nội vùng.",
+                    reason=(
+                        f"Đề xuất '{mode}' vì dữ liệu mẫu có thời gian nội vùng."
+                        if catalog.data_mode == "fixture"
+                        else f"Đề xuất '{mode}' vì {data_label} hỗ trợ định tuyến nội vùng."
+                    ),
                 )
         return ModeSelection(
             requested_mode=requested,
             selected_mode="car",
             route_support="unavailable",
-            reason=f"{data_label.capitalize()} chưa có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh.",
+            reason=(
+                "Dữ liệu mẫu không có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh."
+                if catalog.data_mode == "fixture"
+                else f"{data_label.capitalize()} chưa có thời gian nội vùng; tạm hiển thị ô tô, chưa xác minh."
+            ),
         )
     supported = _local_supported(requested)
+    if catalog.data_mode == "fixture":
+        reason = (
+            "Phương tiện tại chỗ do người dùng chọn; dùng thời gian nội vùng của dữ liệu mẫu."
+            if supported
+            else "Phương tiện tại chỗ do người dùng chọn; dữ liệu mẫu chưa có thời gian."
+        )
+    else:
+        reason = (
+            f"Phương tiện tại chỗ do người dùng chọn; dùng {data_label}."
+            if supported
+            else f"Phương tiện tại chỗ do người dùng chọn; {data_label} chưa hỗ trợ thời gian tuyến."
+        )
     return ModeSelection(
         requested_mode=requested,
         selected_mode=requested,
         route_support="supported" if supported else "unavailable",
-        reason=(
-            f"Phương tiện tại chỗ do người dùng chọn; dùng {data_label}."
-            if supported
-            else f"Phương tiện tại chỗ do người dùng chọn; {data_label} chưa hỗ trợ thời gian tuyến."
-        ),
+        reason=reason,
     )
 
 
@@ -421,7 +437,7 @@ class _ScheduleContext:
             or "Thời lượng tham quan lấy từ dữ liệu mẫu dạng {n,n}; không xác nhận thời lượng thực.",
             list(poi.source_ids),
         )
-        assumption_ids = [dwell]
+        assumption_ids = []
         if poi.opening_hours is None:
             access = self._assume(
                 "A-ACCESS",
@@ -431,6 +447,7 @@ class _ScheduleContext:
                 list(poi.source_ids),
             )
             assumption_ids.append(access)
+        assumption_ids.append(dwell)
         return {
             "stop_id": stop_id,
             "kind": "poi",
@@ -457,9 +474,9 @@ class _ScheduleContext:
             "kind": "break",
             "location_ref_stop_id": ref["stop_id"],
             "name": f"Nghỉ và ăn uống gần {ref['name']}",
-            "coordinates": ref.get("coordinates"),
             "visit_minutes": minutes,
             "assumption_ids": [note],
+            "_coordinates": ref.get("coordinates"),
             "_location": ref["_location"],
         }
 
@@ -523,8 +540,8 @@ class _ScheduleContext:
         else:
             mode = local
             point_router = getattr(self.catalog, "point_route", None)
-            start_coords = start.get("coordinates")
-            end_coords = end.get("coordinates")
+            start_coords = start.get("coordinates") or start.get("_coordinates")
+            end_coords = end.get("coordinates") or end.get("_coordinates")
             if callable(point_router) and start_coords is not None and end_coords is not None:
                 route = point_router(start_coords, end_coords, mode)
                 used_point_route = True

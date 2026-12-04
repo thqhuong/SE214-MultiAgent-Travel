@@ -23,8 +23,10 @@ from app.agents.planning_graph import PlanService
 from app.api import v2
 from app.config import Settings
 from app.core.admission_v2 import PlanAdmissionController
+from app.core.budget_v2 import CostCatalog
 from app.core.catalog_v2 import FixtureCatalog, PlaceCatalog, UnconfiguredLiveCatalog
 from app.core.errors import ApiError
+from app.core.live_reference_costs import LiveReferenceCostCatalog
 from app.core.providers import FixturePlacesProvider, PlacesProvider, UnconfiguredLiveProvider
 from app.core.text_model import DisabledTextModel, TextModel
 from app.models.contracts import PlanRequest, PlanResponse, SearchResponse
@@ -44,6 +46,7 @@ def create_app(
     settings: Settings | None = None,
     provider: PlacesProvider | None = None,
     catalog_v2: PlaceCatalog | None = None,
+    cost_catalog_v2: CostCatalog | None = None,
     plan_builder_v2: PlanBuilderV2 | None = None,
     admission_v2: PlanAdmissionController | None = None,
     llm_planner: LLMPlannerPortV2 | None = None,
@@ -125,14 +128,16 @@ def create_app(
     active_rag = (
         rag_retriever
         if rag_retriever is not None
-        else (
-            SqliteFts5RagRetriever.from_default_dev_corpus()
-            if settings.data_mode == "fixture"
-            else None
-        )
+        else SqliteFts5RagRetriever.from_default_dev_corpus()
+    )
+    active_cost_catalog = (
+        cost_catalog_v2
+        if cost_catalog_v2 is not None
+        else (LiveReferenceCostCatalog() if settings.data_mode == "live" else None)
     )
     app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(
         catalog_v2,
+        cost_catalog=active_cost_catalog,
         llm_planner=active_llm_planner,
         rag_retriever=active_rag,
     )
