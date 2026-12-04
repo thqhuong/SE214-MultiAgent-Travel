@@ -16,7 +16,7 @@ from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app.core.budget import current_budget
+from app.core.budget import current_budget, ensure_request_scope
 from app.core.budget_v2 import (
     SOURCE_USER_PRICE,
     BudgetCalculationResult,
@@ -1060,13 +1060,14 @@ class CoordinatorPlanServiceV2:
         return warnings
 
     def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
-        ledger = ResourceLedgerV2(limits=self.limits)
-        result = self.graph.invoke(
-            {
-                "request": request,
-                "request_id": request_id,
-                "ledger": ledger,
-            },
-            config={"recursion_limit": 25},
-        )
-        return result["response"]
+        with ensure_request_scope():
+            ledger = ResourceLedgerV2(limits=self.limits)
+            result = self.graph.invoke(
+                {
+                    "request": request,
+                    "request_id": request_id,
+                    "ledger": ledger,
+                },
+                config={"recursion_limit": 25},
+            )
+            return result["response"]

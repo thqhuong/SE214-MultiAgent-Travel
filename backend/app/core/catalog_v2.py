@@ -42,6 +42,7 @@ class CatalogPoi:
     source_ids: tuple[str, ...]
     # Public timing assumption when the range is a policy estimate, not provider evidence.
     visit_minutes_note: str | None = None
+    opening_hours: str | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +216,7 @@ class FixtureCatalog:
                     lower=poi["visit_minutes"], upper=poi["visit_minutes"]
                 ),
                 source_ids=(SOURCE_POI,),
+                opening_hours=poi.get("opening_hours"),
             )
             for poi in self._pois.get(place_id, [])
         ]
