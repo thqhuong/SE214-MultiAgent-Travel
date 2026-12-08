@@ -38,6 +38,14 @@ export interface MapLegEntry {
   mode: string;
   scope: 'intercity' | 'local';
   isSameLocationZeroMove: boolean;
+  distanceKm: number;
+  bearingDeg: number;
+}
+
+export interface SegmentCameraTarget {
+  segmentKey: string;
+  boundsPoints: [number, number][];
+  maxZoom: number;
 }
 
 export interface DayMapTimeline {
@@ -104,6 +112,30 @@ export function periodOfDayVi(minutes: number): string {
 
 export function lonLatToLatLng(coords: [number, number]): [number, number] {
   return [coords[1], coords[0]];
+}
+
+export function approxDistanceKm(a: [number, number], b: [number, number]): number {
+  const rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad;
+  const dLon = (b[1] - a[1]) * rad;
+  const lat1 = a[0] * rad;
+  const lat2 = b[0] * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function computeBearingDeg(from: [number, number], to: [number, number]): number {
+  const rad = Math.PI / 180;
+  const dLon = (to[1] - from[1]) * rad;
+  const lat1 = from[0] * rad;
+  const lat2 = to[0] * rad;
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
 function isValidCoordinates(coords: [number, number] | null | undefined): coords is [number, number] {
@@ -279,6 +311,12 @@ export function buildDayMapTimeline(
         leg.buffer_minutes === 0
     );
 
+    const distanceKm =
+      leg.distance_meters != null
+        ? leg.distance_meters / 1000
+        : approxDistanceKm(fromStop.latLng, toStop.latLng);
+    const bearingDeg = computeBearingDeg(fromStop.latLng, toStop.latLng);
+
     mapLegs.push({
       leg,
       fromStop,
@@ -292,6 +330,8 @@ export function buildDayMapTimeline(
       mode: leg.mode,
       scope: leg.scope,
       isSameLocationZeroMove,
+      distanceKm,
+      bearingDeg,
     });
   }
 
@@ -486,5 +526,82 @@ export function evaluateClockAtMinute(
     vehicleLatLng: previousStop.latLng,
     vehicleMode: timeline.legs[0]?.mode || 'car',
     legProgress: 0,
+  };
+}
+
+function zoomForDistanceKm(km: number): number {
+  if (km < 2) return 16;
+  if (km <= 10) return 15;
+  if (km <= 35) return 13;
+  return 11;
+}
+
+export function computeSegmentCameraTarget(
+  timeline: DayMapTimeline,
+  clockState: ClockActivityState,
+  hoveredStopId: string | null,
+  hoveredLegId: string | null
+): SegmentCameraTarget | null {
+  if (timeline.stops.length === 0) return null;
+
+  // Case 1: Focusing/hovering on a leg or actively moving on a leg
+  const activeLegId =
+    hoveredLegId ?? (!hoveredStopId && clockState.phase === 'moving' ? clockState.activeLegId : null);
+  if (activeLegId) {
+    const leg = timeline.legs.find((l) => l.leg.leg_id === activeLegId);
+    if (leg) {
+      if (leg.isSameLocationZeroMove) {
+        return {
+          segmentKey: `stop:${leg.fromStop.stop.stop_id}`,
+          boundsPoints: [leg.fromLatLng],
+          maxZoom: 15,
+        };
+      }
+      return {
+        segmentKey: `leg:${leg.leg.leg_id}`,
+        boundsPoints: [leg.fromLatLng, leg.toLatLng],
+        maxZoom: zoomForDistanceKm(leg.distanceKm),
+      };
+    }
+  }
+
+  // Case 2: Focusing/stopping/hovering at a specific stop
+  const targetStopId = hoveredStopId ?? clockState.activeStopId;
+  const stop =
+    (targetStopId ? timeline.stops.find((s) => s.stop.stop_id === targetStopId) : undefined) ??
+    timeline.stops[0];
+
+  const outgoingLocal = timeline.legs.find(
+    (l) =>
+      !l.isSameLocationZeroMove &&
+      l.distanceKm <= 22 &&
+      l.fromStop.stop.stop_id === stop.stop.stop_id
+  );
+  if (outgoingLocal) {
+    return {
+      segmentKey: `stop:${stop.stop.stop_id}`,
+      boundsPoints: [stop.latLng, outgoingLocal.toLatLng],
+      maxZoom: 15,
+    };
+  }
+
+  const incomingLocal = timeline.legs.find(
+    (l) =>
+      !l.isSameLocationZeroMove &&
+      l.distanceKm <= 22 &&
+      l.toStop.stop.stop_id === stop.stop.stop_id
+  );
+  if (incomingLocal) {
+    return {
+      segmentKey: `stop:${stop.stop.stop_id}`,
+      boundsPoints: [incomingLocal.fromLatLng, stop.latLng],
+      maxZoom: 15,
+    };
+  }
+
+  return {
+    segmentKey: `stop:${stop.stop.stop_id}`,
+    boundsPoints: [stop.latLng],
+    maxZoom: 13,
   };
 }

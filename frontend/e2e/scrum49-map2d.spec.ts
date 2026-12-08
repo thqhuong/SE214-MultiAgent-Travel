@@ -6,41 +6,89 @@ function fixturePlan(name: string): PlanResponse {
   return JSON.parse(readFileSync(new URL(`../src/fixtures/${name}.json`, import.meta.url), 'utf8'));
 }
 
+// Minimal 1x1 transparent PNG so tile tests are deterministic without depending on external CDNs
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64'
+);
+
 const url = process.env.E2E_LIVE_URL || 'http://127.0.0.1:3000';
 const submitLabel = 'Lập Kế Hoạch Chuyến Đi';
 
-test.describe('SCRUM-49: Interactive 2D Itinerary Map & Journey Clock', () => {
-  test('renders 2D map, journey clock, numbered POI pins and preserves budget ledger', async ({ page }) => {
+test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual View Modes', () => {
+  test('renders 50/50 2D visual view with real tiles by default and switches cleanly to list view', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.route('**/*openstreetmap.org/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
+    );
+    await page.route('**/*cartocdn.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
+    );
 
     await page.goto(url);
     await page.getByRole('button', { name: submitLabel }).click();
 
+    const visualTab = page.getByTestId('view-mode-visual2d');
+    const listTab = page.getByTestId('view-mode-list');
+    await expect(visualTab).toHaveAttribute('aria-selected', 'true');
+    await expect(listTab).toHaveAttribute('aria-selected', 'false');
+
     const mapRegion = page.getByRole('region', { name: 'Bản đồ hành trình 2D' });
     await expect(mapRegion).toBeVisible();
+    await expect(mapRegion).toHaveAttribute('data-offline', 'false');
     await expect(mapRegion).toContainText('Bản đồ lộ trình · Ngày 1');
     await expect(page.getByTestId('map2d-clock-time')).toHaveText(/^\d{2}:\d{2}$/);
     await expect(page.getByTestId('map2d-clock-activity')).toContainText(/Hà Nội|Ninh Bình/);
 
-    // POI markers 1 and 2 are rendered on the map
+    // Verify 50/50 split on desktop (map pane occupies ~50% of the layout width)
+    const layoutBox = await page.locator('.layout--visual-2d').boundingBox();
+    const mapBox = await mapRegion.boundingBox();
+    expect(layoutBox).not.toBeNull();
+    expect(mapBox).not.toBeNull();
+    if (layoutBox && mapBox) {
+      expect(mapBox.width / layoutBox.width).toBeGreaterThan(0.42);
+      expect(mapBox.x).toBeGreaterThan(layoutBox.x + layoutBox.width * 0.4);
+    }
+
+    // POI markers 1, 2 and budget ledger remain visible
     await expect(mapRegion.locator('.map2d-pin', { hasText: '1' })).toBeVisible();
     await expect(mapRegion.locator('.map2d-pin', { hasText: '2' })).toBeVisible();
-
-    // Budget ledger remains intact right below the map
     await expect(page.getByRole('heading', { name: 'Bản Kê Chi Phí Toàn Nhóm' })).toBeVisible();
     await expect(page.getByText(/5\.020\.000/).first()).toBeVisible();
+
+    // Switch to "Xem dạng danh sách" -> hides 2D map, preserves standard list + budget sidebar
+    await listTab.click();
+    await expect(listTab).toHaveAttribute('aria-selected', 'true');
+    await expect(mapRegion).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Bản Kê Chi Phí Toàn Nhóm' })).toBeVisible();
+    await expect(page.locator('.tl-item').first()).toBeVisible();
+
+    // Switch back to "Xem lịch trình 2D trực quan"
+    await visualTab.click();
+    await expect(mapRegion).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test('syncs clock and map highlight on timeline hover and day switch', async ({ page }) => {
+  test('auto-zooms per segment (intercity wide vs local zoomed-in) and syncs hover/day/API key controls', async ({ page }) => {
+    await page.route('**/*openstreetmap.org/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
+    );
+    await page.route('**/*maptiler.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
+    );
+
     await page.goto(url);
     await page.getByRole('button', { name: submitLabel }).click();
 
     const mapRegion = page.getByRole('region', { name: 'Bản đồ hành trình 2D' });
     await expect(mapRegion).toBeVisible();
 
-    // Hover first sightseeing POI stop on left timeline -> clock jumps to that POI's arrival time & highlights it
+    // Initial intercity segment Hanoi -> Ninh Binh zooms out (zoom <= 11)
+    await expect.poll(async () => Number(await mapRegion.getAttribute('data-zoom'))).toBeLessThanOrEqual(11);
+
+    // Hover first sightseeing POI stop on left timeline -> zooms closer into Ninh Binh local area (zoom >= 12)
     const firstPoi = page
       .locator('.tl-item')
       .filter({ has: page.locator('.tag', { hasText: /^Tham quan$/ }) })
@@ -52,11 +100,21 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map & Journey Clock', () => {
     await firstPoi.hover();
     await expect(page.getByTestId('map2d-clock-time')).toHaveText(poiClock);
     await expect(page.getByTestId('map2d-clock-activity')).toContainText(`Đang tham quan · ${poiName}`);
+    await expect.poll(async () => Number(await mapRegion.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(12);
 
-    // Hover first connecting leg -> shows moving phase + vehicle marker
-    await page.locator('.tl-move').first().hover();
-    await expect(page.getByTestId('map2d-clock-activity')).toContainText('Đang di chuyển');
-    await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
+    // Click "Toàn tuyến" to fit whole day bounds, then re-enable "Tự zoom theo chặng"
+    await page.getByTestId('map2d-fitall-btn').click();
+    await expect.poll(async () => Number(await mapRegion.getAttribute('data-zoom'))).toBeLessThanOrEqual(11);
+    await page.getByTestId('map2d-autozoom-btn').click();
+
+    // Test optional MapTiler API key UI save & clear
+    await page.getByTestId('map2d-apikey-btn').click();
+    await page.getByTestId('map2d-apikey-input').fill('test_demo_key_123');
+    await page.getByTestId('map2d-apikey-save').click();
+    await expect(page.getByTestId('map2d-apikey-btn')).toContainText('MapTiler');
+    await page.getByTestId('map2d-apikey-btn').click();
+    await page.getByTestId('map2d-apikey-clear').click();
+    await expect(page.getByTestId('map2d-apikey-btn')).toContainText('API Key');
 
     // Switch to Day 2 -> header and clock update cleanly
     await page.getByRole('button', { name: /Ngày 2/i }).click();
@@ -65,6 +123,10 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map & Journey Clock', () => {
   });
 
   test('supports time scrubber dragging and play/pause simulation', async ({ page }) => {
+    await page.route('**/*openstreetmap.org/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
+    );
+
     await page.goto(url);
     await page.getByRole('button', { name: submitLabel }).click();
 
@@ -81,7 +143,6 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map & Journey Clock', () => {
     await expect(page.getByTestId('map2d-clock-activity')).toContainText('Đang di chuyển');
     await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
 
-    // Click Play button and verify clock advances
     const playBtn = page.getByTestId('map2d-play-btn');
     await playBtn.click();
     await page.waitForTimeout(450);
@@ -97,6 +158,8 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map & Journey Clock', () => {
     // Abort external map tiles to simulate offline hall / blocked tile CDN
     await page.route('**/*cartocdn.com/**', (route) => route.abort());
     await page.route('**/*openstreetmap.org/**', (route) => route.abort());
+    await page.route('**/*arcgisonline.com/**', (route) => route.abort());
+    await page.route('**/*maptiler.com/**', (route) => route.abort());
 
     await page.goto(url);
     await page.getByRole('button', { name: submitLabel }).click();

@@ -164,7 +164,49 @@ h4 { font-size: 15px; font-weight: 600; }
   width: 100%;
 }
 
-/* Layout 2 cột: Lịch trình | Bản đồ + Sidebar */
+/* Layout 2 cột: Chế độ Danh sách (1fr | 380px) & Chế độ Bản đồ 2D Trực quan (50% | 50%) */
+.page:has(.plan-result--visual-2d) {
+  max-width: min(96vw, 1600px);
+}
+
+.result-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.result-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
+}
+
+.result-view-tab:hover {
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.result-view-tab.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .layout, .plan-two-column-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
@@ -172,25 +214,26 @@ h4 { font-size: 15px; font-weight: 600; }
   align-items: start;
 }
 
-@media (min-width: 1180px) {
-  .layout, .plan-two-column-grid {
-    grid-template-columns: minmax(0, 1fr) 430px;
-  }
+.layout.layout--visual-2d {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.right-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
+.visual-left-budget {
+  margin-top: var(--s-5);
 }
 
-.right-rail .map2d-card,
-.right-rail .sidebar,
-.right-rail .budget-ledger-card {
+.visual-left-budget .sidebar {
   position: static;
   max-height: none;
   overflow: visible;
-  flex-shrink: 0;
+}
+
+.visual-map-pane {
+  position: sticky;
+  top: 80px;
+  height: calc(100vh - 96px);
+  min-height: 520px;
+  max-height: 860px;
 }
 
 /* ==========================================================================
@@ -1748,11 +1791,18 @@ h4 { font-size: 15px; font-weight: 600; }
 
 /* Tablet */
 @media (max-width: 1024px) {
-  .layout, .plan-two-column-grid {
+  .layout, .plan-two-column-grid, .layout.layout--visual-2d {
     grid-template-columns: 1fr;
   }
 
-  .right-rail,
+  .visual-map-pane {
+    position: static;
+    height: 460px;
+    min-height: 440px;
+    max-height: none;
+    order: -1;
+  }
+
   .sidebar, .budget-ledger-card {
     position: static;
     max-height: none;

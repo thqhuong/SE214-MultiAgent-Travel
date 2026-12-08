@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../styles/itinerary-map.css';
-import { LocateFixed, MapPin, Pause, Play } from 'lucide-react';
+import { KeyRound, LocateFixed, MapPin, Pause, Play, ZoomIn } from 'lucide-react';
 import { ItineraryDay, PlanRequest, PlanResponse, StopKind } from '../types/plan';
 import {
   buildDayMapTimeline,
   ClockProjectedLeg,
   ClockProjectedStop,
+  computeSegmentCameraTarget,
   evaluateClockAtMinute,
   MapStopEntry,
 } from '../utils/itineraryClock';
@@ -23,8 +24,52 @@ interface ItineraryMap2DProps {
   onActiveStopChange?: (stopId: string | null) => void;
 }
 
-const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const TILE_ATTRIBUTION = '&copy; OpenStreetMap &copy; CARTO';
+type BasemapStyle = 'streets' | 'voyager' | 'satellite';
+
+const MAPTILER_KEY_STORAGE = 'vietroute_maptiler_key';
+const ENV_MAPTILER_KEY =
+  (
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_MAPTILER_API_KEY ?? ''
+  ).trim();
+
+function getTileConfig(
+  style: BasemapStyle,
+  apiKey: string
+): { url: string; attribution: string; subdomains?: string } {
+  if (style === 'satellite') {
+    if (apiKey) {
+      return {
+        url: `https://api.maptiler.com/maps/hybrid/256/{z}/{x}/{y}@2x.jpg?key=${encodeURIComponent(apiKey)}`,
+        attribution: '&copy; MapTiler &copy; OpenStreetMap contributors',
+      };
+    }
+    return {
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      attribution: '&copy; Esri World Imagery',
+    };
+  }
+
+  if (style === 'voyager') {
+    return {
+      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+    };
+  }
+
+  // Default 'streets'
+  if (apiKey) {
+    return {
+      url: `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}@2x.png?key=${encodeURIComponent(apiKey)}`,
+      attribution: '&copy; MapTiler &copy; OpenStreetMap contributors',
+    };
+  }
+  return {
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap contributors',
+  };
+}
 
 function escapeHtml(raw: string): string {
   return raw
@@ -96,9 +141,24 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const [currentMin, setCurrentMin] = useState<number>(dayTimeline.dayStartMin);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<1 | 2>(1);
+  const [autoZoomSegment, setAutoZoomSegment] = useState<boolean>(true);
+  const [basemapStyle, setBasemapStyle] = useState<BasemapStyle>('streets');
+  const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
+  const [userMapKey, setUserMapKey] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(MAPTILER_KEY_STORAGE) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [draftKey, setDraftKey] = useState<string>(userMapKey);
+  const [mapZoom, setMapZoom] = useState<number>(12);
   const [isOfflineSchematic, setIsOfflineSchematic] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
+
+  const activeApiKey = userMapKey.trim() || ENV_MAPTILER_KEY;
+  const hasStops = dayTimeline.stops.length > 0;
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -108,11 +168,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const tileLoadCountRef = useRef<number>(0);
   const tileErrorCountRef = useRef<number>(0);
   const lastNotifiedStopRef = useRef<string | null>(null);
+  const prevSegmentKeyRef = useRef<string>('');
+  const prevDayRef = useRef<number | null>(null);
 
   // Reset clock and stop simulation whenever the selected day changes
   useEffect(() => {
     setIsPlaying(false);
     setCurrentMin(dayTimeline.dayStartMin);
+    prevSegmentKeyRef.current = '';
   }, [dayTimeline.dayNumber, dayTimeline.dayStartMin]);
 
   // Sync clock immediately when hovering a stop or leg on the left timeline
@@ -122,7 +185,6 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       if (targetStop) {
         setIsPlaying(false);
         setCurrentMin(targetStop.arrivalMin);
-        mapRef.current?.panTo(targetStop.latLng, { animate: true, duration: 0.25 });
       }
     } else if (hoveredLegId) {
       const targetLeg = dayTimeline.legs.find((l) => l.leg.leg_id === hoveredLegId);
@@ -133,16 +195,13 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
             ? Math.round((targetLeg.startMin + targetLeg.endMin) / 2)
             : targetLeg.startMin;
         setCurrentMin(midMin);
-        const midLat = (targetLeg.fromLatLng[0] + targetLeg.toLatLng[0]) / 2;
-        const midLon = (targetLeg.fromLatLng[1] + targetLeg.toLatLng[1]) / 2;
-        mapRef.current?.panTo([midLat, midLon], { animate: true, duration: 0.25 });
       }
     }
   }, [hoveredStopId, hoveredLegId, dayTimeline]);
 
   // Smooth playback loop via requestAnimationFrame (~9s full day at 1x, ~4.5s at 2x)
   useEffect(() => {
-    if (!isPlaying || dayTimeline.stops.length === 0) return;
+    if (!isPlaying || !hasStops) return;
 
     const span = Math.max(30, dayTimeline.dayEndMin - dayTimeline.dayStartMin);
     const totalDurationMs = speed === 2 ? 4500 : 9000;
@@ -176,7 +235,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, speed, dayTimeline.dayStartMin, dayTimeline.dayEndMin, dayTimeline.stops.length]);
+  }, [isPlaying, speed, dayTimeline.dayStartMin, dayTimeline.dayEndMin, hasStops]);
 
   const clockState = useMemo(
     () =>
@@ -190,7 +249,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     [dayTimeline, currentMin, request.transport.intercity.label, request.transport.local.label, hoveredStopId]
   );
 
-  // Notify parent when active stop changes (for optional subtle timeline sync)
+  // Notify parent when active stop changes
   useEffect(() => {
     const nextStop = hoveredStopId ?? clockState.activeStopId;
     if (nextStop !== lastNotifiedStopRef.current) {
@@ -202,51 +261,42 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const fitDayBounds = () => {
     const map = mapRef.current;
     if (!map || dayTimeline.stops.length === 0) return;
+    map.stop();
     const coords = dayTimeline.stops.map((s) => s.latLng);
     if (coords.length === 1) {
-      map.setView(coords[0], 13, { animate: true });
+      map.setView(coords[0], 13, { animate: false });
+      setMapZoom(Math.round(map.getZoom()));
       return;
     }
     const bounds = L.latLngBounds(coords);
     map.fitBounds(bounds, {
-      paddingTopLeft: [36, 78],
-      paddingBottomRight: [36, 72],
+      paddingTopLeft: [40, 88],
+      paddingBottomRight: [40, 82],
       maxZoom: 14,
       animate: false,
     });
+    setMapZoom(Math.round(map.getZoom()));
   };
 
-  // Initialize Leaflet map instance
+  // Initialize Leaflet map instance (once per mount with valid stops)
   useEffect(() => {
     const container = mapContainerRef.current;
-    if (!container || dayTimeline.stops.length === 0) return;
+    if (!container || !hasStops) return;
 
-    tileLoadCountRef.current = 0;
-    tileErrorCountRef.current = 0;
-
+    const firstCoord = dayTimeline.stops[0]?.latLng ?? [21.0285, 105.8542];
     const map = L.map(container, {
+      center: firstCoord,
+      zoom: 12,
       zoomControl: false,
       attributionControl: true,
+      fadeAnimation: false,
     });
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    const tileLayer = L.tileLayer(TILE_URL, {
-      attribution: TILE_ATTRIBUTION,
-      subdomains: 'abcd',
-      maxZoom: 19,
-    });
-
-    tileLayer.on('tileload', () => {
-      tileLoadCountRef.current += 1;
-      setIsOfflineSchematic(false);
-    });
-    tileLayer.on('tileerror', () => {
-      tileErrorCountRef.current += 1;
-      if (tileLoadCountRef.current === 0 && tileErrorCountRef.current >= 2) {
-        setIsOfflineSchematic(true);
-      }
-    });
-    tileLayer.addTo(map);
+    const handleZoomEnd = () => {
+      setMapZoom(Math.round(map.getZoom()));
+    };
+    map.on('zoomend', handleZoomEnd);
 
     const routeGroup = L.layerGroup().addTo(map);
     const markerGroup = L.layerGroup().addTo(map);
@@ -256,6 +306,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     routeLayerRef.current = routeGroup;
     markerLayerRef.current = markerGroup;
     vehicleLayerRef.current = vehicleGroup;
+    prevSegmentKeyRef.current = '';
+    prevDayRef.current = null;
 
     const handleOnline = () => setIsOfflineSchematic(false);
     const handleOffline = () => setIsOfflineSchematic(true);
@@ -265,7 +317,9 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
-        map.invalidateSize();
+        if (mapRef.current === map && container.isConnected) {
+          map.invalidateSize();
+        }
       });
       observer.observe(container);
     }
@@ -274,21 +328,121 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       observer?.disconnect();
+      map.off('zoomend', handleZoomEnd);
+      map.stop();
       map.remove();
       mapRef.current = null;
       routeLayerRef.current = null;
       markerLayerRef.current = null;
       vehicleLayerRef.current = null;
     };
-  }, [dayTimeline.stops.length > 0]);
+  }, [hasStops]);
 
-  // Fit bounds whenever the day changes
+  // Manage real basemap TileLayer separately and guard against React.StrictMode abort errors
   useEffect(() => {
-    if (dayTimeline.stops.length === 0) return;
-    fitDayBounds();
-  }, [dayTimeline]);
+    const map = mapRef.current;
+    if (!map || !hasStops) return;
 
-  // Render routes & stop markers for the active minute / hover state
+    let disposed = false;
+    tileLoadCountRef.current = 0;
+    tileErrorCountRef.current = 0;
+    setIsOfflineSchematic(typeof navigator !== 'undefined' && navigator.onLine === false);
+
+    const config = getTileConfig(basemapStyle, activeApiKey);
+    const tileLayer = L.tileLayer(config.url, {
+      attribution: config.attribution,
+      maxZoom: 19,
+      ...(config.subdomains ? { subdomains: config.subdomains } : {}),
+    });
+
+    const onTileLoad = () => {
+      if (disposed) return;
+      tileLoadCountRef.current += 1;
+      setIsOfflineSchematic(false);
+    };
+
+    const onTileError = () => {
+      if (disposed) return;
+      tileErrorCountRef.current += 1;
+      if (tileLoadCountRef.current === 0 && tileErrorCountRef.current >= 4) {
+        setIsOfflineSchematic(true);
+      }
+    };
+
+    tileLayer.on('tileload', onTileLoad);
+    tileLayer.on('tileerror', onTileError);
+    tileLayer.addTo(map);
+
+    return () => {
+      disposed = true;
+      tileLayer.off('tileload', onTileLoad);
+      tileLayer.off('tileerror', onTileError);
+      if (map.hasLayer(tileLayer)) {
+        map.stop();
+        map.removeLayer(tileLayer);
+      }
+    };
+  }, [hasStops, basemapStyle, activeApiKey]);
+
+  // Adaptive auto-zoom per segment or whole-day bounds when day changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !hasStops) return;
+
+    const isNewDayOrFirst = prevDayRef.current !== dayTimeline.dayNumber;
+    if (isNewDayOrFirst) {
+      prevDayRef.current = dayTimeline.dayNumber;
+      prevSegmentKeyRef.current = '';
+    }
+
+    if (!autoZoomSegment) {
+      if (isNewDayOrFirst) {
+        fitDayBounds();
+      }
+      return;
+    }
+
+    const target = computeSegmentCameraTarget(
+      dayTimeline,
+      clockState,
+      hoveredStopId,
+      hoveredLegId
+    );
+    if (!target) return;
+
+    const compositeKey = `${dayTimeline.dayNumber}:${target.segmentKey}`;
+    if (prevSegmentKeyRef.current === compositeKey) return;
+    prevSegmentKeyRef.current = compositeKey;
+
+    map.stop();
+    if (target.boundsPoints.length === 1) {
+      if (isNewDayOrFirst) {
+        map.setView(target.boundsPoints[0], target.maxZoom, { animate: false });
+      } else {
+        map.flyTo(target.boundsPoints[0], target.maxZoom, { animate: true, duration: 0.25 });
+      }
+    } else {
+      const bounds = L.latLngBounds(target.boundsPoints);
+      if (isNewDayOrFirst) {
+        map.fitBounds(bounds, {
+          paddingTopLeft: [48, 92],
+          paddingBottomRight: [48, 86],
+          maxZoom: target.maxZoom,
+          animate: false,
+        });
+      } else {
+        map.flyToBounds(bounds, {
+          paddingTopLeft: [48, 92],
+          paddingBottomRight: [48, 86],
+          maxZoom: target.maxZoom,
+          duration: 0.25,
+        });
+      }
+    }
+    setMapZoom(Math.round(map.getZoom()));
+  }, [hasStops, autoZoomSegment, dayTimeline, clockState, hoveredStopId, hoveredLegId]);
+
+  // Render routes, directional arrows & stop markers
   useEffect(() => {
     const routeGroup = routeLayerRef.current;
     const markerGroup = markerLayerRef.current;
@@ -300,7 +454,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     const activeStopId = hoveredStopId ?? clockState.activeStopId;
     const activeLegId = hoveredLegId ?? clockState.activeLegId;
 
-    // 1. Draw day legs
+    // 1. Draw day legs + midpoint directional arrows
     for (const mapLeg of dayTimeline.legs) {
       if (mapLeg.isSameLocationZeroMove) continue;
       const isActive = activeLegId === mapLeg.leg.leg_id;
@@ -309,8 +463,22 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       L.polyline([mapLeg.fromLatLng, mapLeg.toLatLng], {
         color: mapLeg.scope === 'intercity' ? '#1E3A8A' : '#1D4ED8',
         weight: isActive ? 4.5 : 3,
-        opacity: isActive ? 0.95 : isPassed ? 0.5 : 0.45,
+        opacity: isActive ? 0.95 : isPassed ? 0.55 : 0.48,
         dashArray: mapLeg.scope === 'intercity' ? '8 6' : undefined,
+      }).addTo(routeGroup);
+
+      const midLat = (mapLeg.fromLatLng[0] + mapLeg.toLatLng[0]) / 2;
+      const midLon = (mapLeg.fromLatLng[1] + mapLeg.toLatLng[1]) / 2;
+      const arrowDeg = Math.round(mapLeg.bearingDeg);
+      L.marker([midLat, midLon], {
+        interactive: false,
+        zIndexOffset: isActive ? 450 : 120,
+        icon: L.divIcon({
+          className: 'map2d-marker-root',
+          html: `<div class="map2d-dir-arrow${isActive ? ' map2d-dir-arrow--active' : ''}" style="transform: rotate(${arrowDeg}deg)"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l7 19-7-4-7 4 7-19z"/></svg></div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9],
+        }),
       }).addTo(routeGroup);
 
       if (isActive && clockState.phase === 'moving' && clockState.vehicleLatLng) {
@@ -352,7 +520,17 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
       marker.addTo(markerGroup);
     }
-  }, [dayTimeline, clockState.activeStopId, clockState.activeLegId, clockState.phase, clockState.currentMin, clockState.vehicleLatLng, hoveredStopId, hoveredLegId]);
+  }, [
+    dayTimeline,
+    clockState.activeStopId,
+    clockState.activeLegId,
+    clockState.phase,
+    clockState.currentMin,
+    clockState.vehicleLatLng,
+    hoveredStopId,
+    hoveredLegId,
+    onActiveStopChange,
+  ]);
 
   // Render animated vehicle marker when moving (or at current point while simulating)
   useEffect(() => {
@@ -388,11 +566,49 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     setIsPlaying(true);
   };
 
+  const handleEnableAutoZoom = () => {
+    setAutoZoomSegment(true);
+    prevSegmentKeyRef.current = '';
+  };
+
+  const handleFitAllDay = () => {
+    setAutoZoomSegment(false);
+    fitDayBounds();
+  };
+
+  const handleSaveApiKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = draftKey.trim();
+    try {
+      if (cleaned) {
+        window.localStorage.setItem(MAPTILER_KEY_STORAGE, cleaned);
+      } else {
+        window.localStorage.removeItem(MAPTILER_KEY_STORAGE);
+      }
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+    setUserMapKey(cleaned);
+    setShowKeyInput(false);
+  };
+
+  const handleClearApiKey = () => {
+    setDraftKey('');
+    try {
+      window.localStorage.removeItem(MAPTILER_KEY_STORAGE);
+    } catch {
+      // Ignore
+    }
+    setUserMapKey('');
+    setShowKeyInput(false);
+  };
+
   return (
     <section
       className="map2d-card"
       aria-label="Bản đồ hành trình 2D"
       data-offline={isOfflineSchematic ? 'true' : 'false'}
+      data-zoom={String(mapZoom)}
     >
       <header className="map2d-head">
         <h2 className="map2d-head__title">
@@ -400,21 +616,99 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           Bản đồ lộ trình · Ngày {dayTimeline.dayNumber}
         </h2>
         <div className="map2d-head__actions">
-          {dayTimeline.stops.length > 0 && (
+          <div className="map2d-basemap-switch" role="group" aria-label="Kiểu nền bản đồ">
             <button
               type="button"
-              className="map2d-btn-ghost"
-              onClick={fitDayBounds}
-              aria-label="Căn lại toàn bộ lộ trình trong ngày"
+              className={`map2d-basemap-btn ${basemapStyle === 'streets' ? 'is-active' : ''}`}
+              onClick={() => setBasemapStyle('streets')}
             >
-              <LocateFixed size={13} aria-hidden="true" />
-              Căn toàn tuyến
+              Đường phố
             </button>
+            <button
+              type="button"
+              className={`map2d-basemap-btn ${basemapStyle === 'voyager' ? 'is-active' : ''}`}
+              onClick={() => setBasemapStyle('voyager')}
+            >
+              Sáng gọn
+            </button>
+            <button
+              type="button"
+              className={`map2d-basemap-btn ${basemapStyle === 'satellite' ? 'is-active' : ''}`}
+              onClick={() => setBasemapStyle('satellite')}
+            >
+              Vệ tinh
+            </button>
+          </div>
+
+          {hasStops && (
+            <>
+              <button
+                type="button"
+                className={`map2d-btn-ghost ${autoZoomSegment ? 'is-active' : ''}`}
+                data-testid="map2d-autozoom-btn"
+                onClick={handleEnableAutoZoom}
+                aria-pressed={autoZoomSegment}
+              >
+                <ZoomIn size={13} aria-hidden="true" />
+                Tự zoom theo chặng
+              </button>
+              <button
+                type="button"
+                className={`map2d-btn-ghost ${!autoZoomSegment ? 'is-active' : ''}`}
+                data-testid="map2d-fitall-btn"
+                onClick={handleFitAllDay}
+                aria-label="Căn lại toàn bộ lộ trình trong ngày"
+              >
+                <LocateFixed size={13} aria-hidden="true" />
+                Toàn tuyến
+              </button>
+            </>
           )}
+
+          <button
+            type="button"
+            className={`map2d-btn-ghost ${activeApiKey ? 'is-active' : ''}`}
+            data-testid="map2d-apikey-btn"
+            onClick={() => {
+              setDraftKey(userMapKey);
+              setShowKeyInput((prev) => !prev);
+            }}
+          >
+            <KeyRound size={13} aria-hidden="true" />
+            {activeApiKey ? 'MapTiler ✓' : 'API Key'}
+          </button>
         </div>
       </header>
 
-      {dayTimeline.stops.length === 0 ? (
+      {showKeyInput && (
+        <form className="map2d-keybar" onSubmit={handleSaveApiKey}>
+          <input
+            type="password"
+            className="map2d-keybar__input"
+            data-testid="map2d-apikey-input"
+            placeholder="Dán MapTiler API Key miễn phí (để trống = dùng OpenStreetMap/Esri)"
+            value={draftKey}
+            onChange={(e) => setDraftKey(e.target.value)}
+            aria-label="MapTiler API Key"
+          />
+          <button type="submit" className="map2d-keybar__save" data-testid="map2d-apikey-save">
+            Lưu
+          </button>
+          <button
+            type="button"
+            className="map2d-btn-ghost"
+            data-testid="map2d-apikey-clear"
+            onClick={handleClearApiKey}
+          >
+            Xóa
+          </button>
+          <span className="map2d-keybar__hint">
+            Chỉ lưu trên trình duyệt của bạn (localStorage), không gửi lên server hay Git.
+          </span>
+        </form>
+      )}
+
+      {!hasStops ? (
         <div className="map2d-empty">
           Chưa có lộ trình tọa độ cho ngày này.
         </div>
