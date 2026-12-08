@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg } from '../types/plan';
+import { ItineraryMap2D } from './ItineraryMap2D';
 import {
   Info,
   Clock,
@@ -363,6 +364,16 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   const defaultDay = plan.days?.[0]?.day_number ?? 1;
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
   const [showSourcesDetails, setShowSourcesDetails] = useState<boolean>(false);
+  const [hoveredStopId, setHoveredStopId] = useState<string | null>(null);
+  const [hoveredLegId, setHoveredLegId] = useState<string | null>(null);
+  const [mapActiveStopId, setMapActiveStopId] = useState<string | null>(null);
+
+  const handleSelectDay = (dayNum: number) => {
+    setActiveDayNumber(dayNum);
+    setHoveredStopId(null);
+    setHoveredLegId(null);
+    setMapActiveStopId(null);
+  };
 
   const activeDay = plan.days?.find((d) => d.day_number === activeDayNumber) || plan.days?.[0];
 
@@ -546,7 +557,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                   type="button"
                   aria-pressed={activeDay?.day_number === day.day_number}
                   className={`day-tab ${activeDay?.day_number === day.day_number ? 'is-active' : ''}`}
-                  onClick={() => setActiveDayNumber(day.day_number)}
+                  onClick={() => handleSelectDay(day.day_number)}
                 >
                   Ngày {day.day_number}
                   {` · ${title}`}
@@ -633,9 +644,20 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                       connectingLeg.buffer_minutes === 0
                   );
 
+                  const isStopHighlighted = (hoveredStopId ?? mapActiveStopId) === stop.stop_id;
+
                   return (
                     <React.Fragment key={stop.stop_id}>
-                      <li className="tl-item" data-type={stopType}>
+                      <li
+                        className={`tl-item${isStopHighlighted ? ' is-map-highlighted' : ''}`}
+                        data-type={stopType}
+                        onMouseEnter={() => {
+                          setHoveredLegId(null);
+                          setHoveredStopId(stop.stop_id);
+                        }}
+                        onMouseLeave={() => setHoveredStopId(null)}
+                        onClick={() => setHoveredStopId(stop.stop_id)}
+                      >
                         {/* Cột 1: Giờ */}
                         <div className={`tl-time ${isEstimatedClock ? 'tl-time--estimated' : ''}`}>
                           <strong>
@@ -741,7 +763,14 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
                       {/* Đoạn di chuyển kết nối (Leg) */}
                       {connectingLeg && !isLastStop && (
-                        <li className="tl-move">
+                        <li
+                          className={`tl-move${hoveredLegId === connectingLeg.leg_id ? ' is-map-highlighted' : ''}`}
+                          onMouseEnter={() => {
+                            setHoveredStopId(null);
+                            setHoveredLegId(connectingLeg.leg_id);
+                          }}
+                          onMouseLeave={() => setHoveredLegId(null)}
+                        >
                           <div className="tl-time" />
                           <div className="tl-rail tl-rail--dashed" />
                           <div className="tl-move__body">
@@ -864,9 +893,20 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </section>
         </section>
 
-        {/* 9. RIGHT COLUMN: Group Budget Ledger & Verification Audit */}
+        {/* 9. RIGHT COLUMN: Bản đồ 2D + Đồng hồ Hành trình & Bản Kê Chi Phí */}
         <aside style={{ minWidth: 0 }}>
-          <div className="sidebar">
+          <div className="right-rail">
+            <ItineraryMap2D
+              day={activeDay}
+              plan={plan}
+              request={request}
+              stopClocks={projectedDay.stopClocks}
+              legClocks={projectedDay.legClocks}
+              hoveredStopId={hoveredStopId}
+              hoveredLegId={hoveredLegId}
+              onActiveStopChange={setMapActiveStopId}
+            />
+            <div className="sidebar">
             <h2 className="sidebar__title">Bản Kê Chi Phí Toàn Nhóm</h2>
             <p className="sidebar__sub">
               Định mức {request.travelers} người &middot; {request.days} ngày
@@ -1069,6 +1109,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               <Download size={16} />
               <span>Xuất hồ sơ hành trình (JSON)</span>
             </button>
+          </div>
           </div>
         </aside>
       </div>

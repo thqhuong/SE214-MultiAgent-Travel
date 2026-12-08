@@ -164,12 +164,33 @@ h4 { font-size: 15px; font-weight: 600; }
   width: 100%;
 }
 
-/* Layout 2 cột: Lịch trình | Sidebar */
+/* Layout 2 cột: Lịch trình | Bản đồ + Sidebar */
 .layout, .plan-two-column-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   gap: var(--s-5);
   align-items: start;
+}
+
+@media (min-width: 1180px) {
+  .layout, .plan-two-column-grid {
+    grid-template-columns: minmax(0, 1fr) 430px;
+  }
+}
+
+.right-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.right-rail .map2d-card,
+.right-rail .sidebar,
+.right-rail .budget-ledger-card {
+  position: static;
+  max-height: none;
+  overflow: visible;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
@@ -1731,9 +1752,11 @@ h4 { font-size: 15px; font-weight: 600; }
     grid-template-columns: 1fr;
   }
 
+  .right-rail,
   .sidebar, .budget-ledger-card {
     position: static;
     max-height: none;
+    overflow: visible;
   }
 }
 
