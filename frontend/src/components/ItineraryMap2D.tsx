@@ -6,10 +6,13 @@ import { KeyRound, LocateFixed, MapPin, Pause, Play, ZoomIn } from 'lucide-react
 import { ItineraryDay, PlanRequest, PlanResponse, StopKind } from '../types/plan';
 import {
   buildDayMapTimeline,
+  buildDayPlaybackSteps,
   ClockProjectedLeg,
   ClockProjectedStop,
   computeSegmentCameraTarget,
   evaluateClockAtMinute,
+  evaluatePlaybackStep,
+  findInitialPlaybackStepIndex,
   MapStopEntry,
 } from '../utils/itineraryClock';
 
@@ -141,6 +144,10 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const [currentMin, setCurrentMin] = useState<number>(dayTimeline.dayStartMin);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<1 | 2>(1);
+  const [playbackState, setPlaybackState] = useState<{
+    stepIndex: number;
+    progress: number;
+  } | null>(null);
   const [autoZoomSegment, setAutoZoomSegment] = useState<boolean>(true);
   const [basemapStyle, setBasemapStyle] = useState<BasemapStyle>('streets');
   const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
@@ -160,6 +167,16 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const activeApiKey = userMapKey.trim() || ENV_MAPTILER_KEY;
   const hasStops = dayTimeline.stops.length > 0;
 
+  const playbackSteps = useMemo(
+    () =>
+      buildDayPlaybackSteps(
+        dayTimeline,
+        request.transport.intercity.label,
+        request.transport.local.label
+      ),
+    [dayTimeline, request.transport.intercity.label, request.transport.local.label]
+  );
+
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
@@ -170,10 +187,18 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const lastNotifiedStopRef = useRef<string | null>(null);
   const prevSegmentKeyRef = useRef<string>('');
   const prevDayRef = useRef<number | null>(null);
+  const speedRef = useRef<1 | 2>(speed);
+  const playbackCursorRef = useRef<{ stepIndex: number; elapsedMs: number } | null>(null);
+
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
 
   // Reset clock and stop simulation whenever the selected day changes
   useEffect(() => {
     setIsPlaying(false);
+    setPlaybackState(null);
+    playbackCursorRef.current = null;
     setCurrentMin(dayTimeline.dayStartMin);
     prevSegmentKeyRef.current = '';
   }, [dayTimeline.dayNumber, dayTimeline.dayStartMin]);
@@ -184,12 +209,16 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       const targetStop = dayTimeline.stops.find((s) => s.stop.stop_id === hoveredStopId);
       if (targetStop) {
         setIsPlaying(false);
+        setPlaybackState(null);
+        playbackCursorRef.current = null;
         setCurrentMin(targetStop.arrivalMin);
       }
     } else if (hoveredLegId) {
       const targetLeg = dayTimeline.legs.find((l) => l.leg.leg_id === hoveredLegId);
       if (targetLeg) {
         setIsPlaying(false);
+        setPlaybackState(null);
+        playbackCursorRef.current = null;
         const midMin =
           targetLeg.endMin > targetLeg.startMin
             ? Math.round((targetLeg.startMin + targetLeg.endMin) / 2)
@@ -199,13 +228,16 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     }
   }, [hoveredStopId, hoveredLegId, dayTimeline]);
 
-  // Smooth playback loop via requestAnimationFrame (~9s full day at 1x, ~4.5s at 2x)
+  // 3-beat paced storyboard playback: 3s pre-move hold -> paced moving animation -> 3s arrival hold
   useEffect(() => {
-    if (!isPlaying || !hasStops) return;
+    if (!isPlaying || !hasStops || playbackSteps.length === 0) return;
 
-    const span = Math.max(30, dayTimeline.dayEndMin - dayTimeline.dayStartMin);
-    const totalDurationMs = speed === 2 ? 4500 : 9000;
-    const minsPerMs = span / totalDurationMs;
+    if (!playbackCursorRef.current) {
+      const startIdx = findInitialPlaybackStepIndex(playbackSteps, currentMin);
+      playbackCursorRef.current = { stepIndex: startIdx, elapsedMs: 0 };
+      setPlaybackState({ stepIndex: startIdx, progress: 0 });
+    }
+
     let rafId = 0;
     let lastTs: number | null = null;
 
@@ -213,41 +245,70 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       if (lastTs === null) {
         lastTs = ts;
       }
-      const deltaMs = ts - lastTs;
+      const rawDelta = Math.min(100, Math.max(0, ts - lastTs));
       lastTs = ts;
 
-      let reachedEnd = false;
-      setCurrentMin((prev) => {
-        const next = prev + deltaMs * minsPerMs;
-        if (next >= dayTimeline.dayEndMin) {
-          reachedEnd = true;
-          return dayTimeline.dayEndMin;
-        }
-        return next;
-      });
+      const cursor = playbackCursorRef.current;
+      if (!cursor) return;
 
-      if (reachedEnd) {
-        setIsPlaying(false);
-      } else {
-        rafId = window.requestAnimationFrame(tick);
+      cursor.elapsedMs += rawDelta * speedRef.current;
+
+      while (cursor.stepIndex < playbackSteps.length) {
+        const curStep = playbackSteps[cursor.stepIndex];
+        if (cursor.elapsedMs < curStep.durationMs) {
+          break;
+        }
+        cursor.elapsedMs -= curStep.durationMs;
+        cursor.stepIndex += 1;
       }
+
+      if (cursor.stepIndex >= playbackSteps.length) {
+        playbackCursorRef.current = null;
+        setPlaybackState(null);
+        setCurrentMin(dayTimeline.dayEndMin);
+        setIsPlaying(false);
+        return;
+      }
+
+      const activeStep = playbackSteps[cursor.stepIndex];
+      const progress = Math.max(0, Math.min(1, cursor.elapsedMs / activeStep.durationMs));
+      const evaluated = evaluatePlaybackStep(activeStep, progress);
+
+      setPlaybackState({ stepIndex: cursor.stepIndex, progress });
+      setCurrentMin(evaluated.currentMin);
+      rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isPlaying, speed, dayTimeline.dayStartMin, dayTimeline.dayEndMin, hasStops]);
+  }, [isPlaying, hasStops, playbackSteps, dayTimeline.dayEndMin]);
 
-  const clockState = useMemo(
-    () =>
-      evaluateClockAtMinute(
-        dayTimeline,
-        currentMin,
-        request.transport.intercity.label,
-        request.transport.local.label,
-        hoveredStopId
-      ),
-    [dayTimeline, currentMin, request.transport.intercity.label, request.transport.local.label, hoveredStopId]
-  );
+  const activePlaybackStep =
+    playbackState && playbackSteps[playbackState.stepIndex]
+      ? playbackSteps[playbackState.stepIndex]
+      : null;
+
+  const clockState = useMemo(() => {
+    if (activePlaybackStep && playbackState && !hoveredStopId && !hoveredLegId) {
+      return evaluatePlaybackStep(activePlaybackStep, playbackState.progress);
+    }
+    return evaluateClockAtMinute(
+      dayTimeline,
+      currentMin,
+      request.transport.intercity.label,
+      request.transport.local.label,
+      hoveredStopId
+    );
+  }, [
+    activePlaybackStep,
+    playbackState,
+    dayTimeline,
+    currentMin,
+    request.transport.intercity.label,
+    request.transport.local.label,
+    hoveredStopId,
+    hoveredLegId,
+  ]);
 
   // Notify parent when active stop changes
   useEffect(() => {
@@ -514,6 +575,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
       marker.on('click', () => {
         setIsPlaying(false);
+        setPlaybackState(null);
+        playbackCursorRef.current = null;
         setCurrentMin(entry.arrivalMin);
         onActiveStopChange?.(entry.stop.stop_id);
       });
@@ -561,7 +624,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       return;
     }
     if (currentMin >= dayTimeline.dayEndMin - 1) {
+      playbackCursorRef.current = null;
+      setPlaybackState(null);
       setCurrentMin(dayTimeline.dayStartMin);
+    }
+    if (!playbackCursorRef.current && playbackSteps.length > 0) {
+      const startIdx = findInitialPlaybackStepIndex(playbackSteps, currentMin);
+      playbackCursorRef.current = { stepIndex: startIdx, elapsedMs: 0 };
+      setPlaybackState({ stepIndex: startIdx, progress: 0 });
     }
     setIsPlaying(true);
   };
@@ -731,6 +801,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
             </div>
 
             <div className="map2d-activity" data-testid="map2d-clock-activity">
+              {activePlaybackStep && (
+                <span
+                  className={`map2d-phase-badge map2d-phase-badge--${activePlaybackStep.kind}`}
+                  data-testid="map2d-playback-phase"
+                >
+                  {activePlaybackStep.phaseBadge}
+                </span>
+              )}
               <div className="map2d-activity__title" title={clockState.headline}>
                 {clockState.headline}
               </div>
@@ -741,6 +819,15 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
             {isOfflineSchematic && (
               <span className="map2d-offline-chip">Sơ đồ tọa độ (Offline)</span>
+            )}
+
+            {activePlaybackStep && playbackState && (
+              <div className="map2d-hud-progress" aria-hidden="true">
+                <div
+                  className="map2d-hud-progress__fill"
+                  style={{ width: `${(playbackState.progress * 100).toFixed(1)}%` }}
+                />
+              </div>
             )}
           </div>
 
@@ -780,6 +867,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
                   value={Math.round(currentMin)}
                   onChange={(e) => {
                     setIsPlaying(false);
+                    setPlaybackState(null);
+                    playbackCursorRef.current = null;
                     setCurrentMin(Number(e.target.value));
                   }}
                 />

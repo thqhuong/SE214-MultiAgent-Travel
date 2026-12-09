@@ -48,6 +48,24 @@ export interface SegmentCameraTarget {
   maxZoom: number;
 }
 
+export type PlaybackStepKind = 'pre_move' | 'moving' | 'at_stop_hold';
+
+export interface PlaybackStep {
+  id: string;
+  kind: PlaybackStepKind;
+  durationMs: number;
+  startMin: number;
+  endMin: number;
+  stopId: string | null;
+  legId: string | null;
+  mode: string;
+  fromLatLng: [number, number];
+  toLatLng: [number, number];
+  phaseBadge: string;
+  headline: string;
+  subline: string;
+}
+
 export interface DayMapTimeline {
   dayNumber: number;
   stops: MapStopEntry[];
@@ -603,5 +621,190 @@ export function computeSegmentCameraTarget(
     segmentKey: `stop:${stop.stop.stop_id}`,
     boundsPoints: [stop.latLng],
     maxZoom: 13,
+  };
+}
+
+const PRE_MOVE_HOLD_MS = 3000;
+const POST_ARRIVE_HOLD_MS = 3000;
+
+function moveDurationMsForLeg(durationMinutes: number): number {
+  if (durationMinutes <= 20) return 3500;
+  if (durationMinutes <= 60) return 4500;
+  return 5500;
+}
+
+export function buildDayPlaybackSteps(
+  timeline: DayMapTimeline,
+  customIntercityLabel?: string | null,
+  customLocalLabel?: string | null
+): PlaybackStep[] {
+  if (timeline.stops.length === 0) return [];
+
+  const steps: PlaybackStep[] = [];
+  const firstStop = timeline.stops[0];
+
+  if (timeline.legs.length === 0) {
+    steps.push({
+      id: `hold-${firstStop.stop.stop_id}`,
+      kind: 'at_stop_hold',
+      durationMs: POST_ARRIVE_HOLD_MS,
+      startMin: firstStop.arrivalMin,
+      endMin: firstStop.arrivalMin,
+      stopId: firstStop.stop.stop_id,
+      legId: null,
+      mode: 'car',
+      fromLatLng: firstStop.latLng,
+      toLatLng: firstStop.latLng,
+      phaseBadge: 'Đã đến điểm',
+      headline: stopActivityHeadline(firstStop),
+      subline: stopActivitySubline(firstStop),
+    });
+    return steps;
+  }
+
+  if (firstStop.stop.visit_minutes > 0) {
+    steps.push({
+      id: `hold-start-${firstStop.stop.stop_id}`,
+      kind: 'at_stop_hold',
+      durationMs: POST_ARRIVE_HOLD_MS,
+      startMin: firstStop.arrivalMin,
+      endMin: firstStop.arrivalMin,
+      stopId: firstStop.stop.stop_id,
+      legId: null,
+      mode: timeline.legs[0]?.mode || 'car',
+      fromLatLng: firstStop.latLng,
+      toLatLng: firstStop.latLng,
+      phaseBadge: 'Đã đến điểm',
+      headline: stopActivityHeadline(firstStop),
+      subline: stopActivitySubline(firstStop),
+    });
+  }
+
+  for (const mapLeg of timeline.legs) {
+    const modeText = modeLabelVi(
+      mapLeg.mode,
+      mapLeg.scope === 'intercity' ? customIntercityLabel : customLocalLabel
+    );
+    const scopeText = mapLeg.scope === 'intercity' ? 'Chặng liên tỉnh' : 'Chặng nội vùng';
+
+    if (!mapLeg.isSameLocationZeroMove && mapLeg.endMin > mapLeg.startMin) {
+      steps.push({
+        id: `pre-${mapLeg.leg.leg_id}`,
+        kind: 'pre_move',
+        durationMs: PRE_MOVE_HOLD_MS,
+        startMin: mapLeg.startMin,
+        endMin: mapLeg.startMin,
+        stopId: null,
+        legId: mapLeg.leg.leg_id,
+        mode: mapLeg.mode,
+        fromLatLng: mapLeg.fromLatLng,
+        toLatLng: mapLeg.fromLatLng,
+        phaseBadge: 'Chuẩn bị khởi hành',
+        headline: `Chuẩn bị di chuyển (${modeText}) → ${mapLeg.toStop.stop.name}`,
+        subline: `${mapLeg.startLabel} → ${mapLeg.endLabel} · Khởi hành sau giây lát...`,
+      });
+
+      steps.push({
+        id: `move-${mapLeg.leg.leg_id}`,
+        kind: 'moving',
+        durationMs: moveDurationMsForLeg(mapLeg.endMin - mapLeg.startMin),
+        startMin: mapLeg.startMin,
+        endMin: mapLeg.endMin,
+        stopId: null,
+        legId: mapLeg.leg.leg_id,
+        mode: mapLeg.mode,
+        fromLatLng: mapLeg.fromLatLng,
+        toLatLng: mapLeg.toLatLng,
+        phaseBadge: 'Đang di chuyển',
+        headline: `Đang di chuyển (${modeText}) → ${mapLeg.toStop.stop.name}`,
+        subline: `${scopeText} · ${mapLeg.startLabel} → ${mapLeg.endLabel}`,
+      });
+    }
+
+    steps.push({
+      id: `hold-${mapLeg.toStop.stop.stop_id}-${mapLeg.leg.leg_id}`,
+      kind: 'at_stop_hold',
+      durationMs: POST_ARRIVE_HOLD_MS,
+      startMin: mapLeg.toStop.arrivalMin,
+      endMin: mapLeg.toStop.arrivalMin,
+      stopId: mapLeg.toStop.stop.stop_id,
+      legId: null,
+      mode: mapLeg.mode,
+      fromLatLng: mapLeg.toStop.latLng,
+      toLatLng: mapLeg.toStop.latLng,
+      phaseBadge: 'Đã đến điểm',
+      headline: stopActivityHeadline(mapLeg.toStop),
+      subline: stopActivitySubline(mapLeg.toStop),
+    });
+  }
+
+  return steps;
+}
+
+export function findInitialPlaybackStepIndex(
+  steps: PlaybackStep[],
+  currentMin: number
+): number {
+  if (steps.length === 0) return 0;
+  const idx = steps.findIndex((s) => s.endMin >= currentMin);
+  if (idx === -1 || idx >= steps.length - 1) return 0;
+  return idx;
+}
+
+export function evaluatePlaybackStep(
+  step: PlaybackStep,
+  progress01: number
+): ClockActivityState {
+  const t = Math.max(0, Math.min(1, progress01));
+  if (step.kind === 'moving') {
+    const curMin = step.startMin + (step.endMin - step.startMin) * t;
+    const rounded = Math.round(curMin);
+    const vLat = step.fromLatLng[0] + (step.toLatLng[0] - step.fromLatLng[0]) * t;
+    const vLon = step.fromLatLng[1] + (step.toLatLng[1] - step.fromLatLng[1]) * t;
+    return {
+      phase: 'moving',
+      currentMin: rounded,
+      formattedTime: minutesToClock(rounded),
+      periodLabel: periodOfDayVi(rounded),
+      headline: step.headline,
+      subline: step.subline,
+      activeStopId: null,
+      activeLegId: step.legId,
+      vehicleLatLng: [vLat, vLon],
+      vehicleMode: step.mode,
+      legProgress: t,
+    };
+  }
+
+  if (step.kind === 'pre_move') {
+    const rounded = Math.round(step.startMin);
+    return {
+      phase: 'moving',
+      currentMin: rounded,
+      formattedTime: minutesToClock(rounded),
+      periodLabel: periodOfDayVi(rounded),
+      headline: step.headline,
+      subline: step.subline,
+      activeStopId: null,
+      activeLegId: step.legId,
+      vehicleLatLng: step.fromLatLng,
+      vehicleMode: step.mode,
+      legProgress: 0,
+    };
+  }
+
+  const rounded = Math.round(step.startMin);
+  return {
+    phase: 'at_stop',
+    currentMin: rounded,
+    formattedTime: minutesToClock(rounded),
+    periodLabel: periodOfDayVi(rounded),
+    headline: step.headline,
+    subline: step.subline,
+    activeStopId: step.stopId,
+    activeLegId: null,
+    vehicleLatLng: step.toLatLng,
+    vehicleMode: step.mode,
+    legProgress: 0,
   };
 }

@@ -42,15 +42,24 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     await expect(page.getByTestId('map2d-clock-time')).toHaveText(/^\d{2}:\d{2}$/);
     await expect(page.getByTestId('map2d-clock-activity')).toContainText(/Hà Nội|Ninh Bình/);
 
-    // Verify 50/50 split on desktop (map pane occupies ~50% of the layout width)
-    const layoutBox = await page.locator('.layout--visual-2d').boundingBox();
-    const mapBox = await mapRegion.boundingBox();
-    expect(layoutBox).not.toBeNull();
-    expect(mapBox).not.toBeNull();
-    if (layoutBox && mapBox) {
-      expect(mapBox.width / layoutBox.width).toBeGreaterThan(0.42);
-      expect(mapBox.x).toBeGreaterThan(layoutBox.x + layoutBox.width * 0.4);
+    // Verify fixed 50% right-half viewport (stays pinned while left column scrolls)
+    const mapBoxBefore = await mapRegion.boundingBox();
+    expect(mapBoxBefore).not.toBeNull();
+    if (mapBoxBefore) {
+      expect(mapBoxBefore.width).toBeGreaterThanOrEqual(1440 * 0.48);
+      expect(mapBoxBefore.x).toBeGreaterThanOrEqual(700);
+      expect(mapBoxBefore.height).toBeGreaterThanOrEqual(780);
     }
+
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.waitForTimeout(100);
+    const mapBoxAfter = await mapRegion.boundingBox();
+    expect(mapBoxAfter).not.toBeNull();
+    if (mapBoxBefore && mapBoxAfter) {
+      expect(Math.abs(mapBoxAfter.y - mapBoxBefore.y)).toBeLessThanOrEqual(2);
+      expect(Math.abs(mapBoxAfter.x - mapBoxBefore.x)).toBeLessThanOrEqual(2);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
 
     // POI markers 1, 2 and budget ledger remain visible
     await expect(mapRegion.locator('.map2d-pin', { hasText: '1' })).toBeVisible();
@@ -122,7 +131,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     await expect(page.getByTestId('map2d-clock-time')).toHaveText(/^\d{2}:\d{2}$/);
   });
 
-  test('supports time scrubber dragging and play/pause simulation', async ({ page }) => {
+  test('supports time scrubber dragging and 3-beat paced play/pause simulation', async ({ page }) => {
     await page.route('**/*openstreetmap.org/**', (route) =>
       route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
     );
@@ -143,11 +152,27 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     await expect(page.getByTestId('map2d-clock-activity')).toContainText('Đang di chuyển');
     await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
 
+    // Reset to start of day and switch to 2x to verify 3-beat playback: pre_move -> moving -> at_stop_hold
+    await slider.fill(String(minVal));
+    const startClockText = await page.getByTestId('map2d-clock-time').innerText();
+    await page.getByTestId('map2d-speed-btn').click();
+    await expect(page.getByTestId('map2d-speed-btn')).toHaveText('2x');
+
     const playBtn = page.getByTestId('map2d-play-btn');
     await playBtn.click();
-    await page.waitForTimeout(450);
-    const timeAfterPlay = await page.getByTestId('map2d-clock-time').innerText();
-    expect(timeAfterPlay > `${expectedH}:${expectedM}`).toBe(true);
+
+    // Beat 1: 3s pre-move hold (1.5s at 2x) keeps departure clock steady
+    const phaseBadge = page.getByTestId('map2d-playback-phase');
+    await expect(phaseBadge).toHaveText('Chuẩn bị khởi hành');
+    await expect(page.getByTestId('map2d-clock-time')).toHaveText(startClockText);
+
+    // Beat 2: Moving animation advances clock smoothly with vehicle visible
+    await expect(phaseBadge).toHaveText('Đang di chuyển', { timeout: 4_000 });
+    await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
+    await expect.poll(async () => page.getByTestId('map2d-clock-time').innerText()).not.toBe(startClockText);
+
+    // Beat 3: Arrival hold (3s at 1x, 1.5s at 2x) locks on destination arrival time
+    await expect(phaseBadge).toHaveText('Đã đến điểm', { timeout: 6_000 });
     await playBtn.click();
   });
 
