@@ -31,6 +31,7 @@ from app.core.providers import FixturePlacesProvider, PlacesProvider, Unconfigur
 from app.core.text_model import DisabledTextModel, TextModel
 from app.models.contracts import PlanRequest, PlanResponse, SearchResponse
 from app.models.contracts_v2 import ProviderStatus
+from app.safe_logging import configure_safe_http_logging
 from app.services.rag_fts5_v2 import SqliteFts5RagRetriever
 
 
@@ -57,6 +58,7 @@ def create_app(
 
     Live adapters are built only when their key is set; otherwise the fail-closed ports stay.
     """
+    configure_safe_http_logging()
     settings = settings or Settings.from_env()
     clients: list[httpx.Client] = []
 

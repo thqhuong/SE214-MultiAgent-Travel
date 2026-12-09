@@ -62,14 +62,7 @@ def default_error(provider: str, response: httpx.Response) -> ApiError:
         return ProviderUnavailable(
             retry_after=parse_retry_after(response.headers.get("Retry-After"))
         )
-    # Upstream error bodies describe the bad parameter; keep a short excerpt for operators only
-    # (never returned to clients). Requests carry the key in a header, so bodies don't echo it.
-    logger.warning(
-        "%s returned unexpected HTTP %s: %.300s",
-        provider,
-        status,
-        response.text.replace("\n", " "),
-    )
+    logger.warning("%s returned unexpected HTTP %s", provider, status)
     return ProviderUnavailable(retryable=False)
 
 
