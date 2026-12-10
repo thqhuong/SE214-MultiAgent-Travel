@@ -45,6 +45,8 @@ export interface BackendConnection {
   dataMode?: DataMode;
 }
 
+const BACKEND_HEALTH_TIMEOUT_MS = 40_000;
+
 class PlanService {
   private apiBaseUrl = '';
   private invalidApiBaseUrl = false;
@@ -106,9 +108,9 @@ class PlanService {
    * Health check and capabilities handshake with Backend
    */
   public async checkBackendHealth(signal?: AbortSignal): Promise<BackendConnection> {
+    const timeoutSignal = AbortSignal.timeout(BACKEND_HEALTH_TIMEOUT_MS);
     try {
       const url = this.apiUrl('/api/v2/capabilities');
-      const timeoutSignal = AbortSignal.timeout(4000);
       const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
       const res = await fetch(url, { method: 'GET', signal: requestSignal });
       if (!res.ok) {
@@ -132,6 +134,9 @@ class PlanService {
       };
     } catch (err: any) {
       if (signal?.aborted) return { state: 'offline', message: 'Đã hủy kiểm tra backend' };
+      if (timeoutSignal.aborted) {
+        return { state: 'offline', message: 'Máy chủ chưa phản hồi sau 40 giây. Bạn có thể kiểm tra lại.' };
+      }
       return { state: 'offline', message: err?.message || 'Không thể kết nối Backend' };
     }
   }
