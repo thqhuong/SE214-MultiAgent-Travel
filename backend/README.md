@@ -72,6 +72,7 @@ $env:SE214_ORS_API_KEY = '<key HeiGIT của bạn>'
 - **Giới hạn mỗi request** (`app/core/budget.py`): tối đa 6 lượt search (geocode + POI, tính cả retry), 32 HTTP ra ngoài, 5 lượt gọi model, 16.000 token, deadline 90 giây. Request vượt giới hạn bị chặn trước khi gửi và trả `503 RESOURCE_BUDGET_EXHAUSTED`, không cắt bớt kết quả âm thầm. Tối đa 2 plan chạy đồng thời; plan thứ ba trả `429 REQUEST_LIMIT_REACHED` kèm `Retry-After`.
 - **Chuẩn hóa lỗi upstream** (`app/adapters/http.py`): 429 của provider → `503 PROVIDER_QUOTA_EXHAUSTED` kèm `Retry-After` nếu biết; quota ngày đã hết (403 "quota", hoặc quota `PerDay` của Gemini) → cùng mã nhưng `retryable=false`; key sai/provider sập/payload hỏng → `503 PROVIDER_UNAVAILABLE`; timeout hoặc upstream 504 → `504 PROVIDER_TIMEOUT`; hết deadline → `504 REQUEST_DEADLINE_EXCEEDED`. Lỗi 5xx/mất kết nối được retry đúng 1 lần (lần retry cũng bị tính vào giới hạn); 429 và timeout không retry. Body upstream không bao giờ được trả về client.
 - Chế độ live chạy qua `CoordinatorPlanServiceV2` và tự động nối `GeminiTextModel` vào `LLMPlanningAgentV2` khi có `SE214_GEMINI_API_KEY`; khi thiếu model key hoặc model lỗi, hệ thống hạ cấp an toàn về bộ lập lịch heuristic kèm cảnh báo `MODEL_UNAVAILABLE`. Chặng nội vùng hiện báo `route_support=unavailable` vì ORS chỉ định tuyến theo cặp tọa độ cụ thể; motorbike là `road_reference_only`, còn coach/train/flight là `unavailable`.
+- Backend live dùng Gemini 3.5 Flash-Lite mặc định. Có thể chọn model khác qua `SE214_GEMINI_MODEL` khi project của khóa đã được xác minh ở Free Tier. Khi tái lập benchmark live, chỉ định model trong log của bộ kết quả bằng cờ `--model`. Dùng thư mục đầu ra mới khi bắt đầu lượt chạy mới. Khi tiếp tục checkpoint, dùng cùng model và manifest đã ghi trong checkpoint.
 - Test dùng `httpx.MockTransport` và không gọi mạng thật. Hình dạng request/response theo tài liệu công khai; cần chạy smoke với key thật (G-04) trước khi demo live.
 
 ## Docker/Render
@@ -98,10 +99,10 @@ cd backend
 
 # 3. Chạy Gemini Free Tier thật với điều tiết RPM & checkpoint JSONL
 $env:SE214_GEMINI_API_KEY = '<key Gemini Free Tier>'
-.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode live --rpm 8 --output-dir eval_runs/live_s4
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode live --model gemini-3.5-flash-lite --rpm 8 --output-dir eval_runs/live_s4
 
 # 4. Tiếp tục từ checkpoint nếu đụng quota ngày hoặc gián đoạn mạng
-.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode live --rpm 8 --output-dir eval_runs/live_s4 --resume
+.\.venv\Scripts\python.exe -m app.eval.benchmark_cli run --mode live --model gemini-3.5-flash-lite --rpm 8 --output-dir eval_runs/live_s4 --resume
 
 # 5. Giải mù và tổng hợp điểm Rubric sau khi Quang Huy & Thu An chấm xong CSV
 .\.venv\Scripts\python.exe -m app.eval.benchmark_cli analyze --input eval_runs/live_s4/runs.jsonl --rubric-csv eval_runs/live_s4/rubric_packets/rater_quang_huy.csv --rubric-csv eval_runs/live_s4/rubric_packets/rater_thu_an.csv --unblind-key eval_runs/live_s4/rubric_packets/unblind_key.json

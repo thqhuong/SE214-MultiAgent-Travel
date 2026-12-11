@@ -176,3 +176,10 @@
   1. `Ngày 1 Đà Nẵng (máy bay)` xuống sân bay ~11:12 nên cân nhắc ăn trưa trước khi leo Ngũ Hành Sơn nếu đi mùa hè nắng gắt.
   2. Câu `"trước khi ra điểm đón chiều về"` ở bữa trưa ngày cuối có thể tinh chỉnh riêng cho tự lái ô tô / ra sân bay (`"trước khi khởi hành chiều về"` / `"trước khi ra sân bay"`).
   3. **`FB-002` (Backlog UI riêng):** Bảng kê chi phí toàn nhóm bên phải vẫn giữ nguyên trạng thái `DEFERRED_UI_BACKLOG` theo yêu cầu tách phạm vi của người dùng.
+
+### `FB-022` — Lịch live còn ít điểm tham quan và lặp nhóm trải nghiệm
+
+- **Nguồn:** Phản hồi người dùng ngày 10/12/2026.
+- **Mức độ và phạm vi:** `P2`, `FIX_NOW` ở backend live cục bộ.
+- **Điều chỉnh:** Dùng Gemini 3.5 Flash-Lite với khóa SE214 thuộc project đã tắt billing. Prompt lần lập đầu tiên ở chế độ live ưu tiên điểm gần nhau và khác loại. Mục tiêu mềm là ba điểm cho ngày trọn vẹn và hai điểm cho ngày đi hoặc về khi đủ thời gian và ngân sách.
+- **Kiểm chứng:** Cùng chuyến Hà Nội ↔ Ninh Bình, 3 ngày, 2 người, ô tô, ngân sách 7 triệu. Gemini 2.5 Flash trả 404 và bộ dự phòng xếp 2–3–2. Flash-Lite với prompt ban đầu xếp 2–2–2. Sau điều chỉnh, API live ở cổng 8000 trả 2–3–2, với dự toán 2,73–5,28 triệu đồng. Lượt so sánh cho thấy ngày giữa tăng từ hai lên ba nhóm điểm. Dữ liệu kiểm chứng lưu tại `backend/out/local_itinerary_variety/`.

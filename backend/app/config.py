@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Literal
 
+DEFAULT_RUNTIME_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -14,7 +16,7 @@ class Settings:
     ors_api_key: str | None = field(default=None, repr=False)
     ors_base_url: str = "https://api.heigit.org"
     gemini_api_key: str | None = field(default=None, repr=False)
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = DEFAULT_RUNTIME_GEMINI_MODEL
     provider_timeout_seconds: float = 35.0
 
     def __post_init__(self) -> None:
@@ -40,6 +42,6 @@ class Settings:
             ors_api_key=os.getenv("SE214_ORS_API_KEY") or None,
             ors_base_url=os.getenv("SE214_ORS_BASE_URL") or "https://api.heigit.org",
             gemini_api_key=os.getenv("SE214_GEMINI_API_KEY") or None,
-            gemini_model=os.getenv("SE214_GEMINI_MODEL") or "gemini-2.5-flash",
+            gemini_model=os.getenv("SE214_GEMINI_MODEL") or DEFAULT_RUNTIME_GEMINI_MODEL,
             provider_timeout_seconds=float(os.getenv("SE214_PROVIDER_TIMEOUT_SECONDS") or 35),
         )
