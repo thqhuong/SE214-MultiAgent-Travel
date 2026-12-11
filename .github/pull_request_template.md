@@ -1,29 +1,16 @@
-## 🎯 Pull Request Overview
+## Thay đổi
 
-### 📌 Module / Scope
-- [ ] `backend`: FastAPI / LangGraph / Agents (Coordinator, POI, Planning, Budget) / RAG
-- [ ] `frontend`: React / TypeScript / Vite / Timeline / Budget cards
-- [ ] `docs`: Architecture (v1), domain model, evaluation protocols
-- [ ] `ci`: GitHub Actions / Docker / Zero-cost deployment
+- Phiếu Jira `[SCRUM-xx]` và người phụ trách
+- Phạm vi thay đổi và kết quả cần đạt
+- Lệnh kiểm thử đã chạy và kết quả
 
-### 📋 Sprint & Ownership
-- **Sprint**: Sprint 1 (13–20/10) / Sprint 2 / Sprint 3 / Sprint 4 / Sprint 5
-- **Task Owner**: [Quốc Hướng / Đức Huy / Nguyễn Huy / Quang Huy / Thu An / Khánh Hưng]
-- **Task ID**: [e.g. S-01, P0-01, P0-02, P0-03...]
+## Checklist trước khi merge
 
----
+- [ ] Tác giả đã mời ít nhất một thành viên khác mình ở mục **Reviewers** và chuyển phiếu Jira sang `In Review`.
+- [ ] Có ít nhất một **Approve** trên GitHub từ người khác tác giả, sau lần cập nhật nội dung gần nhất. Đã xử lý các yêu cầu sửa còn mở.
+- [ ] Hai job CI của PR đều xanh trên lần chạy mới nhất.
+  - **Backend — Ruff & Pytest**
+  - **Frontend — Typecheck & Vite Build**
+- [ ] Phần thay đổi đáp ứng tiêu chí 0 đồng và không chứa khóa, token hoặc dữ liệu bí mật.
 
-## 🔍 Detailed Description
-
-Briefly describe the implementation, technical design choices, and changes introduced:
-
----
-
-## 🛡️ Zero-Cost & Safety Gates Check
-
-- [ ] **No Secret Leaks**: No API keys (Gemini, ORS) committed to code.
-- [ ] **Zero-Cost Constraint**: Operates strictly within Free tiers (Gemini Free, ORS Free, Cloudflare Pages/Render Free).
-- [ ] **Automated Tests**:
-  - Backend: `pytest` passed (20+ tests).
-  - Frontend: `npm run build` passed without TypeScript errors.
-- [ ] **Review**: Aligned with Backend Lead (Quoc Huong) or Frontend Lead (Quang Huy).
+Người review hoặc người điều phối khác tác giả thực hiện merge khi đủ các mục trên. Sau khi merge, ghi link PR, commit và kết quả kiểm thử vào Jira theo quy trình bàn giao.
