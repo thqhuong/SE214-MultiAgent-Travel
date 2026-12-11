@@ -101,6 +101,7 @@
 .route-planner .sidebar__title, .route-planner .citations h2 { font: 500 clamp(1.3rem, 2vw, 1.55rem)/1.25 var(--route-display); }
 .route-planner .total { background: #edf2dc; border-color: #b5c79c; }
 .route-planner .total__value { color: var(--route-green); }
+.route-planner .fixture-note { background: #edf2dc; color: var(--ink-2); border-color: #b5c79c; }
 .route-planner .citations a { color: var(--route-green); overflow-wrap: anywhere; }
 .route-planner .btn-export { border-color: var(--line-strong); color: var(--ink); }
 
@@ -136,6 +137,9 @@
   .planner-submit > .btn-primary { width: 100%; }
   .route-loading-grid { grid-template-columns: minmax(0, 1fr); }
   .route-loading-row { grid-template-columns: 45px minmax(0, 1fr); }
+  .route-planner .tl-card__head { flex-wrap: wrap; gap: 7px; }
+  .route-planner .tl-card__head > div { flex-basis: 100%; }
+  .route-planner .cost-row { flex-wrap: wrap; gap: 4px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

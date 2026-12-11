@@ -26,7 +26,7 @@ const timeoutResponse = {
 
 test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 / SCRUM-21 & SCRUM-24)', () => {
   test('TC-01 & TC-02: Mode Switcher and Live Capabilities Handshake', async ({ page }) => {
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
 
     // TC-02: Handshake badge shows Backend ready with fixture mode
     const readyBadge = page.locator('.backend-status-container');
@@ -42,7 +42,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
   });
 
   test('TC-03: Create Complete & Feasible Plan from Live FastAPI /api/v2 Coordinator', async ({ page }) => {
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
     await expect(page.locator('.backend-status-container')).toContainText('Backend: Sẵn sàng (fixture)');
 
     await page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' }).click();
@@ -72,7 +72,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
       }
     });
 
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
     const badge = page.locator('.backend-status-container');
     const refresh = page.getByRole('button', { name: 'Kiểm tra lại kết nối backend' });
     await expect(badge).toContainText('Backend: Thiếu dữ liệu tuyến (live)');
@@ -87,7 +87,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
   });
 
   test('TC-04 & TC-08: Fail-Honest on Backend 503 and Field Errors on Backend 422', async ({ page }) => {
-    await page.goto(MOCK_RESPONDER_URL);
+    await page.goto(new URL('/planner', MOCK_RESPONDER_URL).href);
     await expect(page.locator('.backend-status-container')).toContainText('Backend: Sẵn sàng (fixture)');
 
     const destInput = page.locator('input[placeholder*="Ninh Bình"]');
@@ -108,7 +108,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
   });
 
   test('TC-05: Retain Previous Plan on Replan Failure (503) and Recover on Retry (200)', async ({ page }) => {
-    await page.goto(MOCK_RESPONDER_URL);
+    await page.goto(new URL('/planner', MOCK_RESPONDER_URL).href);
     await expect(page.locator('.backend-status-container')).toContainText('Backend: Sẵn sàng (fixture)');
 
     // Step 1: Create initial valid plan
@@ -145,7 +145,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
   });
 
   test('TC-06: Cancel In-Flight Request Safely Returns to Form with Inputs Intact', async ({ page }) => {
-    await page.goto(MOCK_RESPONDER_URL);
+    await page.goto(new URL('/planner', MOCK_RESPONDER_URL).href);
     await expect(page.locator('.backend-status-container')).toContainText('Backend: Sẵn sàng (fixture)');
 
     const destInput = page.locator('input[placeholder*="Ninh Bình"]');
@@ -157,7 +157,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
     await page.getByRole('button', { name: /Hủy yêu cầu/i }).click();
 
     // Verify return to form with user input preserved
-    await expect(page.getByRole('heading', { name: /Thiết Lập Điều Kiện Chuyến Đi/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Lập chuyến đi', exact: true })).toBeVisible();
     await expect(page.locator('input[placeholder*="Ninh Bình"]')).toHaveValue('[SLOW] Ninh Bình');
   });
 
@@ -174,7 +174,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
         await route.continue();
       }
     });
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
     const submit = page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' });
     const exportPlan = page.getByRole('button', { name: /Xuất hồ sơ hành trình/ });
     const budget = (parent: string) => page.locator(parent)
@@ -187,7 +187,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
     await page.getByRole('button', { name: 'Tính toán lại' }).click();
     await expect(page.getByText('Kết quả lượt tính trước đó')).toBeVisible();
 
-    await page.getByTitle('Trang chủ SE214').click();
+    await page.getByRole('button', { name: 'Nhập lại' }).click();
     await budget('main').fill('7000000');
     await page.locator('input[placeholder*="Ninh Bình"]').fill('Chọn Ninh Bình');
     await submit.click();
@@ -214,7 +214,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
         await route.continue();
       }
     });
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
     await page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' }).click();
     await expect(page.getByRole('button', { name: /Xuất hồ sơ hành trình/ })).toBeVisible();
     const edit = page.getByRole('button', { name: /Sửa toàn bộ điều kiện/i });
@@ -256,7 +256,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
         requests.push(request.postDataJSON());
       }
     });
-    await page.goto(MOCK_RESPONDER_URL);
+    await page.goto(new URL('/planner', MOCK_RESPONDER_URL).href);
     const submit = page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' });
     const budget = page.locator('main .form-field')
       .filter({ hasText: 'Tổng ngân sách toàn nhóm' }).getByRole('spinbutton');
@@ -282,8 +282,9 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
         requests.push(request.postDataJSON());
       }
     });
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
     await page.locator('input[placeholder*="Ninh Bình"]').fill('Hòa Bình');
+    await page.getByText('Tùy chỉnh chuyến đi', { exact: true }).click();
     await page.getByRole('button', { name: /Tùy chọn nâng cao/i }).click();
     const minutes = (label: string) => page.getByText(label, { exact: true })
       .locator('..').getByRole('spinbutton');
@@ -311,6 +312,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
     await page.getByRole('button', { name: 'Xác nhận chọn' }).click();
     await expect(page.getByRole('button', { name: /Xuất hồ sơ hành trình/ })).toBeVisible();
     await page.getByRole('button', { name: /Sửa toàn bộ điều kiện/i }).click();
+    await page.getByText('Tùy chỉnh chuyến đi', { exact: true }).click();
     await page.getByRole('button', { name: /Tùy chọn nâng cao/i }).click();
     await expect(minutes(bufferLabel)).toHaveValue('0');
     await expect(minutes(restLabel)).toHaveValue('0');
@@ -320,7 +322,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
   });
 
   test('TC-07: Sequence Guard Prevents Delayed Old Response (race_slow) from Overwriting Newer Response (race_fast)', async ({ page }) => {
-    await page.goto(LIVE_URL);
+    await page.goto(new URL('/planner', LIVE_URL).href);
     await page.getByRole('button', { name: /Dữ liệu mẫu/i }).click();
 
     const scenarioSelect = page.locator('.scenario-select');

@@ -21,7 +21,7 @@ export function LandingPage() {
     <div className="route-landing">
       <a className="route-skip-link route-button" href="#noi-dung">Đến nội dung chính</a>
       <div className="route-announcement">
-        <div className="route-wrap"><span>VietRoute · Đồ án SE214</span><span>Du lịch Việt Nam</span></div>
+        <div className="route-wrap"><span>VietRoute · Đồ án SE214</span><span>{import.meta.env.MODE === 'fixture-preview' ? 'Preview · Dữ liệu mẫu' : 'Du lịch Việt Nam'}</span></div>
       </div>
       <header className="route-header">
         <div className="route-wrap route-header-inner">
@@ -41,7 +41,7 @@ export function LandingPage() {
         <section className="route-wrap route-hero" aria-labelledby="landing-title">
           <div className="route-hero-copy">
             <div className="route-hero-location"><Compass size={17} aria-hidden="true" /> Lập lịch du lịch Việt Nam</div>
-            <h1 id="landing-title">Lên lịch cho <em>chuyến đi</em> của bạn</h1>
+            <h1 id="landing-title">Lên lịch cho <br /><em>chuyến đi</em> của bạn</h1>
             <p>Chọn nơi muốn đến, số ngày và ngân sách. VietRoute sắp xếp các điểm dừng, chặng di chuyển và dự toán cho cả nhóm.</p>
             <div className="route-hero-actions">
               <a className="route-button" href="/planner">Lập chuyến đi <ArrowRight size={19} aria-hidden="true" /></a>

@@ -1,4 +1,4 @@
-.route-landing { color: var(--route-forest); background: var(--route-cream); }
+.route-landing { --ink: var(--route-forest); color: var(--ink); background: var(--route-cream); }
 .route-wrap { width: var(--route-width); margin-inline: auto; }
 .route-landing a, .route-missing a { color: inherit; text-decoration: none; }
 .route-landing section[id] { scroll-margin-top: 96px; }
@@ -26,7 +26,8 @@
 .route-hero-location { display: flex; align-items: center; gap: 10px; color: var(--route-muted); font-size: .84rem; font-weight: 600; }
 .route-hero-location svg { color: var(--route-orange); }
 .route-hero h1, .route-example h2, .route-process h2 { font-family: var(--route-display); font-weight: 400; }
-.route-hero h1 { font-size: clamp(2.65rem, 5.3vw, 5.3rem); line-height: 1.12; }
+.route-hero h1 { font-size: clamp(2.65rem, 4.65vw, 4.65rem); line-height: 1.12; text-wrap: balance; }
+.route-hero h1 br { display: none; }
 .route-landing em { color: var(--route-green); }
 .route-hero-copy > p { color: var(--route-muted); max-width: 46ch; line-height: 1.75; font-size: 1.04rem; }
 .route-hero-actions { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; margin-top: 8px; }
@@ -68,6 +69,9 @@
 @keyframes route-enter {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
+}
+@media (min-width: 1050px) {
+  .route-hero h1 br { display: initial; }
 }
 @media (max-width: 760px) {
   .route-header-inner { grid-template-columns: 1fr auto; gap: 2px 12px; padding-block: 9px 0; }

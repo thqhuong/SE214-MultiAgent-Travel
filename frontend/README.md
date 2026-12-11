@@ -133,11 +133,25 @@ bun run preview
 
 ## Cloudflare Pages Free (SCRUM-25)
 
-Sau khi Gate G-04 đạt, chọn thư mục gốc `frontend`, lệnh build `npm run build` và thư mục đầu ra `dist`. Đặt `VITE_API_BASE_URL` thành origin HTTPS của backend trước khi build và cho phép origin của Pages trong CORS của backend. Giữ `VITE_DEFAULT_DATA_SOURCE=backend` để nhận chế độ dữ liệu từ API. Vite sao chép `public/_redirects` vào `dist` để các đường dẫn SPA tải lại được.
+Sau khi Gate G-04 đạt, chọn thư mục gốc `frontend`, lệnh build `npm run build` và thư mục đầu ra `dist`. Đặt `VITE_API_BASE_URL` thành origin HTTPS của backend trước khi build và cho phép origin của Pages trong CORS của backend. Giữ `VITE_DEFAULT_DATA_SOURCE=backend` để nhận chế độ dữ liệu từ API. Cloudflare Pages tự phục vụ `index.html` khi mở lại `/planner` nếu thư mục build không có `404.html` ở cấp gốc. [Quy tắc phục vụ SPA của Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)
+
+## Preview nội bộ dùng dữ liệu mẫu
+
+Từ thư mục `frontend/`, chạy:
+
+```powershell
+npm ci
+npm run build:preview
+python -m http.server 4313 --bind 127.0.0.1 --directory dist-preview
+```
+
+Mở [VietRoute preview](http://127.0.0.1:4313/). Có thể tải gói ZIP của bản RC trên GitHub riêng tư, giải nén rồi trỏ `--directory` vào thư mục chứa `index.html`. Preview dùng dữ liệu mẫu và chứa sẵn font, ảnh và trang `/planner/`. Sau khi giải nén, chỉ cần Python để phục vụ bản build.
+
+[Ghi chú phiên bản và ảnh kiểm tra SCRUM-51](../docs/planning/SCRUM_51_VIETROUTE_PREVIEW.md)
 
 ## Kiểm thử Sprint 3 và smoke bản build
 
-Chạy bộ Sprint 2 và SCRUM-39 bằng `npm.cmd run test:e2e` trong `frontend/`. Cấu hình Playwright dùng Google Chrome. Khởi động FastAPI fixture ở port 8000, `node scripts/mock-backend.cjs` ở port 8001 và hai Vite dev server ở port 3000/3001 trỏ đến hai backend tương ứng. Dùng `E2E_LIVE_URL` và `E2E_MOCK_URL` để đổi cổng frontend. Có thể xem lệnh chạy fixture và responder trong [bàn giao Sprint 2](../docs/planning/THU_AN_SPRINT_02_DELIVERABLE.md).
+Chạy bộ Sprint 2, SCRUM-39 và SCRUM-51 bằng `npm.cmd run test:e2e` trong `frontend/`. Cấu hình Playwright dùng Google Chrome. Khởi động FastAPI fixture ở port 8000, `node scripts/mock-backend.cjs` ở port 8001 và hai Vite dev server ở port 3000/3001 trỏ đến hai backend tương ứng. Dùng `E2E_LIVE_URL` và `E2E_MOCK_URL` để đổi cổng frontend. Có thể xem lệnh chạy fixture và responder trong [bàn giao Sprint 2](../docs/planning/THU_AN_SPRINT_02_DELIVERABLE.md).
 
 Các ca 429/503/504 và RAG dùng phản hồi kiểm thử xác định. Ca chọn địa danh và smoke fixture gửi HTTP thật đến FastAPI. Chúng không tiêu thụ quota provider.
 

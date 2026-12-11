@@ -1,11 +1,12 @@
 {
   "name": "se214-travel-planner-frontend",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0-rc.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:preview": "tsc && node scripts/build-fixture-preview.mjs",
     "preview": "vite preview",
     "test:e2e": "playwright test"
   },

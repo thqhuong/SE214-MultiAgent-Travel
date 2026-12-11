@@ -6,6 +6,8 @@ export interface BackendStatus extends BackendConnection {
   isChecking: boolean;
 }
 
+const fixturePreview = import.meta.env.MODE === 'fixture-preview';
+
 interface NavbarProps {
   dataSourceMode: 'backend' | 'mock';
   onDataSourceModeChange: (mode: 'backend' | 'mock') => void;
@@ -34,24 +36,28 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <div className="navbar-actions">
           {/* Mode Switcher: Backend vs Mock */}
-          <div className="mode-toggle-group" title="Chuyển đổi giữa chế độ gọi Backend /api/v2 thật và dữ liệu mẫu">
-            <button
-              type="button"
-              className={`mode-toggle-btn ${dataSourceMode === 'backend' ? 'active' : ''}`}
-              aria-pressed={dataSourceMode === 'backend'}
-              onClick={() => onDataSourceModeChange('backend')}
-            >
-              Backend API (/api/v2)
-            </button>
-            <button
-              type="button"
-              className={`mode-toggle-btn ${dataSourceMode === 'mock' ? 'active' : ''}`}
-              aria-pressed={dataSourceMode === 'mock'}
-              onClick={() => onDataSourceModeChange('mock')}
-            >
-              Dữ liệu mẫu
-            </button>
-          </div>
+          {fixturePreview ? (
+            <span className="route-example-label">Preview · Dữ liệu mẫu</span>
+          ) : (
+            <div className="mode-toggle-group" title="Chuyển đổi giữa chế độ gọi Backend /api/v2 thật và dữ liệu mẫu">
+              <button
+                type="button"
+                className={`mode-toggle-btn ${dataSourceMode === 'backend' ? 'active' : ''}`}
+                aria-pressed={dataSourceMode === 'backend'}
+                onClick={() => onDataSourceModeChange('backend')}
+              >
+                Backend API (/api/v2)
+              </button>
+              <button
+                type="button"
+                className={`mode-toggle-btn ${dataSourceMode === 'mock' ? 'active' : ''}`}
+                aria-pressed={dataSourceMode === 'mock'}
+                onClick={() => onDataSourceModeChange('mock')}
+              >
+                Dữ liệu mẫu
+              </button>
+            </div>
+          )}
 
           {/* If Backend mode, show connection status badge */}
           {dataSourceMode === 'backend' && (
