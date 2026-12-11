@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   PlanRequest,
   TripType,
@@ -34,6 +35,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   serverFieldErrors,
 }) => {
   const defaults = mockFixtures.requests.roundTrip;
+  const formId = useId();
+  const optionsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (serverFieldErrors && Object.keys(serverFieldErrors).some((key) => !['origin', 'destination', 'days', 'travelers', 'budget_vnd'].includes(key))) {
+      if (optionsRef.current) optionsRef.current.open = true;
+      setShowAdvanced(true);
+    }
+  }, [serverFieldErrors]);
 
   // Basic Form States
   const [origin, setOrigin] = useState(initialValues?.origin?.query || defaults.origin.query);
@@ -43,7 +53,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [tripType, setTripType] = useState<TripType>(initialValues?.trip_type || defaults.trip_type);
   const [days, setDays] = useState<number>(initialValues?.days || defaults.days);
   const [travelers, setTravelers] = useState<number>(initialValues?.travelers || defaults.travelers);
-  const [budgetVnd, setBudgetVnd] = useState<number>(initialValues?.budget_vnd || defaults.budget_vnd);
+  const [budgetVnd, setBudgetVnd] = useState<number>(initialValues?.budget_vnd ?? defaults.budget_vnd);
 
   // Transport
   const [intercityMode, setIntercityMode] = useState<IntercityTransportMode>(
@@ -168,6 +178,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     setClientWarnings(result.warnings);
 
     if (!result.isValid) {
+      const first = Object.keys(result.errors)[0];
+      if (first && !['origin', 'destination', 'days', 'travelers', 'budget_vnd'].includes(first)) {
+        if (optionsRef.current) optionsRef.current.open = true;
+        setShowAdvanced(true);
+      }
+      window.requestAnimationFrame(() => {
+        const field = document.getElementById(formId + '-' + first);
+        (field ?? optionsRef.current?.querySelector('summary'))?.focus();
+      });
       return;
     }
 
@@ -262,12 +281,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const mergedErrors = { ...clientErrors, ...serverFieldErrors };
 
   return (
-    <div style={{ maxWidth: variant === 'drawer' ? '100%' : '860px', margin: '0 auto' }}>
+    <div className={variant === 'drawer' ? undefined : 'form-wrapper'}>
       {variant === 'page' && (
         <header className="form-hero-header">
-          <h1 className="form-title">Thiết Lập Điều Kiện Chuyến Đi</h1>
+          <h1 className="form-title">Lập chuyến đi</h1>
           <p className="form-subtitle">
-            Hệ thống Multi-Agent hỗ trợ phân tích ma trận di chuyển OpenRouteService, dữ liệu điểm đến OSM & Wikivoyage và dự toán chi phí minh bạch.
+            Nhập điểm đến, thời gian và ngân sách của nhóm để nhận lịch trình và dự toán.
           </p>
         </header>
       )}
@@ -318,12 +337,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className={variant === 'drawer' ? '' : 'card'} style={variant === 'drawer' ? {} : { padding: '36px' }}>
+      <form onSubmit={handleSubmit} className={variant === 'drawer' ? 'planner-form planner-form-drawer' : 'card planner-form'} noValidate>
         <div className="form-grid">
           {/* Origin */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Điểm xuất phát *</label>
+            <label htmlFor={formId + '-origin'} className="form-label">Điểm xuất phát *</label>
             <input
+              id={formId + '-origin'}
+              aria-invalid={!!mergedErrors.origin}
+              aria-describedby={mergedErrors.origin ? formId + '-origin-error' : undefined}
               type="text"
               className={`form-input ${mergedErrors.origin ? 'has-error' : ''}`}
               placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh..."
@@ -334,13 +356,16 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 setOrigin(value);
               }}
             />
-            {mergedErrors.origin && <span className="form-error-msg">{mergedErrors.origin}</span>}
+            {mergedErrors.origin && <span id={formId + '-origin-error'} className="form-error-msg">{mergedErrors.origin}</span>}
           </div>
 
           {/* Destination */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Điểm đến du lịch *</label>
+            <label htmlFor={formId + '-destination'} className="form-label">Điểm đến du lịch *</label>
             <input
+              id={formId + '-destination'}
+              aria-invalid={!!mergedErrors.destination}
+              aria-describedby={mergedErrors.destination ? formId + '-destination-error' : undefined}
               type="text"
               className={`form-input ${mergedErrors.destination ? 'has-error' : ''}`}
               placeholder="Ví dụ: Ninh Bình, Cần Thơ, Sa Pa..."
@@ -351,7 +376,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 setDestination(value);
               }}
             />
-            {mergedErrors.destination && <span className="form-error-msg">{mergedErrors.destination}</span>}
+            {mergedErrors.destination && <span id={formId + '-destination-error'} className="form-error-msg">{mergedErrors.destination}</span>}
           </div>
 
           {/* Row 2: Days & Travelers — Rộng rãi, thoáng đãng, không bị chật chội */}
@@ -397,7 +422,36 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             {mergedErrors.travelers && <span className="form-error-msg">{mergedErrors.travelers}</span>}
           </div>
 
-          {/* Row 3: Trip Type & Budget */}
+          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+            <label htmlFor={formId + '-budget_vnd'} className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
+            <input
+              id={formId + '-budget_vnd'}
+              aria-invalid={!!mergedErrors.budget_vnd}
+              aria-describedby={mergedErrors.budget_vnd ? formId + '-budget_vnd-error' : undefined}
+              type="number"
+              step={1}
+              min={1}
+              className={`form-input ${mergedErrors.budget_vnd ? 'has-error' : ''}`}
+              value={budgetVnd}
+              onChange={(e) => setBudgetVnd(Number(e.target.value))}
+            />
+            <div style={{ marginTop: '6px' }}>
+              <div style={{ fontSize: '13px', color: 'var(--primary-ink)', fontWeight: 500 }}>
+                Tương đương: <strong>{new Intl.NumberFormat('vi-VN').format(budgetVnd)} đ</strong>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                Không có giá? Hệ thống sẽ ghi &ldquo;Chưa có dữ liệu&rdquo;, không mặc định bằng 0.
+              </div>
+            </div>
+            {mergedErrors.budget_vnd && <span id={formId + '-budget_vnd-error'} className="form-error-msg">{mergedErrors.budget_vnd}</span>}
+          </div>
+
+        </div>
+
+        <details className="planner-options" ref={optionsRef}>
+          <summary>Tùy chỉnh chuyến đi <ChevronDown size={18} aria-hidden="true" /></summary>
+          <div className="form-grid planner-options-grid">
+          {/* Trip type */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label className="form-label">Loại chuyến đi</label>
             <div className="segmented">
@@ -423,30 +477,11 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             </span>
           </div>
 
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
-            <input
-              type="number"
-              step={100000}
-              className={`form-input ${mergedErrors.budget_vnd ? 'has-error' : ''}`}
-              value={budgetVnd}
-              onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
-            />
-            <div style={{ marginTop: '6px' }}>
-              <div style={{ fontSize: '13px', color: 'var(--primary-ink)', fontWeight: 500 }}>
-                Tương đương: <strong>{new Intl.NumberFormat('vi-VN').format(budgetVnd)} đ</strong>
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '2px' }}>
-                Không có giá? Hệ thống sẽ ghi &ldquo;Chưa có dữ liệu&rdquo;, không mặc định bằng 0.
-              </div>
-            </div>
-            {mergedErrors.budget_vnd && <span className="form-error-msg">{mergedErrors.budget_vnd}</span>}
-          </div>
-
           {/* Intercity Transport */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Phương tiện liên tỉnh</label>
+            <label htmlFor={formId + '-intercity_label'} className="form-label">Phương tiện liên tỉnh</label>
             <select
+              id={formId + '-intercity_label'}
               className="form-select"
               value={intercityMode}
               onChange={(e) => setIntercityMode(e.target.value as IntercityTransportMode)}
@@ -476,8 +511,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
 
           {/* Local Transport */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Phương tiện tại điểm đến</label>
+            <label htmlFor={formId + '-local_label'} className="form-label">Phương tiện tại điểm đến</label>
             <select
+              id={formId + '-local_label'}
               className="form-select"
               value={localMode}
               onChange={(e) => setLocalMode(e.target.value as LocalTransportMode)}
@@ -507,13 +543,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             <label className="form-label">Sở thích &amp; Trải nghiệm ưu tiên (chọn tối đa 5 thẻ)</label>
             <div className="tag-chips-wrap">
               {availableInterests.map((item) => (
-                <div
+                <button
+                  type="button"
+                  aria-pressed={selectedInterests.includes(item.tag)}
                   key={item.tag}
                   className={`tag-chip ${selectedInterests.includes(item.tag) ? 'active' : ''}`}
                   onClick={() => toggleInterest(item.tag)}
                 >
                   {item.label}
-                </div>
+                </button>
               ))}
             </div>
             {mergedErrors.interests && <span className="form-error-msg">{mergedErrors.interests}</span>}
@@ -524,6 +562,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             <button
               type="button"
               className="btn btn-ghost btn-sm"
+              aria-expanded={showAdvanced}
               onClick={() => setShowAdvanced(!showAdvanced)}
               style={{
                 display: 'flex',
@@ -534,13 +573,14 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 padding: '6px 0',
               }}
             >
-              <span>{showAdvanced ? '▾ Thu gọn tùy chọn nâng cao' : '▸ Tùy chọn nâng cao (Khung giờ, giới hạn di chuyển, ngày khởi hành)'}</span>
+              <span>Tùy chọn nâng cao</span>
             </button>
           </div>
 
           {/* Advanced Section Body */}
           {showAdvanced && (
             <div
+              className="planner-advanced-grid"
               style={{
                 gridColumn: 'span 12',
                 backgroundColor: 'var(--color-paper-warm)',
@@ -548,14 +588,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 borderRadius: 'var(--radius-md)',
                 padding: '20px',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(12, 1fr)',
+                gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
                 gap: '16px',
               }}
             >
               {/* Day Window */}
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
+                <label htmlFor={formId + '-day_window'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
                 <input
+              id={formId + '-day_window'}
                   type="time"
                   className="form-input"
                   value={dayStart}
@@ -563,8 +604,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 />
               </div>
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ kết thúc ngày (HH:mm)</label>
+                <label htmlFor={formId + '-day_end'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ kết thúc ngày (HH:mm)</label>
                 <input
+              id={formId + '-day_end'}
                   type="time"
                   className="form-input"
                   value={dayEnd}
@@ -579,8 +621,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
 
               {/* Travel Limits */}
               <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Di chuyển tối đa/ngày (phút)</label>
+                <label htmlFor={formId + '-max_daily_travel_minutes'} className="form-label" style={{ fontSize: '0.8125rem' }}>Di chuyển tối đa/ngày (phút)</label>
                 <input
+              id={formId + '-max_daily_travel_minutes'}
                   type="number"
                   min={30}
                   max={720}
@@ -592,8 +635,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               </div>
 
               <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Đệm chuyển chặng (phút)</label>
+                <label htmlFor={formId + '-transfer_buffer_minutes'} className="form-label" style={{ fontSize: '0.8125rem' }}>Đệm chuyển chặng (phút)</label>
                 <input
+              id={formId + '-transfer_buffer_minutes'}
                   type="number"
                   min={0}
                   max={60}
@@ -605,8 +649,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               </div>
 
               <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Nghỉ ngơi tối thiểu/ngày (phút)</label>
+                <label htmlFor={formId + '-min_break_minutes_per_day'} className="form-label" style={{ fontSize: '0.8125rem' }}>Nghỉ ngơi tối thiểu/ngày (phút)</label>
                 <input
+              id={formId + '-min_break_minutes_per_day'}
                   type="number"
                   min={0}
                   max={180}
@@ -619,8 +664,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
 
               {/* Cost Preferences */}
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Quy ước số người mỗi phòng (1–4)</label>
+                <label htmlFor={formId + '-room_people'} className="form-label" style={{ fontSize: '0.8125rem' }}>Quy ước số người mỗi phòng (1–4)</label>
                 <input
+              id={formId + '-room_people'}
                   type="number"
                   min={1}
                   max={4}
@@ -632,8 +678,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               </div>
 
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Số bữa ăn nhóm/ngày (1–3)</label>
+                <label htmlFor={formId + '-meals_per_person_per_day'} className="form-label" style={{ fontSize: '0.8125rem' }}>Số bữa ăn nhóm/ngày (1–3)</label>
                 <input
+              id={formId + '-meals_per_person_per_day'}
                   type="number"
                   min={1}
                   max={3}
@@ -646,8 +693,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
 
               {/* Start Date */}
               <div style={{ gridColumn: 'span 12' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Ngày khởi hành (tùy chọn)</label>
+                <label htmlFor={formId + '-start_date'} className="form-label" style={{ fontSize: '0.8125rem' }}>Ngày khởi hành (tùy chọn)</label>
                 <input
+              id={formId + '-start_date'}
                   type="date"
                   className="form-input"
                   value={startDate}
@@ -743,10 +791,11 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               )}
             </div>
           )}
-        </div>
+          </div>
+        </details>
 
         {/* Submit Action */}
-        <div style={{ marginTop: '32px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px' }}>
+        <div className="planner-submit">
           {variant === 'drawer' && onCancel && (
             <button
               type="button"

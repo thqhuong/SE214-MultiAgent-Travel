@@ -1,6 +1,6 @@
 import React from 'react';
 import { BackendConnection, MockScenario } from '../services/planService';
-import { Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { Compass, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 
 export interface BackendStatus extends BackendConnection {
   isChecking: boolean;
@@ -28,15 +28,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="app-header">
       <div className="app-header__inner">
-        <div className="navbar-brand" onClick={onReset} title="Trang chủ SE214">
-          <div className="brand-monogram">
-            <span>S</span>
-          </div>
-          <div>
-            <div className="brand-title">SE214 Travel Planner</div>
-            <span className="brand-subtitle">Multi-Agent Architecture &middot; Vietnam Itineraries</span>
-          </div>
-        </div>
+        <a className="route-wordmark" href="/" aria-label="VietRoute — Trang chủ">
+          VietRoute <Compass aria-hidden="true" size={20} />
+        </a>
 
         <div className="navbar-actions">
           {/* Mode Switcher: Backend vs Mock */}
@@ -44,24 +38,24 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               className={`mode-toggle-btn ${dataSourceMode === 'backend' ? 'active' : ''}`}
+              aria-pressed={dataSourceMode === 'backend'}
               onClick={() => onDataSourceModeChange('backend')}
             >
-              <span style={{ fontSize: '0.625rem' }}>🟢</span>
               Backend API (/api/v2)
             </button>
             <button
               type="button"
               className={`mode-toggle-btn ${dataSourceMode === 'mock' ? 'active' : ''}`}
+              aria-pressed={dataSourceMode === 'mock'}
               onClick={() => onDataSourceModeChange('mock')}
             >
-              <span style={{ fontSize: '0.625rem' }}>🟡</span>
               Dữ liệu mẫu
             </button>
           </div>
 
           {/* If Backend mode, show connection status badge */}
           {dataSourceMode === 'backend' && (
-            <div className="backend-status-container" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div className="backend-status-container">
               {backendStatus.isChecking ? (
                 <span className="badge badge-neutral" style={{ fontSize: '0.75rem' }}>
                   <Loader2 size={12} className="animate-spin" />
@@ -82,9 +76,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <span
                   className="badge badge-infeasible"
-                  style={{ fontSize: '0.75rem', cursor: 'pointer' }}
-                  title={`${backendStatus.message} - Bấm để thử kết nối lại`}
-                  onClick={onRefreshBackendStatus}
+                  style={{ fontSize: '0.75rem' }}
+                  title={backendStatus.message}
                 >
                   ▲ Backend: Chưa kết nối
                 </span>
@@ -109,6 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="scenario-label">Kịch bản:</span>
               <select
                 className="scenario-select"
+                aria-label="Kịch bản dữ liệu mẫu"
                 value={currentScenario}
                 onChange={(e) => onScenarioChange(e.target.value as MockScenario)}
               >

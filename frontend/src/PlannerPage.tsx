@@ -10,10 +10,14 @@ import { ErrorAlertView } from './components/ErrorAlertView';
 import { DisambiguationModal } from './components/DisambiguationModal';
 import { ReplanControlBar } from './components/ReplanControlBar';
 import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
+import './styles/planner-theme.css';
 
 type ViewMode = 'FORM' | 'LOADING' | 'RESULT';
 
 export const PlannerPage: React.FC = () => {
+  useEffect(() => {
+    document.title = 'Lập chuyến đi · VietRoute';
+  }, []);
   // Data source mode: 'backend' (/api/v2 live/fixture backend) or 'mock' (pure frontend fixtures)
   const [dataSourceMode, setDataSourceMode] = useState<'backend' | 'mock'>(() =>
     planService.isUsingMock() ? 'mock' : 'backend'
@@ -416,7 +420,8 @@ export const PlannerPage: React.FC = () => {
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container route-planner">
+      <a className="route-skip-link route-button" href="#planner-content">Đến nội dung chính</a>
       <Navbar
         dataSourceMode={dataSourceMode}
         onDataSourceModeChange={handleDataSourceModeChange}
@@ -427,7 +432,7 @@ export const PlannerPage: React.FC = () => {
         onReset={handleResetToForm}
       />
 
-      <main className="main-content" style={{ padding: '24px 20px 80px 20px', maxWidth: '1280px', margin: '0 auto' }}>
+      <main className="main-content route-planner-main" id="planner-content" tabIndex={-1}>
         {/* VIEW MODE 1: FORM */}
         {viewMode === 'FORM' && (
           <TripInputForm
@@ -455,6 +460,9 @@ export const PlannerPage: React.FC = () => {
         {/* VIEW MODE 3: RESULT */}
         {viewMode === 'RESULT' && currentPlan && (
           <>
+            {isRecalculating && (
+              <p className="route-replan-status" role="status">Đang tính lại. Lịch trình hiện tại vẫn ở bên dưới.</p>
+            )}
             {/* If recalculation error occurred, display floating banner keeping previous result */}
             {replanErrorEnvelope && (
               <ErrorAlertView
