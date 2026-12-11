@@ -430,10 +430,10 @@ class OrsCatalog:
                 continue
             name = props.get("name")
             province = props.get("region") or props.get("macroregion") or name
-            if not name:
+            layer = str(props.get("layer") or "").lower()
+            if not name or layer == "address":
                 continue
             key = (_canonical_place(name), _canonical_place(province))
-            layer = str(props.get("layer") or "").lower()
             prio = _LAYER_PRIORITY.get(layer, 10)
             place = ResolvedPlaceV2(
                 place_id=f"ORS:{props.get('gid') or props.get('id') or name}",

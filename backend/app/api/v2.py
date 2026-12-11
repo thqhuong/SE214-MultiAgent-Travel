@@ -1,15 +1,16 @@
 """/api/v2 routes (api-contract-v1.md): capabilities, place search and plans."""
 
 from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
 from app.core.budget import request_scope
-from app.core.errors import ApiError
 from app.models.contracts_v2 import (
     CapabilitiesResponse,
     PlanRequestV2,
     PlanResponseV2,
+    PublicPlaceText,
     SearchResponseV2,
 )
 
@@ -17,8 +18,9 @@ router = APIRouter(prefix="/api/v2", tags=["v2"])
 
 # Vietnamese hints for INVALID_INPUT, keyed by the first field of the error location.
 FIELD_HINTS = {
-    "origin": "Điểm xuất phát cần 2–120 ký tự.",
-    "destination": "Điểm đến cần 2–120 ký tự.",
+    "q": "Nhập tên địa danh công cộng, không nhập địa chỉ riêng hoặc thông tin liên hệ.",
+    "origin": "Điểm xuất phát cần tên địa danh công cộng dài 2–120 ký tự.",
+    "destination": "Điểm đến cần tên địa danh công cộng dài 2–120 ký tự.",
     "trip_type": "Loại chuyến phải là round_trip hoặc one_way.",
     "days": "Số ngày phải là số nguyên từ 1 đến 5.",
     "travelers": "Số người phải là số nguyên từ 1 đến 10.",
@@ -60,14 +62,12 @@ def capabilities(request: Request) -> CapabilitiesResponse:
 @router.get("/places/search", response_model=SearchResponseV2)
 def search_places(
     request: Request,
-    q: str = Query(min_length=2, max_length=120),
+    q: Annotated[PublicPlaceText, Query()],
     limit: int = Query(default=5, ge=1, le=10),
 ) -> SearchResponseV2:
-    if len(q.strip()) < 2:
-        raise ApiError(422, "INVALID_INPUT", "Từ khóa tìm kiếm phải có ít nhất 2 ký tự.")
     catalog = request.app.state.catalog_v2
     with request_scope():
-        places = catalog.search(q.strip(), limit=limit)
+        places = catalog.search(q, limit=limit)
     source_ids = {source_id for place in places for source_id in place.source_ids}
     return SearchResponseV2(
         data_mode=catalog.data_mode, places=places, sources=catalog.sources(source_ids)
