@@ -505,6 +505,14 @@ def test_keys_come_from_env_and_are_not_in_repr(monkeypatch):
     assert Settings.from_env().ors_api_key is None
 
 
+def test_runtime_gemini_model_defaults_to_flash_lite_and_accepts_override(monkeypatch):
+    monkeypatch.delenv("SE214_GEMINI_MODEL", raising=False)
+    assert Settings().gemini_model == Settings.from_env().gemini_model == "gemini-3.5-flash-lite"
+
+    monkeypatch.setenv("SE214_GEMINI_MODEL", "configured-model")
+    assert Settings.from_env().gemini_model == "configured-model"
+
+
 def test_admission_limiter_rejects_with_429_instead_of_queueing():
     limiter = AdmissionLimiter(max_concurrent=1, retry_after_seconds=7)
     with limiter.admit(), pytest.raises(RequestLimitReached) as caught, limiter.admit():

@@ -273,6 +273,26 @@ def test_build_planning_prompts_allowlists_public_fields_and_excludes_raw_querie
     assert "repair_hints" not in parsed_prompt
 
 
+@pytest.mark.parametrize(
+    ("data_mode", "attempt", "expects_preference"),
+    [("fixture", 0, False), ("live", 0, True), ("live", 1, False)],
+)
+def test_itinerary_variety_preference_only_on_initial_live_attempt(
+    monkeypatch, data_mode, attempt, expects_preference
+):
+    catalog = FixtureCatalog()
+    service = CoordinatorPlanServiceV2(catalog, cost_catalog=FixtureCostCatalog())
+    request = _make_request()
+    bundle = service.poi_agent.prepare(request)
+    monkeypatch.setattr(catalog, "data_mode", data_mode)
+
+    system_prompt, _ = build_planning_prompts(
+        request, bundle=bundle, catalog=catalog, attempt=attempt, repair_request=None
+    )
+
+    assert ("Live itinerary preference:" in system_prompt) is expects_preference
+
+
 # ---------- 3. Anti-Hallucination & Bounded Repair Loop Tests ----------
 
 
