@@ -84,6 +84,27 @@ docker run --rm -p 8000:8000 se214-api
 
 Image mặc định `production/live`, không chứa key hay dữ liệu cần ghi lâu dài; có thể chạy ở local hoặc Render với cùng image. Render dùng `PORT` do host cấp và health path `/healthz`. Việc build/chạy Docker không chứng minh API dữ liệu đã dùng được: muốn demo live cần adapter HeiGIT được kiểm chứng, key Free tier, quota và cơ chế lỗi/attribution trước. CI hiện chỉ có `workflow_dispatch` để tránh tự tiêu phút Actions của repo private trước khi nhóm kiểm cổng chi phí; chạy test local là bằng chứng P1 hiện tại.
 
+### Deploy thử lên Render Free (`SCRUM-34`)
+
+[`render.yaml`](../render.yaml) ở gốc repo là Blueprint cho service `se214-travel-api`: gói `free`, region Singapore, build từ `backend/Dockerfile`, health check `/healthz`, tắt auto-deploy để push không tự tốn phút build.
+
+1. Kiểm V-01 trước: tài khoản Render **không gắn phương thức thanh toán**, Gemini lấy key ở AI Studio với project **không bật billing**, ORS dùng gói Standard. Chụp màn hình Billing của từng bên, che email và key.
+2. Render Dashboard → New → Blueprint, chọn repo, branch `develop`. Render đọc `render.yaml` rồi hỏi 3 biến `sync: false`: `SE214_ALLOWED_ORIGINS` (origin frontend chính xác, ví dụ `https://<tên>.pages.dev`), `SE214_ORS_API_KEY`, `SE214_GEMINI_API_KEY`. Key chỉ nhập ở đây, không ghi vào repo hay chat.
+3. Bấm Manual Deploy. Xong thì mở `https://<service>.onrender.com/api/v2/capabilities`: phải có `"data_mode":"live"`, và `openrouteservice`, `gemini` đều ở trạng thái `configured`.
+4. Để service nghỉ ít nhất 15 phút cho Render ngủ, rồi chạy smoke từ máy mình:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\live_smoke.py --base-url https://<service>.onrender.com --out live_smoke_render.json
+```
+
+Kiểm tra quota miễn phí còn lại trước khi chạy. Script đo thời gian chờ `/healthz`, xác minh hai provider đã cấu hình và gửi tối đa 5 yêu cầu lập lịch. Lần đầu được ghi riêng. Bốn lần warm lần lượt kiểm Hà Nội → Ninh Bình, Hải Châu → Sơn Trà, TP.HCM → Cần Thơ và Quảng Ngãi → Ba Tơ (ít dữ liệu).
+
+Mỗi lượt cần HTTP 200, `data_mode=live`, tối đa 32 lần gọi HTTP ra ngoài, 1–5 lần gọi model và tối đa 16.000 token. Mỗi lượt warm có giới hạn 90 giây. Khi gặp HTTP 429 hoặc `PROVIDER_QUOTA_EXHAUSTED`, script dừng và lưu các lượt đã đo. Mã thoát 1 báo có kiểm tra lỗi, kể cả ở lần đầu. Xem cả `status` và `feasibility` khi đánh giá kết quả Ba Tơ.
+
+Script kiểm tra nguồn ORS live, thời điểm truy xuất và thông tin ghi công trong `ors_sources`. Nếu API trả HTTP 200 kèm `MODEL_UNAVAILABLE`, hệ thống đã dùng phương án dự phòng. Script ghi lỗi và dừng để kiểm tra quota trước khi thử lại.
+
+Ghi số liệu cold/warm, giới hạn quota và lỗi từ `live_smoke_render.json` và `live_smoke_render.md` vào SCRUM-34 cho V-02/V-03. Giữ riêng kết quả live smoke với benchmark 120 lượt. Nguyễn Huy gửi URL gốc Render cho Quang Huy, nhận lại URL gốc Pages để cấu hình CORS và kiểm thử từ trình duyệt. Chỉ nhập key trực tiếp trên Render.
+
 ## Benchmark CLI 120 lượt (`SCRUM-41`, manifest `v1.1-s4-unconfounded`)
 
 CLI tại `app/eval/benchmark_cli.py` chạy đủ 120 lượt (`H` × 1 + `L/M0/M1` × 3 xen kẽ trên 12 ca `C-01..C-12`) với `max_repair_rounds = 2` đồng nhất cho cả 4 cấu hình, truyền `temperature=0.2`, `top_p=1.0`, `maxOutputTokens=2048`, checkpoint từng lượt ra JSONL (`--resume`), xuất phiếu chấm Rubric 0..4 đã ẩn nhãn cho Quang Huy & Thu An, và sinh báo cáo phân tích Timeline Oracle / Repair Loop (`timeline_repair_report.md`).
