@@ -29,13 +29,6 @@ interface ItineraryMap2DProps {
 
 type BasemapStyle = 'streets' | 'voyager' | 'satellite';
 
-const MAPTILER_KEY_STORAGE = 'vietroute_maptiler_key';
-const ENV_MAPTILER_KEY =
-  (
-    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      ?.VITE_MAPTILER_API_KEY ?? ''
-  ).trim();
-
 function getTileConfig(
   style: BasemapStyle,
   apiKey: string
@@ -151,20 +144,15 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const [autoZoomSegment, setAutoZoomSegment] = useState<boolean>(true);
   const [basemapStyle, setBasemapStyle] = useState<BasemapStyle>('streets');
   const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
-  const [userMapKey, setUserMapKey] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem(MAPTILER_KEY_STORAGE) ?? '';
-    } catch {
-      return '';
-    }
-  });
+  const [userMapKey, setUserMapKey] = useState('');
+  const devTools = new URLSearchParams(location.search).get('devtools') === '1';
   const [draftKey, setDraftKey] = useState<string>(userMapKey);
   const [mapZoom, setMapZoom] = useState<number>(12);
   const [isOfflineSchematic, setIsOfflineSchematic] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
 
-  const activeApiKey = userMapKey.trim() || ENV_MAPTILER_KEY;
+  const activeApiKey = userMapKey.trim();
   const hasStops = dayTimeline.stops.length > 0;
 
   const playbackSteps = useMemo(
@@ -477,14 +465,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
     map.stop();
     if (target.boundsPoints.length === 1) {
-      if (isNewDayOrFirst) {
+      if (isNewDayOrFirst || matchMedia('(prefers-reduced-motion: reduce)').matches) {
         map.setView(target.boundsPoints[0], target.maxZoom, { animate: false });
       } else {
         map.flyTo(target.boundsPoints[0], target.maxZoom, { animate: true, duration: 0.25 });
       }
     } else {
       const bounds = L.latLngBounds(target.boundsPoints);
-      if (isNewDayOrFirst) {
+      if (isNewDayOrFirst || matchMedia('(prefers-reduced-motion: reduce)').matches) {
         map.fitBounds(bounds, {
           paddingTopLeft: [48, 92],
           paddingBottomRight: [48, 86],
@@ -533,6 +521,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       const arrowDeg = Math.round(mapLeg.bearingDeg);
       L.marker([midLat, midLon], {
         interactive: false,
+        keyboard: false,
         zIndexOffset: isActive ? 450 : 120,
         icon: L.divIcon({
           className: 'map2d-marker-root',
@@ -582,6 +571,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       });
 
       marker.addTo(markerGroup);
+      const node = marker.getElement();
+      node?.setAttribute('aria-label', [entry.poiIndex, entry.stop.name, entry.arrivalLabel].filter(Boolean).join(' · '));
+      node?.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          marker.fire('click');
+        }
+      });
     }
   }, [
     dayTimeline,
@@ -614,6 +611,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     L.marker(clockState.vehicleLatLng, {
       icon: vehicleIcon,
       interactive: false,
+      keyboard: false,
       zIndexOffset: 900,
     }).addTo(vehicleGroup);
   }, [clockState.vehicleLatLng, clockState.phase, clockState.vehicleMode, isPlaying]);
@@ -649,26 +647,12 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const handleSaveApiKey = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = draftKey.trim();
-    try {
-      if (cleaned) {
-        window.localStorage.setItem(MAPTILER_KEY_STORAGE, cleaned);
-      } else {
-        window.localStorage.removeItem(MAPTILER_KEY_STORAGE);
-      }
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
     setUserMapKey(cleaned);
     setShowKeyInput(false);
   };
 
   const handleClearApiKey = () => {
     setDraftKey('');
-    try {
-      window.localStorage.removeItem(MAPTILER_KEY_STORAGE);
-    } catch {
-      // Ignore
-    }
     setUserMapKey('');
     setShowKeyInput(false);
   };
@@ -720,14 +704,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
                 aria-pressed={autoZoomSegment}
               >
                 <ZoomIn size={13} aria-hidden="true" />
-                Tự zoom theo chặng
+                Theo chặng
               </button>
               <button
                 type="button"
                 className={`map2d-btn-ghost ${!autoZoomSegment ? 'is-active' : ''}`}
                 data-testid="map2d-fitall-btn"
                 onClick={handleFitAllDay}
-                aria-label="Căn lại toàn bộ lộ trình trong ngày"
+                aria-label="Toàn tuyến trong ngày"
               >
                 <LocateFixed size={13} aria-hidden="true" />
                 Toàn tuyến
@@ -735,7 +719,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
             </>
           )}
 
-          <button
+          {devTools && <button
             type="button"
             className={`map2d-btn-ghost ${activeApiKey ? 'is-active' : ''}`}
             data-testid="map2d-apikey-btn"
@@ -746,7 +730,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           >
             <KeyRound size={13} aria-hidden="true" />
             {activeApiKey ? 'MapTiler ✓' : 'API Key'}
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -773,7 +757,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
             Xóa
           </button>
           <span className="map2d-keybar__hint">
-            Chỉ lưu trên trình duyệt của bạn (localStorage), không gửi lên server hay Git.
+            Chỉ dùng khóa thử nghiệm công khai. Khóa được gửi đến MapTiler khi tải bản đồ và mất khi đóng chế độ bản đồ.
           </span>
         </form>
       )}
@@ -849,7 +833,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
               className="map2d-speed-btn"
               data-testid="map2d-speed-btn"
               onClick={() => setSpeed((prev) => (prev === 1 ? 2 : 1))}
-              aria-label="Đổi tốc độ mô phỏng"
+              aria-label={speed + "x, đổi tốc độ mô phỏng"}
             >
               {speed}x
             </button>

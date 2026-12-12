@@ -14,6 +14,7 @@ import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
 import { LandingPage } from './components/LandingPage';
 import './styles/travel.css';
 import './styles/planner.css';
+import './styles/itinerary.css';
 
 const route = () => new URLSearchParams(location.search).get('view') === 'planner' ? 'FORM' : 'LANDING';
 const devTools = new URLSearchParams(location.search).get('devtools') === '1';
@@ -515,17 +516,19 @@ export const App: React.FC = () => {
             )}
 
             {/* Quick Replan Control Bar with Drawer trigger */}
-            <ReplanControlBar
-              currentRequest={currentRequest}
-              isRecalculating={isRecalculating}
-              retrySeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
-              onApplyReplan={handleReplan}
-              onOpenDrawer={() => setIsEditDrawerOpen(true)}
-              onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
-            />
-
             {/* Main Result Presentation */}
             <PlanResultView
+              key={currentPlan.request_id}
+              controls={
+                <ReplanControlBar
+                  currentRequest={currentRequest}
+                  isRecalculating={isRecalculating}
+                  retrySeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
+                  onApplyReplan={handleReplan}
+                  onOpenDrawer={() => setIsEditDrawerOpen(true)}
+                  onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
+                />
+              }
               plan={currentPlan}
               request={currentRequest}
               onEditCriteria={() => setIsEditDrawerOpen(true)}

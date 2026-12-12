@@ -69,14 +69,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`mode-toggle-btn ${dataSourceMode === 'backend' ? 'active' : ''}`}
               onClick={() => onDataSourceModeChange('backend')}
             >
-                            Backend API (/api/v2)
+              Backend API (/api/v2)
             </button>
             <button
               type="button"
               className={`mode-toggle-btn ${dataSourceMode === 'mock' ? 'active' : ''}`}
               onClick={() => onDataSourceModeChange('mock')}
             >
-                            Dữ liệu mẫu
+              Dữ liệu mẫu
             </button>
           </div>
 
@@ -130,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {dataSourceMode === 'mock' && (
             <div className="scenario-bar">
               <span className="scenario-label">Kịch bản:</span>
-              <select
+              <select aria-label="Kịch bản kiểm thử"
                 className="scenario-select"
                 value={currentScenario}
                 onChange={(e) => onScenarioChange(e.target.value as MockScenario)}
