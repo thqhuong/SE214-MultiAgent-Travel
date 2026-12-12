@@ -1,57 +1,39 @@
-/* ==========================================================================
-   SE214 Travel Planner — Design System & Modern UI/UX Palette
-   Clean, Crisp, High-Tech Travel Aesthetic (Slate & Vibrant Ocean Blue)
-   Zero yellow/muddy tones, Pure CSS, Accessible, High Contrast
-   ========================================================================== */
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/newsreader/wght-italic';
 
 :root {
-  /* Nền & Bề mặt — Sạch sẽ, sáng sủa, sắc nét (Slate 50 / Pure White) */
-  --bg:            #F8FAFC;   /* Nền trang sáng, thanh lịch, tinh tế (Slate 50) */
-  --surface:       #FFFFFF;   /* Card & Panel trắng tinh khiết */
-  --surface-alt:   #F1F5F9;   /* Nền phụ (Slate 100): Input, chặng di chuyển, chip */
-
-  /* Chữ & Phân cấp (Slate Hierarchy) */
-  --ink:           #0F172A;   /* Chữ chính đậm nét, sắc sảo (Slate 900) */
-  --ink-2:         #334155;   /* Chữ phụ, mô tả (Slate 700) */
-  --ink-muted:     #64748B;   /* Nhãn, chú thích, căn cứ (Slate 500) */
-
-  /* Màu chủ đạo: Vibrant Ocean Blue (Xanh biển công nghệ hiện đại) */
-  --primary:       #2563EB;   /* Blue 600 năng động, hiện đại */
-  --primary-hover: #1D4ED8;   /* Blue 700 */
-  --primary-soft:  #EFF6FF;   /* Blue 50: Nền nhẹ nhàng cho chip/selected */
-  --primary-ink:   #1E40AF;   /* Blue 800: Chữ trên nền primary-soft */
-
-  /* Màu nhấn: Cyan / Amber tinh tế */
-  --accent:        #0284C7;   /* Sky Blue */
-  --accent-soft:   #F0F9FF;   /* Sky 50 */
-
-  /* Trạng thái */
-  --warn-bg:       #FFFBEB;   /* Amber 50 */
-  --warn-line:     #FDE68A;   /* Amber 200 */
-  --warn-ink:      #B45309;   /* Amber 700 */
-  --ok:            #10B981;   /* Emerald 500 */
-  --ok-soft:       #ECFDF5;   /* Emerald 50 */
-
-  /* Đường kẻ & Viền sắc sảo */
-  --line:          #E2E8F0;   /* Slate 200: Viền thanh thoát */
-  --line-strong:   #CBD5E1;   /* Slate 300: Viền nổi bật/hover */
-
-  /* Typography */
-  --font-sans:     "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display:  "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono:     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  /* Hình khối & Bo góc mềm mại */
-  --radius-xs:     4px;
-  --radius-sm:     8px;
-  --radius:        14px;
-  --radius-lg:     20px;
-  --radius-pill:   9999px;
-
-  /* Đổ bóng hiện đại (Subtle elevation) */
-  --shadow-sm:     0 1px 2px 0 rgba(15, 23, 42, 0.05);
-  --shadow:        0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg:     0 12px 32px -4px rgba(15, 23, 42, 0.12);
+  --bg: #f6f9f8;
+  --surface: #fff;
+  --surface-alt: #edf3f1;
+  --ink: #0b211c;
+  --ink-2: #344c46;
+  --ink-muted: #526861;
+  --primary: #00775f;
+  --primary-hover: #005c49;
+  --primary-soft: #e2f6ef;
+  --primary-ink: #005846;
+  --accent: #00775f;
+  --accent-soft: #e2f6ef;
+  --warn-bg: #fff8e7;
+  --warn-line: #ebd39a;
+  --warn-ink: #844510;
+  --ok: #00775f;
+  --ok-soft: #e2f6ef;
+  --line: #dae5e1;
+  --line-strong: #bdcec8;
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-serif: "Newsreader Variable", Georgia, serif;
+  --font-mono: var(--font-sans);
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-md: var(--radius);
+  --radius-lg: 16px;
+  --radius-pill: 100px;
+  --shadow-sm: none;
+  --shadow: 0 4px 20px #0b211c08;
+  --shadow-lg: 0 12px 40px #0b211c1c;
 
   /* Thang khoảng cách (4px grid) */
   --s-1: 4px;
@@ -129,7 +111,7 @@ body {
 
 /* QUAN TRỌNG: Không dùng letter-spacing âm cho tiếng Việt để tránh dính dấu */
 h1, h2, h3, h4, h5, h6, .card-title {
-  letter-spacing: 0 !important;
+  letter-spacing: 0;
   line-height: 1.25;
   color: var(--ink);
 }
@@ -141,7 +123,7 @@ h4 { font-size: 15px; font-weight: 600; }
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: 0 !important;
+  letter-spacing: 0;
 }
 
 /* Tabular numbers for financial and time metrics */
@@ -690,7 +672,7 @@ h4 { font-size: 15px; font-weight: 600; }
   font-family: var(--font-display);
   font-size: clamp(28px, 4vw, 44px);
   font-weight: 700;
-  letter-spacing: 0 !important;
+  letter-spacing: 0;
   line-height: 1.15;
   margin: 0 0 var(--s-2);
   color: #FFFFFF;
@@ -2010,4 +1992,15 @@ h4 { font-size: 15px; font-weight: 600; }
 .tl-early-tip__btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button, summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #00775f; outline-offset: 3px; }
+[hidden] { display: none !important; }
+body { font-variant-numeric: tabular-nums; }
+html { scroll-padding-block-start: 84px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::after, *::before { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
