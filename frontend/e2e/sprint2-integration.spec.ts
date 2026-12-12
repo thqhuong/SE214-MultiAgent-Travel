@@ -187,7 +187,7 @@ test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 /
     await page.getByRole('button', { name: 'Tính toán lại' }).click();
     await expect(page.getByText('Kết quả lượt tính trước đó')).toBeVisible();
 
-    await page.getByTitle('Trang chủ SE214').click();
+    await page.getByRole('button', {name:'Nhập lại'}).click();
     await budget('main').fill('7000000');
     await page.locator('input[placeholder*="Ninh Bình"]').fill('Chọn Ninh Bình');
     await submit.click();

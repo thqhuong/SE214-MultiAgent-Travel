@@ -36,6 +36,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   showLivePriceHint = false,
 }) => {
   const priceHintId = React.useId();
+  const prefix = React.useId();
+  const form = React.useRef<HTMLFormElement>(null);
+  const [edited, setEdited] = useState(false);
   const defaults = mockFixtures.requests.roundTrip;
 
   // Basic Form States
@@ -171,6 +174,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     setClientWarnings(result.warnings);
 
     if (!result.isValid) {
+      setShowAdvanced(true);
+      requestAnimationFrame(() => {
+        const field = form.current?.querySelector<HTMLElement>('[aria-invalid=true], .form-error-msg');
+        field?.scrollIntoView({ block: 'center' });
+        field?.focus({ preventScroll: true });
+      });
       return;
     }
 
@@ -178,67 +187,43 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   };
 
   const handleApplyPreset = (preset: 'round_trip' | 'one_way' | 'one_way_custom') => {
-    if (preset === 'round_trip') {
-      const p = mockFixtures.requests.roundTrip;
-      setOrigin(p.origin.query);
-      setOriginProvince(p.origin.province || '');
-      setDestination(p.destination.query);
-      setDestProvince(p.destination.province || '');
-      setTripType(p.trip_type);
-      setDays(p.days);
-      setTravelers(p.travelers);
-      setBudgetVnd(p.budget_vnd);
-      setIntercityMode(p.transport.intercity.preference);
-      setIntercityLabel(p.transport.intercity.label || '');
-      setLocalMode(p.transport.local.preference);
-      setLocalLabel(p.transport.local.label || '');
-      setSelectedInterests(p.interests);
-      setEnableCustomPrices(false);
-      setStartDate('');
-    } else if (preset === 'one_way') {
-      const p = mockFixtures.requests.oneWay;
-      setOrigin(p.origin.query);
-      setOriginProvince(p.origin.province || '');
-      setDestination(p.destination.query);
-      setDestProvince(p.destination.province || '');
-      setTripType(p.trip_type);
-      setDays(p.days);
-      setTravelers(p.travelers);
-      setBudgetVnd(p.budget_vnd);
-      setIntercityMode(p.transport.intercity.preference);
-      setIntercityLabel(p.transport.intercity.label || '');
-      setLocalMode(p.transport.local.preference);
-      setLocalLabel(p.transport.local.label || '');
-      setSelectedInterests(p.interests);
-      setEnableCustomPrices(false);
-      setStartDate('');
-    } else {
-      const p = mockFixtures.requests.oneWayCustomPrices;
-      setOrigin(p.origin.query);
-      setOriginProvince(p.origin.province || '');
-      setDestination(p.destination.query);
-      setDestProvince(p.destination.province || '');
-      setTripType(p.trip_type);
-      setDays(p.days);
-      setTravelers(p.travelers);
-      setBudgetVnd(p.budget_vnd);
-      setIntercityMode(p.transport.intercity.preference);
-      setIntercityLabel(p.transport.intercity.label || '');
-      setLocalMode(p.transport.local.preference);
-      setLocalLabel(p.transport.local.label || '');
-      setSelectedInterests(p.interests);
-      setEnableCustomPrices(true);
-      if (p.price_assumptions?.food_per_person_meal_vnd) {
-        setFoodLower(p.price_assumptions.food_per_person_meal_vnd.range_vnd.lower);
-        setFoodUpper(p.price_assumptions.food_per_person_meal_vnd.range_vnd.upper);
-        setFoodNote(p.price_assumptions.food_per_person_meal_vnd.assumption);
-      }
-      if (p.price_assumptions?.stay_per_room_night_vnd) {
-        setStayLower(p.price_assumptions.stay_per_room_night_vnd.range_vnd.lower);
-        setStayUpper(p.price_assumptions.stay_per_room_night_vnd.range_vnd.upper);
-        setStayNote(p.price_assumptions.stay_per_room_night_vnd.assumption);
-      }
-      setStartDate(p.start_date || '');
+    const p = preset === 'round_trip' ? mockFixtures.requests.roundTrip
+      : preset === 'one_way' ? mockFixtures.requests.oneWay : mockFixtures.requests.oneWayCustomPrices;
+    setEdited(true);
+    setOrigin(p.origin.query);
+    setOriginProvince(p.origin.province || '');
+    setDestination(p.destination.query);
+    setDestProvince(p.destination.province || '');
+    setTripType(p.trip_type);
+    setDays(p.days);
+    setTravelers(p.travelers);
+    setBudgetVnd(p.budget_vnd);
+    setIntercityMode(p.transport.intercity.preference);
+    setIntercityLabel(p.transport.intercity.label || '');
+    setLocalMode(p.transport.local.preference);
+    setLocalLabel(p.transport.local.label || '');
+    setSelectedInterests(p.interests);
+    setStartDate(p.start_date || '');
+    setDayStart(p.constraints.day_start);
+    setDayEnd(p.constraints.day_end);
+    setMaxDailyTravel(p.constraints.max_daily_travel_minutes);
+    setTransferBuffer(p.constraints.transfer_buffer_minutes);
+    setMinBreak(p.constraints.min_break_minutes_per_day);
+    setRoomPeople(p.cost_preferences.room_people);
+    setMealsPerDay(p.cost_preferences.meals_per_person_per_day);
+    setEnableCustomPrices(!!p.price_assumptions);
+    setShowAdvanced(!!p.price_assumptions);
+    const food = p.price_assumptions?.food_per_person_meal_vnd;
+    const stay = p.price_assumptions?.stay_per_room_night_vnd;
+    if (food) {
+      setFoodLower(food.range_vnd.lower);
+      setFoodUpper(food.range_vnd.upper);
+      setFoodNote(food.assumption);
+    }
+    if (stay) {
+      setStayLower(stay.range_vnd.lower);
+      setStayUpper(stay.range_vnd.upper);
+      setStayNote(stay.assumption);
     }
     setClientErrors({});
     setClientWarnings({});
@@ -262,22 +247,22 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     { tag: 'adventure', label: 'Khám phá & Trải nghiệm' },
   ];
 
-  const mergedErrors = { ...clientErrors, ...serverFieldErrors };
+  const mergedErrors = { ...clientErrors, ...(edited ? {} : serverFieldErrors) };
 
   return (
-    <div style={{ maxWidth: variant === 'drawer' ? '100%' : '860px', margin: '0 auto' }}>
+    <div className={'trip-form trip-form--' + variant}>
       {variant === 'page' && (
         <header className="form-hero-header">
-          <h1 className="form-title">Thiết Lập Điều Kiện Chuyến Đi</h1>
+          <h1 className="form-title">Thiết lập điều kiện chuyến đi</h1>
           <p className="form-subtitle">
-            Hệ thống Multi-Agent hỗ trợ phân tích ma trận di chuyển OpenRouteService, dữ liệu điểm đến OSM & Wikivoyage và dự toán chi phí minh bạch.
+            Chọn một hành trình gợi ý hoặc nhập địa danh bất kỳ tại Việt Nam.
           </p>
         </header>
       )}
 
       {/* Server Error Banner if any */}
-      {serverBannerError && (
-        <div
+      {serverBannerError && !edited && (
+        <div role="alert"
           style={{
             backgroundColor: 'var(--color-infeasible-bg)',
             border: '1px solid var(--color-infeasible-border)',
@@ -296,7 +281,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       {/* Preset Itinerary Shortcuts */}
       {variant === 'page' && (
         <div className="form-presets-bar">
-          <span className="form-presets-label">Gợi ý lộ trình:</span>
+          <span className="form-presets-label">Gợi ý</span>
           <button
             type="button"
             className="form-preset-btn"
@@ -316,17 +301,18 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             className="form-preset-btn"
             onClick={() => handleApplyPreset('one_way_custom')}
           >
-            TP.HCM &rarr; Cần Thơ (5N, Tự đặt giá)
+            TP.HCM &rarr; Cần Thơ (5N, tự đặt giá)
           </button>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className={variant === 'drawer' ? '' : 'card'} style={variant === 'drawer' ? {} : { padding: '36px' }}>
+      <div className="trip-layout">
+      <form ref={form} noValidate onChange={() => setEdited(true)} onSubmit={handleSubmit} className="trip-fields">
         <div className="form-grid">
           {/* Origin */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Điểm xuất phát *</label>
-            <input
+            <label htmlFor={prefix + '-origin'} className="form-label">Điểm xuất phát *</label>
+            <input id={prefix + '-origin'} aria-invalid={!!mergedErrors.origin}
               type="text"
               className={`form-input ${mergedErrors.origin ? 'has-error' : ''}`}
               placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh..."
@@ -337,13 +323,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 setOrigin(value);
               }}
             />
-            {mergedErrors.origin && <span className="form-error-msg">{mergedErrors.origin}</span>}
+            {mergedErrors.origin && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.origin}</span>}
           </div>
 
           {/* Destination */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Điểm đến du lịch *</label>
-            <input
+            <label htmlFor={prefix + '-destination'} className="form-label">Điểm đến du lịch *</label>
+            <input id={prefix + '-destination'} aria-invalid={!!mergedErrors.destination}
               type="text"
               className={`form-input ${mergedErrors.destination ? 'has-error' : ''}`}
               placeholder="Ví dụ: Ninh Bình, Cần Thơ, Sa Pa..."
@@ -354,7 +340,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 setDestination(value);
               }}
             />
-            {mergedErrors.destination && <span className="form-error-msg">{mergedErrors.destination}</span>}
+            {mergedErrors.destination && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.destination}</span>}
           </div>
 
           {/* Row 2: Days & Travelers — Rộng rãi, thoáng đãng, không bị chật chội */}
@@ -363,17 +349,18 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             <div className="chip-group">
               {[1, 2, 3, 4, 5].map((d) => (
                 <button
+                  aria-label={d + " ngày"}
                   key={d}
                   type="button"
                   className={`chip-option ${days === d ? 'is-active' : ''}`}
                   aria-pressed={days === d}
                   onClick={() => setDays(d)}
                 >
-                  {d}N
+                  {d}
                 </button>
               ))}
             </div>
-            {mergedErrors.days && <span className="form-error-msg">{mergedErrors.days}</span>}
+            {mergedErrors.days && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.days}</span>}
           </div>
 
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
@@ -397,7 +384,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 &#43;
               </button>
             </div>
-            {mergedErrors.travelers && <span className="form-error-msg">{mergedErrors.travelers}</span>}
+            {mergedErrors.travelers && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.travelers}</span>}
           </div>
 
           {/* Row 3: Trip Type & Budget */}
@@ -427,8 +414,8 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
           </div>
 
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
-            <input
+            <label htmlFor={prefix + '-budgetVnd'} className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
+            <input id={prefix + '-budgetVnd'} aria-invalid={!!mergedErrors.budget_vnd}
               type="number"
               step={100000}
               className={`form-input ${mergedErrors.budget_vnd ? 'has-error' : ''}`}
@@ -443,13 +430,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 Không có giá? Hệ thống sẽ ghi &ldquo;Chưa có dữ liệu&rdquo;, không mặc định bằng 0.
               </div>
             </div>
-            {mergedErrors.budget_vnd && <span className="form-error-msg">{mergedErrors.budget_vnd}</span>}
+            {mergedErrors.budget_vnd && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.budget_vnd}</span>}
           </div>
 
           {/* Intercity Transport */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Phương tiện liên tỉnh</label>
-            <select
+            <label htmlFor={prefix + '-intercityMode'} className="form-label">Phương tiện liên tỉnh</label>
+            <select id={prefix + '-intercityMode'}
               className="form-select"
               value={intercityMode}
               onChange={(e) => setIntercityMode(e.target.value as IntercityTransportMode)}
@@ -469,18 +456,18 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   type="text"
                   className={`form-input ${mergedErrors.intercity_label ? 'has-error' : ''}`}
                   placeholder="Nhập tên phương tiện liên tỉnh..."
-                  value={intercityLabel}
+                  aria-label="Phương tiện liên tỉnh khác" value={intercityLabel}
                   onChange={(e) => setIntercityLabel(e.target.value)}
                 />
-                {mergedErrors.intercity_label && <span className="form-error-msg">{mergedErrors.intercity_label}</span>}
+                {mergedErrors.intercity_label && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.intercity_label}</span>}
               </div>
             )}
           </div>
 
           {/* Local Transport */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Phương tiện tại điểm đến</label>
-            <select
+            <label htmlFor={prefix + '-localMode'} className="form-label">Phương tiện tại điểm đến</label>
+            <select id={prefix + '-localMode'}
               className="form-select"
               value={localMode}
               onChange={(e) => setLocalMode(e.target.value as LocalTransportMode)}
@@ -497,36 +484,39 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   type="text"
                   className={`form-input ${mergedErrors.local_label ? 'has-error' : ''}`}
                   placeholder="Nhập tên phương tiện tại chỗ..."
-                  value={localLabel}
+                  aria-label="Phương tiện nội vùng khác" value={localLabel}
                   onChange={(e) => setLocalLabel(e.target.value)}
                 />
-                {mergedErrors.local_label && <span className="form-error-msg">{mergedErrors.local_label}</span>}
+                {mergedErrors.local_label && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.local_label}</span>}
               </div>
             )}
           </div>
 
           {/* Interests */}
           <div className="form-field" style={{ gridColumn: 'span 12' }}>
-            <label className="form-label">Sở thích &amp; Trải nghiệm ưu tiên (chọn tối đa 5 thẻ)</label>
+            <label className="form-label">Sở thích (chọn tối đa 5)</label>
             <div className="tag-chips-wrap">
               {availableInterests.map((item) => (
-                <div
+                <button type="button"
+                  aria-pressed={selectedInterests.includes(item.tag)}
+                  disabled={!selectedInterests.includes(item.tag) && selectedInterests.length >= 5}
                   key={item.tag}
                   className={`tag-chip ${selectedInterests.includes(item.tag) ? 'active' : ''}`}
                   onClick={() => toggleInterest(item.tag)}
                 >
                   {item.label}
-                </div>
+                </button>
               ))}
             </div>
-            {mergedErrors.interests && <span className="form-error-msg">{mergedErrors.interests}</span>}
+            {mergedErrors.interests && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.interests}</span>}
           </div>
 
           {/* Advanced Accordion Toggle */}
-          <div className="form-field" style={{ gridColumn: 'span 12', marginTop: '12px' }}>
+          <div className="form-field advanced-toggle" style={{ gridColumn: 'span 12' }}>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
+              aria-expanded={showAdvanced}
               onClick={() => setShowAdvanced(!showAdvanced)}
               style={{
                 display: 'flex',
@@ -537,13 +527,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 padding: '6px 0',
               }}
             >
-              <span>{showAdvanced ? '▾ Thu gọn tùy chọn nâng cao' : '▸ Tùy chọn nâng cao (Khung giờ, giới hạn di chuyển, ngày khởi hành)'}</span>
+              <span>{showAdvanced ? '▾ Thu gọn tùy chọn nâng cao' : '▸ Tùy chọn nâng cao'}</span>
             </button>
           </div>
 
           {/* Advanced Section Body */}
           {showAdvanced && (
-            <div
+            <div className="extra"
               style={{
                 gridColumn: 'span 12',
                 backgroundColor: 'var(--color-paper-warm)',
@@ -557,8 +547,8 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             >
               {/* Day Window */}
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
-                <input
+                <label htmlFor={prefix + '-dayStart'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
+                <input id={prefix + '-dayStart'} aria-invalid={!!mergedErrors.day_window}
                   type="time"
                   className="form-input"
                   value={dayStart}
@@ -566,8 +556,8 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 />
               </div>
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ kết thúc ngày (HH:mm)</label>
-                <input
+                <label htmlFor={prefix + '-dayEnd'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ kết thúc ngày (HH:mm)</label>
+                <input id={prefix + '-dayEnd'} aria-invalid={!!mergedErrors.day_window}
                   type="time"
                   className="form-input"
                   value={dayEnd}
@@ -576,14 +566,14 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               </div>
               {mergedErrors.day_window && (
                 <div style={{ gridColumn: 'span 12' }}>
-                  <span className="form-error-msg">{mergedErrors.day_window}</span>
+                  <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.day_window}</span>
                 </div>
               )}
 
               {/* Travel Limits */}
               <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Di chuyển tối đa/ngày (phút)</label>
-                <input
+                <label htmlFor={prefix + '-maxDailyTravel'} className="form-label" style={{ fontSize: '0.8125rem' }}>Di chuyển tối đa/ngày (phút)</label>
+                <input id={prefix + '-maxDailyTravel'} aria-invalid={!!mergedErrors.max_daily_travel_minutes}
                   type="number"
                   min={30}
                   max={720}
@@ -591,12 +581,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   value={maxDailyTravel}
                   onChange={(e) => setMaxDailyTravel(parseInt(e.target.value) || 240)}
                 />
-                {mergedErrors.max_daily_travel_minutes && <span className="form-error-msg">{mergedErrors.max_daily_travel_minutes}</span>}
+                {mergedErrors.max_daily_travel_minutes && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.max_daily_travel_minutes}</span>}
               </div>
 
               <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Đệm chuyển chặng (phút)</label>
-                <input
+                <label htmlFor={prefix + '-transferBuffer'} className="form-label" style={{ fontSize: '0.8125rem' }}>Đệm chuyển chặng (phút)</label>
+                <input id={prefix + '-transferBuffer'} aria-invalid={!!mergedErrors.transfer_buffer_minutes}
                   type="number"
                   min={0}
                   max={60}
@@ -604,12 +594,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   value={transferBuffer}
                   onChange={(e) => setTransferBuffer(e.target.value === '' ? 15 : e.target.valueAsNumber)}
                 />
-                {mergedErrors.transfer_buffer_minutes && <span className="form-error-msg">{mergedErrors.transfer_buffer_minutes}</span>}
+                {mergedErrors.transfer_buffer_minutes && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.transfer_buffer_minutes}</span>}
               </div>
 
               <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Nghỉ ngơi tối thiểu/ngày (phút)</label>
-                <input
+                <label htmlFor={prefix + '-minBreak'} className="form-label" style={{ fontSize: '0.8125rem' }}>Nghỉ ngơi tối thiểu/ngày (phút)</label>
+                <input id={prefix + '-minBreak'} aria-invalid={!!mergedErrors.min_break_minutes_per_day}
                   type="number"
                   min={0}
                   max={180}
@@ -617,13 +607,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   value={minBreak}
                   onChange={(e) => setMinBreak(e.target.value === '' ? 60 : e.target.valueAsNumber)}
                 />
-                {mergedErrors.min_break_minutes_per_day && <span className="form-error-msg">{mergedErrors.min_break_minutes_per_day}</span>}
+                {mergedErrors.min_break_minutes_per_day && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.min_break_minutes_per_day}</span>}
               </div>
 
               {/* Cost Preferences */}
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Quy ước số người mỗi phòng (1–4)</label>
-                <input
+                <label htmlFor={prefix + '-roomPeople'} className="form-label" style={{ fontSize: '0.8125rem' }}>Quy ước số người mỗi phòng (1–4)</label>
+                <input id={prefix + '-roomPeople'} aria-invalid={!!mergedErrors.room_people}
                   type="number"
                   min={1}
                   max={4}
@@ -631,12 +621,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   value={roomPeople}
                   onChange={(e) => setRoomPeople(parseInt(e.target.value) || 2)}
                 />
-                {mergedErrors.room_people && <span className="form-error-msg">{mergedErrors.room_people}</span>}
+                {mergedErrors.room_people && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.room_people}</span>}
               </div>
 
               <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Số bữa ăn nhóm/ngày (1–3)</label>
-                <input
+                <label htmlFor={prefix + '-mealsPerDay'} className="form-label" style={{ fontSize: '0.8125rem' }}>Số bữa ăn nhóm/ngày (1–3)</label>
+                <input id={prefix + '-mealsPerDay'} aria-invalid={!!mergedErrors.meals_per_person_per_day}
                   type="number"
                   min={1}
                   max={3}
@@ -644,13 +634,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   value={mealsPerDay}
                   onChange={(e) => setMealsPerDay(parseInt(e.target.value) || 3)}
                 />
-                {mergedErrors.meals_per_person_per_day && <span className="form-error-msg">{mergedErrors.meals_per_person_per_day}</span>}
+                {mergedErrors.meals_per_person_per_day && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.meals_per_person_per_day}</span>}
               </div>
 
               {/* Start Date */}
               <div style={{ gridColumn: 'span 12' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Ngày khởi hành (tùy chọn)</label>
-                <input
+                <label htmlFor={prefix + '-startDate'} className="form-label" style={{ fontSize: '0.8125rem' }}>Ngày khởi hành (tùy chọn)</label>
+                <input id={prefix + '-startDate'} aria-invalid={!!mergedErrors.start_date}
                   type="date"
                   className="form-input"
                   value={startDate}
@@ -659,7 +649,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '2px', display: 'block' }}>
                   Để trống để lập lịch tương đối theo Ngày 1, Ngày 2...
                 </span>
-                {mergedErrors.start_date && <span className="form-error-msg">{mergedErrors.start_date}</span>}
+                {mergedErrors.start_date && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.start_date}</span>}
                 {clientWarnings.start_date && (
                   <span style={{ fontSize: '0.75rem', color: 'var(--color-unverified-ink)', display: 'block', marginTop: '2px' }}>
                     {clientWarnings.start_date}
@@ -695,7 +685,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                         type="number"
                         placeholder="Từ (VND)"
                         className="form-input"
-                        value={foodLower}
+                        aria-label="Giá bữa ăn thấp nhất" value={foodLower}
                         onChange={(e) => setFoodLower(parseInt(e.target.value) || 0)}
                       />
                       <span>&rarr;</span>
@@ -703,7 +693,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                         type="number"
                         placeholder="Đến (VND)"
                         className="form-input"
-                        value={foodUpper}
+                        aria-label="Giá bữa ăn cao nhất" value={foodUpper}
                         onChange={(e) => setFoodUpper(parseInt(e.target.value) || 0)}
                       />
                     </div>
@@ -712,10 +702,10 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                       placeholder="Ghi chú giả định (ví dụ: Suất ăn cơm niêu đặc sản)"
                       className="form-input"
                       style={{ marginTop: '6px' }}
-                      value={foodNote}
+                      aria-label="Căn cứ giá ăn uống" value={foodNote}
                       onChange={(e) => setFoodNote(e.target.value)}
                     />
-                    {mergedErrors.price_food && <span className="form-error-msg">{mergedErrors.price_food}</span>}
+                    {mergedErrors.price_food && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.price_food}</span>}
                   </div>
 
                   {/* Stay */}
@@ -726,7 +716,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                         type="number"
                         placeholder="Từ (VND)"
                         className="form-input"
-                        value={stayLower}
+                        aria-label="Giá phòng thấp nhất" value={stayLower}
                         onChange={(e) => setStayLower(parseInt(e.target.value) || 0)}
                       />
                       <span>&rarr;</span>
@@ -734,7 +724,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                         type="number"
                         placeholder="Đến (VND)"
                         className="form-input"
-                        value={stayUpper}
+                        aria-label="Giá phòng cao nhất" value={stayUpper}
                         onChange={(e) => setStayUpper(parseInt(e.target.value) || 0)}
                       />
                     </div>
@@ -743,10 +733,10 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                       placeholder="Ghi chú giả định (ví dụ: Khách sạn 3 sao gần trung tâm)"
                       className="form-input"
                       style={{ marginTop: '6px' }}
-                      value={stayNote}
+                      aria-label="Căn cứ giá phòng" value={stayNote}
                       onChange={(e) => setStayNote(e.target.value)}
                     />
-                    {mergedErrors.price_stay && <span className="form-error-msg">{mergedErrors.price_stay}</span>}
+                    {mergedErrors.price_stay && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.price_stay}</span>}
                   </div>
                 </div>
               )}
@@ -755,7 +745,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
         </div>
 
         {/* Submit Action */}
-        <div style={{ marginTop: '32px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px' }}>
+        <div className="form-submit">
           {variant === 'drawer' && onCancel && (
             <button
               type="button"
@@ -773,11 +763,24 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             style={{ padding: '12px 28px', fontSize: '0.9375rem' }}
             disabled={isLoading || retryAfterSeconds > 0}
           >
-            {isLoading ? 'Đang điều phối Agents...' : variant === 'drawer' ? 'Tính toán lại' : 'Lập Kế Hoạch Chuyến Đi'}
+            {isLoading ? 'Đang lập lịch…' : variant === 'drawer' ? 'Tính toán lại' : 'Lập kế hoạch chuyến đi'}
           </button>
           {retryAfterSeconds > 0 && <span role="status">Thời gian chờ thử lại: {retryAfterSeconds} giây</span>}
         </div>
       </form>
+      {variant === 'page' && (
+        <aside className="trip-summary" aria-label="Tóm tắt chuyến đi">
+          <h2>{origin.trim() || 'Điểm đi'} → {destination.trim() || 'Điểm đến'}</h2>
+          <p>{tripType === 'round_trip' ? 'Khứ hồi' : 'Một chiều'} · {days} ngày · {travelers} người</p>
+          <dl>
+            <div><dt>Khung giờ</dt><dd>{dayStart} – {dayEnd}</dd></div>
+            <div><dt>Ngân sách nhóm</dt><dd>{budgetVnd > 0 ? budgetVnd.toLocaleString('vi-VN') + ' ₫' : 'Chưa nhập'}</dd></div>
+            <div><dt>Bình quân mỗi người</dt><dd>{budgetVnd > 0 ? Math.floor(budgetVnd / travelers).toLocaleString('vi-VN') + ' ₫' : '—'}</dd></div>
+          </dl>
+          <p>Chi phí còn thiếu sẽ được ghi riêng. Bạn có thể thêm giá ăn uống và lưu trú trong phần tùy chọn nâng cao.</p>
+        </aside>
+      )}
+      </div>
     </div>
   );
 };

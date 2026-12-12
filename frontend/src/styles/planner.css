@@ -1,0 +1,62 @@
+.trip-form--page { max-width: 1120px; margin: 16px auto; }
+.trip-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+.trip-form--drawer .trip-layout { display: block; }
+.trip-fields, .trip-summary { background: white; border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+.trip-fields { min-width: 0; }
+.trip-summary { position: sticky; top: 88px; }
+.trip-summary h2 { overflow-wrap: anywhere; line-height: 1.4; font-weight: 600; }
+.trip-summary p { color: var(--ink-muted); margin-top: 12px; font-size: 14px; line-height: 1.6; }
+.trip-summary dl { margin: 20px 0; padding: 8px 0; border-block: 1px solid var(--line); }
+.trip-summary dl div { display: flex; justify-content: space-between; font-size: 14px; padding: 8px 0; gap: 8px; flex-wrap: wrap; }
+.trip-summary dd { color: var(--primary-ink); font-weight: 600; overflow-wrap: anywhere; }
+.trip-form .form-hero-header { padding: 0; border: none; margin-bottom: 20px; }
+.trip-form .form-title { font-weight: 600; letter-spacing: -.02em; }
+.trip-form .form-preset-btn, .trip-form .tag-chip { border-radius: 8px; min-height: 44px; box-shadow: none; }
+.trip-form .tag-chip.active { background: var(--primary-soft); color: var(--primary-ink); border-color: var(--primary); box-shadow: none; }
+.trip-form .form-grid { grid-template-columns: repeat(12,minmax(0,1fr)); gap: 24px 20px; }
+.trip-form .form-grid > *, .extra > *, .trip-fields input, .trip-fields select { min-width: 0; }
+.trip-form .form-field { gap: 8px; }
+.trip-form .form-label { font-size: 14px; }
+.trip-form .form-input, .trip-form .form-select, .trip-form .stepper output {
+  border: 1px solid var(--line-strong); border-radius: 8px; background: white; min-height: 44px; font-size: 15px;
+}
+.trip-form [aria-invalid=true] { border-color: #ad312c; }
+.trip-form .form-input:focus, .trip-form .form-select:focus { box-shadow: 0 0 0 3px var(--primary-soft); border-color: var(--primary); }
+.trip-form .advanced-toggle { border-block: 1px solid var(--line); }
+.trip-form .advanced-toggle button { min-height: 48px; justify-content: flex-start; font-size: 14px; }
+.trip-form .segmented-option, .trip-form .stepper button { min-height: 44px; }
+.form-submit { display: flex; margin-top: 24px; gap: 12px; justify-content: end; }
+.form-submit button { min-height: 48px; box-shadow: none; border-radius: 8px; }
+.trip-form--drawer .trip-fields { border: none; padding: 0; }
+.trip-form--drawer .extra > * { grid-column: 1/-1 !important; }
+.trip-dialog { color: var(--ink); width: min(540px, 96vw); margin: auto; max-height: 94dvh; padding: 0; border: none; background: white; border-radius: 16px; }
+.trip-dialog::backdrop { background: #071f1a70; }
+body:has(.trip-dialog[open]) { overflow: hidden; }
+.trip-dialog.modal { display: block; height: 100dvh; max-height: 100dvh; margin-right: 0; border-radius: 0; width: min(100%, 508px); overflow-y: auto; }
+.trip-dialog > header { display: flex; align-items: center; justify-content: space-between; padding: 12px 24px; position: sticky; top: 0; background: white; z-index: 2; border-bottom: 1px solid var(--line); }
+.trip-dialog h2 { font-weight: 600; font-size: 20px; }
+.trip-dialog header button { display: grid; place-items: center; background: transparent; border: none; min-width: 44px; height: 44px; }
+.dialog-body { padding: 24px; overflow-wrap: anywhere; }
+.dialog-body > p { color: var(--ink-muted); margin-bottom: 24px; }
+.place-dialog label { display: flex; align-items: center; gap: 12px; padding: 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; min-height: 48px; }
+.place-dialog label:has(:checked) { background: var(--primary-soft); border-color: var(--primary); }
+.place-dialog input { accent-color: var(--primary); width: 18px; height: 18px; }
+.trip-dialog .form-submit { position: sticky; bottom: -1px; padding: 16px 0; background: white; }
+@media(max-width: 1000px) {
+  .trip-layout { grid-template-columns: 1fr; }
+  .trip-summary { position: static; }
+}
+@media(max-width: 700px) {
+  .trip-form .form-grid > *, .trip-form .extra > * { grid-column: 1/-1 !important; }
+  .trip-form .form-grid { gap: 20px; }
+  .trip-fields, .trip-summary, .dialog-body { padding: 16px; }
+  .trip-form .extra { padding: 12px !important; grid-template-columns: minmax(0,1fr) !important; }
+  .trip-form .form-presets-bar { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }
+  .form-presets-bar > * { flex-shrink: 0; }
+  .trip-form .form-title { font-size: 26px; }
+  .trip-form .form-input, .trip-form .form-select { font-size: 16px; }
+  .trip-form .chip-group { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px; }
+  .form-submit { flex-wrap: wrap-reverse; }
+  .form-submit button { flex: 1 0 auto; padding-inline: 16px !important; }
+  .trip-dialog > header { padding: 12px 16px; }
+}

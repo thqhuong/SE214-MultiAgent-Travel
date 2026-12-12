@@ -13,6 +13,7 @@ import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
 
 import { LandingPage } from './components/LandingPage';
 import './styles/travel.css';
+import './styles/planner.css';
 
 const route = () => new URLSearchParams(location.search).get('view') === 'planner' ? 'FORM' : 'LANDING';
 const devTools = new URLSearchParams(location.search).get('devtools') === '1';
@@ -138,9 +139,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (dataSourceMode === 'backend' && viewMode !== 'LANDING') {
       planService.setUseMock(false);
-      checkBackendStatus();
+      const check = window.setTimeout(checkBackendStatus, 0);
+      return () => {
+        clearTimeout(check);
+        healthCheckControllerRef.current?.abort();
+      };
     }
-    return () => healthCheckControllerRef.current?.abort();
   }, [dataSourceMode, viewMode === 'LANDING']);
 
   const handleDataSourceModeChange = (mode: 'backend' | 'mock') => {
