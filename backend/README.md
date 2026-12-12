@@ -101,6 +101,8 @@ Kiểm tra quota miễn phí còn lại trước khi chạy. Script đo thời g
 
 Mỗi lượt cần HTTP 200, `data_mode=live`, tối đa 32 lần gọi HTTP ra ngoài, 1–5 lần gọi model và tối đa 16.000 token. Mỗi lượt warm có giới hạn 90 giây. Khi gặp HTTP 429 hoặc `PROVIDER_QUOTA_EXHAUSTED`, script dừng và lưu các lượt đã đo. Mã thoát 1 báo có kiểm tra lỗi, kể cả ở lần đầu. Xem cả `status` và `feasibility` khi đánh giá kết quả Ba Tơ.
 
+Script kiểm tra nguồn ORS live, thời điểm truy xuất và thông tin ghi công trong `ors_sources`. Nếu API trả HTTP 200 kèm `MODEL_UNAVAILABLE`, hệ thống đã dùng phương án dự phòng. Script ghi lỗi và dừng để kiểm tra quota trước khi thử lại.
+
 Ghi số liệu cold/warm, giới hạn quota và lỗi từ `live_smoke_render.json` và `live_smoke_render.md` vào SCRUM-34 cho V-02/V-03. Giữ riêng kết quả live smoke với benchmark 120 lượt. Nguyễn Huy gửi URL gốc Render cho Quang Huy, nhận lại URL gốc Pages để cấu hình CORS và kiểm thử từ trình duyệt. Chỉ nhập key trực tiếp trên Render.
 
 ## Benchmark CLI 120 lượt (`SCRUM-41`, manifest `v1.1-s4-unconfounded`)

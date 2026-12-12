@@ -42,6 +42,15 @@ def mock_backend(request):
         json={
             "data_mode": "live",
             "resource_usage": LIMITS,
+            "sources": [
+                {
+                    "provider": "openrouteservice",
+                    "kind": "geocoding",
+                    "provenance_mode": "live",
+                    "retrieved_at": "2026-12-12T09:00:00Z",
+                    "attribution": "ORS fixture",
+                }
+            ],
             "status": "partial",
             "feasibility": "unverified",
         },
@@ -105,6 +114,33 @@ def test_capability_failure_prevents_plan_requests(live_smoke):
     assert "HTTP 503" in live_smoke.markdown(report)
 
 
+def test_model_fallback_is_not_live_success_even_on_http_200(live_smoke):
+    def respond(request):
+        reply = mock_backend(request)
+        if request.method == "POST":
+            body = reply.json()
+            body["warnings"] = [{"code": "MODEL_UNAVAILABLE"}]
+            return httpx.Response(200, json=body)
+        return reply
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        report = live_smoke.collect_report(client, BASE, ["bac", "trung"])
+    assert len(report["plans"]) == 1
+    assert report["plans"][0]["problems"]
+    assert "MODEL_UNAVAILABLE" in live_smoke.markdown(report)
+
+
+def test_snapshot_does_not_prove_live_ors(live_smoke):
+    def respond(request):
+        body = mock_backend(request).json()
+        body["sources"][0]["provenance_mode"] = "snapshot"
+        return httpx.Response(200, json=body)
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        result = live_smoke.run_plan(client, BASE, "bac", "warm")
+    assert any("openrouteservice" in problem for problem in result.problems)
+
+
 def test_missing_and_excessive_counters_and_warm_timeout(live_smoke, monkeypatch):
     def respond(request):
         return httpx.Response(
@@ -126,8 +162,10 @@ def test_missing_and_excessive_counters_and_warm_timeout(live_smoke, monkeypatch
     assert any("warm request" in problem for problem in result.problems)
 
     def missing(request):
-        return httpx.Response(200, json={"data_mode": "live", "resource_usage": {}})
+        body = mock_backend(request).json()
+        body["resource_usage"] = {}
+        return httpx.Response(200, json=body)
 
     with httpx.Client(transport=httpx.MockTransport(missing)) as client:
         result = live_smoke.run_plan(client, BASE, "bac", "cold")
-    assert len(result.problems) == 3
+    assert set(result.problems) == {f"missing or invalid {key}" for key in LIMITS}

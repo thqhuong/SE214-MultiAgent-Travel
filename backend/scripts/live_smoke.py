@@ -126,7 +126,7 @@ class PlanResult:
     error_code: str | None = None
     resource_usage: dict = field(default_factory=dict)
     warning_codes: list[str] = field(default_factory=list)
-    source_modes: list[str] = field(default_factory=list)
+    ors_sources: list[dict] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
 
 
@@ -205,16 +205,27 @@ def run_plan(client: httpx.Client, base: str, region: str, phase: str) -> PlanRe
     result.data_mode = body.get("data_mode")
     result.status = body.get("status")
     result.feasibility = body.get("feasibility")
-    result.warning_codes = [
-        w["code"] for w in body.get("warnings") or [] if isinstance(w, dict) and w.get("code")
-    ]
-    result.source_modes = sorted(
-        {
-            s["provenance_mode"]
-            for s in body.get("sources") or []
-            if isinstance(s, dict) and isinstance(s.get("provenance_mode"), str)
-        }
-    )
+    warnings = body.get("warnings")
+    if isinstance(warnings, list):
+        result.warning_codes = [
+            w["code"] for w in warnings if isinstance(w, dict) and isinstance(w.get("code"), str)
+        ]
+    # A quota error can become a successful heuristic response in CoordinatorV2.
+    if "MODEL_UNAVAILABLE" in result.warning_codes:
+        result.problems.append("MODEL_UNAVAILABLE: heuristic fallback")
+    sources = body.get("sources")
+    if isinstance(sources, list):
+        result.ors_sources = [
+            {key: s.get(key) for key in ("kind", "retrieved_at", "source_updated_at", "attribution")}
+            for s in sources
+            if isinstance(s, dict)
+            and s.get("provider") == "openrouteservice"
+            and s.get("provenance_mode") == "live"
+        ]
+    if not result.ors_sources or any(
+        not s["retrieved_at"] or not s["attribution"] for s in result.ors_sources
+    ):
+        result.problems.append("missing live openrouteservice evidence")
     if result.data_mode != "live":
         result.problems.append(f"data_mode={result.data_mode!r}")
     for name, minimum, maximum in (
@@ -262,6 +273,9 @@ def collect_report(client: httpx.Client, base: str, regions: list[str]) -> dict:
             report["plans"].append(asdict(result))
             if result.http_status == 429 or result.error_code == "PROVIDER_QUOTA_EXHAUSTED":
                 report["problems"].append("Dừng kiểm thử do giới hạn tần suất hoặc quota.")
+                break
+            if "MODEL_UNAVAILABLE" in result.warning_codes:
+                report["problems"].append("Dừng để kiểm tra trạng thái và quota Gemini.")
                 break
             if phase == "cold":
                 stage = "warm /healthz"
