@@ -186,9 +186,7 @@ export const App: React.FC = () => {
     }
 
     const reqToUse = scenario === 'complete_feasible_2d2p' ? mockFixtures.requests.roundTrip2d2p : currentRequest;
-    if (scenario === 'complete_feasible_2d2p') {
-      setCurrentRequest(mockFixtures.requests.roundTrip2d2p);
-    }
+
 
     // Cancel any previous in-flight request
     const seq = ++requestSeqRef.current;
@@ -201,6 +199,7 @@ export const App: React.FC = () => {
       try {
         const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
         if (seq !== requestSeqRef.current) return;
+        setCurrentRequest(reqToUse);
         setCurrentPlan(res);
         setIsRecalculating(false);
       } catch (err: any) {
@@ -227,6 +226,7 @@ export const App: React.FC = () => {
       try {
         const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
         if (seq !== requestSeqRef.current) return;
+        setCurrentRequest(reqToUse);
         setCurrentPlan(res);
         setViewMode('RESULT');
       } catch (err: any) {
@@ -286,12 +286,12 @@ export const App: React.FC = () => {
       let errorMsg = err.data?.error?.message;
       if (!errorMsg) {
         if (err.status === 0 || !navigator.onLine) {
-          errorMsg = 'Không thể kết nối tới Backend (/api/v2). Vui lòng đảm bảo server backend đang chạy (uvicorn app.main:app --port 8000) hoặc bấm nút chuyển chế độ \"Dữ liệu mẫu\" trên thanh Navbar.';
+          errorMsg = 'Chưa kết nối được máy chủ. Kiểm tra mạng rồi gửi lại yêu cầu.';
         } else {
           errorMsg = `Lỗi máy chủ (${err.status || 500}): Đã xảy ra sự cố khi gọi API tạo lịch trình.`;
         }
       }
-      setServerBannerError(errorMsg);
+      setServerBannerError(err.status ? errorMsg + ' (' + err.status + ')' : errorMsg);
       if (err.status === 429 && err.data?.error?.code === 'REQUEST_LIMIT_REACHED') {
         const seconds = err.retryAfterSeconds ?? 30;
         setRetrySeconds(seconds);
@@ -312,10 +312,12 @@ export const App: React.FC = () => {
    * Handle recalculation (Replan) with 100% retention of previous plan on failure
    */
   const handleReplan = async (updatedRequest: PlanRequest, scenario = currentScenario) => {
-    setIsEditDrawerOpen(false); // Close drawer smoothly
+    if (dataSourceMode === 'backend' && Date.now() < retryUntil) return;
+    setIsEditDrawerOpen(false);
     setDisambiguation(null);
     setIsRecalculating(true);
     setReplanErrorEnvelope(null);
+    window.scrollTo(0, 0);
     retryRequestRef.current = updatedRequest;
 
     const seq = ++requestSeqRef.current;
@@ -337,8 +339,11 @@ export const App: React.FC = () => {
       setIsRecalculating(false);
       if (err.name === 'AbortError') return;
 
-      if (err.status === 422) {
-        showDisambiguation(err.data, updatedRequest, true);
+      if (err.status === 422 && showDisambiguation(err.data, updatedRequest, true)) return;
+      if (dataSourceMode === 'backend' && err.status === 429) {
+        const seconds = err.retryAfterSeconds ?? 30;
+        setRetrySeconds(seconds);
+        setRetryUntil(Date.now() + seconds * 1000);
       }
 
       // Per Thu An UX invariant: Retain 100% of previous result, display banner with Retry & Dismiss!
@@ -489,7 +494,6 @@ export const App: React.FC = () => {
             origin={currentRequest.origin.query}
             destination={currentRequest.destination.query}
             days={currentRequest.days}
-            hasPreviousPlan={!!currentPlan}
             dataSourceMode={dataSourceMode}
             onCancel={handleCancelLoading}
           />
@@ -501,7 +505,6 @@ export const App: React.FC = () => {
             {/* If recalculation error occurred, display floating banner keeping previous result */}
             {replanErrorEnvelope && (
               <ErrorAlertView
-                variant="banner"
                 envelope={replanErrorEnvelope}
                 onRetry={() => handleReplan(retryRequestRef.current || currentRequest)}
                 onDismiss={() => {
@@ -515,6 +518,7 @@ export const App: React.FC = () => {
             <ReplanControlBar
               currentRequest={currentRequest}
               isRecalculating={isRecalculating}
+              retrySeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
               onApplyReplan={handleReplan}
               onOpenDrawer={() => setIsEditDrawerOpen(true)}
               onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
@@ -526,7 +530,7 @@ export const App: React.FC = () => {
               request={currentRequest}
               onEditCriteria={() => setIsEditDrawerOpen(true)}
               onExport={handleExport}
-              onQuickReplan={handleReplan}
+              onQuickReplan={retrySeconds ? undefined : handleReplan}
               isRecalculating={isRecalculating}
               isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
             />
