@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
+import { ItineraryMap2D } from './ItineraryMap2D';
 import {
   Info,
   Clock,
@@ -15,6 +16,8 @@ import {
   ChevronRight,
   Download,
   TriangleAlert,
+  Map as MapIcon,
+  List,
 } from 'lucide-react';
 
 const COST_LABELS: Record<string, string> = {
@@ -393,7 +396,18 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   ];
   const defaultDay = plan.days?.[0]?.day_number ?? 1;
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
+  const [viewMode, setViewMode] = useState<'visual2d' | 'list'>('visual2d');
   const [showSourcesDetails, setShowSourcesDetails] = useState<boolean>(false);
+  const [hoveredStopId, setHoveredStopId] = useState<string | null>(null);
+  const [hoveredLegId, setHoveredLegId] = useState<string | null>(null);
+  const [mapActiveStopId, setMapActiveStopId] = useState<string | null>(null);
+
+  const handleSelectDay = (dayNum: number) => {
+    setActiveDayNumber(dayNum);
+    setHoveredStopId(null);
+    setHoveredLegId(null);
+    setMapActiveStopId(null);
+  };
 
   const activeDay = plan.days?.find((d) => d.day_number === activeDayNumber) || plan.days?.[0];
 
@@ -456,8 +470,224 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
     ? 'Dữ liệu thiếu một phần (Partial)'
     : 'Không tìm thấy dữ liệu';
 
+  const budgetLedgerCard = (
+    <div className="sidebar">
+      <h2 className="sidebar__title">Bản Kê Chi Phí Toàn Nhóm</h2>
+      <p className="sidebar__sub">
+        Định mức {request.travelers} người &middot; {request.days} ngày
+      </p>
+
+      {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
+      <section className="total">
+        <div className="total__head">
+          <span className="total__label">Dự toán chi phí</span>
+          {plan.budget?.within_budget === false ? (
+            <span className="chip chip--danger">⚠️ Vượt ngân sách</span>
+          ) : plan.budget?.within_budget === true ? (
+            <span className="chip chip--ok">✓ Trong ngân sách</span>
+          ) : (
+            <span className="chip chip--warn">Chưa đủ dữ liệu</span>
+          )}
+        </div>
+
+        <div className="total__value money">
+          {formatRange(plan.budget?.total_range_vnd)}
+        </div>
+
+        <div className="total__note">
+          <span>Ngân sách nhóm: <strong>{formatVnd(request.budget_vnd)}</strong></span>
+          {!plan.budget?.total_range_vnd && plan.budget?.items.some(item => item.amount_range_vnd != null) && (
+            <span>Tạm tính các khoản đã biết: {formatRange(plan.budget.known_subtotal_range_vnd)}</span>
+          )}
+        </div>
+      </section>
+
+      {/* Over-budget detailed alert box */}
+      {plan.budget?.within_budget === false && (
+        <div
+          style={{
+            marginTop: '12px',
+            padding: '10px 14px',
+            borderRadius: 'var(--radius-sm)',
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+            color: '#991B1B',
+            fontSize: '13px',
+          }}
+        >
+          <strong>⚠️ Cảnh báo chi phí:</strong> Tổng dự toán cận trên (
+          {formatVnd(plan.budget?.total_range_vnd?.upper ?? plan.budget?.known_subtotal_range_vnd?.upper)}) đã vượt quá ngân sách{' '}
+          {formatVnd(request.budget_vnd)} do nhóm thiết lập.
+        </div>
+      )}
+
+      {/* Missing cost items alert box (Single unified warning area) */}
+      {plan.budget?.items.length > 0 && plan.budget.missing_cost_ids.length > 0 && (
+        <div className="alert-missing">
+          <strong>
+            <TriangleAlert size={15} />
+            Còn thiếu {plan.budget.missing_cost_ids.length} khoản chi phí bắt buộc:
+          </strong>
+          <ul>
+            {plan.budget.missing_cost_ids.map((id) => {
+              const missingItem = plan.budget?.items?.find((it) => it.cost_id === id);
+              return (
+                <li key={id}>
+                  {costLabel(id, missingItem)}: <em>Chưa có giá niêm yết</em>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
+      {/* Itemized Expenses List */}
+      <div className="cost-list">
+        {plan.budget?.items?.map((item) => {
+          const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
+          const isNotApplicable = item.evidence_level === 'not_applicable' || item.quantity === 0;
+          const unit = COST_UNITS[item.unit];
+          const unitLabel = unit?.quantity ?? item.unit;
+          const quantityLabel = item.quantity != null && (unit || !/^\d/.test(unitLabel))
+            ? `${item.quantity.toLocaleString('vi-VN')} ${unitLabel}`
+            : unitLabel;
+
+          return (
+            <div key={item.cost_id} className="cost-row">
+              <div style={{ minWidth: 0, flex: 1, paddingRight: '8px' }}>
+                <div
+                  className="cost-row__name"
+                  style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
+                >
+                  {costLabel(item.cost_id, item)}
+                </div>
+                <span className="cost-row__sub">
+                  {quantityLabel}
+                  {unit && item.unit_price_range_vnd && !isUnavailable && !isNotApplicable && (
+                    <> · {formatRange(item.unit_price_range_vnd)}/{unit.price}</>
+                  )}
+                </span>
+              </div>
+
+              <div className="cost-row__price">
+                {isUnavailable ? (
+                  <span className="chip--muted">
+                    Chưa có dữ liệu
+                  </span>
+                ) : isNotApplicable ? (
+                  <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
+                    Không áp dụng (0đ)
+                  </span>
+                ) : (
+                  formatRange(item.amount_range_vnd)
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 10. Validation & Audit Verification Box (PlanValidator) */}
+      <div className="validator">
+        <div className="validator__head">
+          <h3>Kết quả kiểm định</h3>
+          <small>PlanValidator</small>
+        </div>
+
+        <div className="check">
+          {plan.budget?.within_budget === true ? (
+            <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
+          ) : (
+            <CircleAlert size={18} style={{ color: 'var(--accent)' }} />
+          )}
+          <div>
+            <b>Ngân sách nhóm:</b>{' '}
+            <span>
+              {plan.budget?.within_budget === true
+                ? 'Thỏa mãn hạn mức ngân sách'
+                : plan.budget?.within_budget === false
+                ? 'Cần điều chỉnh thêm ngân sách'
+                : 'Chưa đủ căn cứ chi phí'}
+            </span>
+          </div>
+        </div>
+
+        {findings.length > 0 ? (
+          <ul className="finding-list">
+            {findings.map((finding, index) => (
+              <li key={`${finding.code}-${index}`}>
+                <strong>{finding.message}</strong>
+                <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Kết quả không ghi nhận vấn đề kiểm định cụ thể.</p>
+        )}
+
+        {/* Toggle Sources & Assumptions Details */}
+        <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
+          <button
+            type="button"
+            className="validator__toggle"
+            aria-expanded={showSourcesDetails}
+            onClick={() => setShowSourcesDetails(!showSourcesDetails)}
+          >
+            <ChevronRight
+              size={15}
+              style={{
+                transform: showSourcesDetails ? 'rotate(90deg)' : 'none',
+                transition: 'transform var(--t)',
+              }}
+            />
+            <span>{showSourcesDetails ? 'Thu gọn căn cứ & giả định' : 'Xem căn cứ nguồn & giả định'}</span>
+          </button>
+
+          {showSourcesDetails && (
+            <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
+              {plan.assumptions && plan.assumptions.length > 0 && (
+                <div style={{ marginBottom: '8px' }}>
+                  <strong style={{ color: 'var(--ink)' }}>Giả định tính toán:</strong>
+                  <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                    {plan.assumptions.map((a) => (
+                      <li key={a.assumption_id} style={{ marginTop: '2px' }}>
+                        {a.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {plan.sources && plan.sources.length > 0 && (
+                <div>
+                  <strong style={{ color: 'var(--ink)' }}>Nguồn tham chiếu:</strong>
+                  <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                    {plan.sources.map((s) => (
+                      <li key={s.id} style={{ marginTop: '2px' }}>
+                        {s.attribution || s.provider} {s.url ? `(${s.url})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Export Action */}
+      <button className="btn-export" onClick={onExport} type="button">
+        <Download size={16} />
+        <span>Xuất hồ sơ hành trình (JSON)</span>
+      </button>
+    </div>
+  );
+
   return (
-    <div className="plan-result" aria-busy={isRecalculating}>
+    <div
+      className={`plan-result ${viewMode === 'visual2d' ? 'plan-result--visual-2d' : ''}`}
+      aria-busy={isRecalculating}
+    >
       {/* 5. Banner Dữ liệu mẫu (Fixture) */}
       {plan.data_mode === 'fixture' && (
         <aside className="fixture-note">
@@ -508,8 +738,34 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         </div>
       </section>
 
-      {/* Main Grid: Timeline on Left (1fr), Budget Dossier on Right (380px) */}
-      <div className="layout">
+      {/* Thanh chọn chế độ hiển thị kết quả */}
+      <div className="result-view-switcher" role="tablist" aria-label="Chế độ hiển thị lịch trình">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'visual2d'}
+          data-testid="view-mode-visual2d"
+          className={`result-view-tab ${viewMode === 'visual2d' ? 'is-active' : ''}`}
+          onClick={() => setViewMode('visual2d')}
+        >
+          <MapIcon size={15} aria-hidden="true" />
+          Xem lịch trình 2D trực quan
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'list'}
+          data-testid="view-mode-list"
+          className={`result-view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
+          onClick={() => setViewMode('list')}
+        >
+          <List size={15} aria-hidden="true" />
+          Xem dạng danh sách
+        </button>
+      </div>
+
+      {/* Main Grid: 50/50 trong chế độ Bản đồ 2D, hoặc (1fr | 380px) trong chế độ Danh sách */}
+      <div className={`layout ${viewMode === 'visual2d' ? 'layout--visual-2d' : ''}`}>
         {/* LEFT COLUMN: Trip Overview, Day Selector & Timeline */}
         <section style={{ minWidth: 0 }}>
           {/* Tóm tắt phương tiện, điểm đón/trả & hướng dẫn lịch trình */}
@@ -577,7 +833,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                   type="button"
                   aria-pressed={activeDay?.day_number === day.day_number}
                   className={`day-tab ${activeDay?.day_number === day.day_number ? 'is-active' : ''}`}
-                  onClick={() => setActiveDayNumber(day.day_number)}
+                  onClick={() => handleSelectDay(day.day_number)}
                 >
                   Ngày {day.day_number}
                   {` · ${title}`}
@@ -664,9 +920,20 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                       connectingLeg.buffer_minutes === 0
                   );
 
+                  const isStopHighlighted = (hoveredStopId ?? mapActiveStopId) === stop.stop_id;
+
                   return (
                     <React.Fragment key={stop.stop_id}>
-                      <li className="tl-item" data-type={stopType}>
+                      <li
+                        className={`tl-item${isStopHighlighted ? ' is-map-highlighted' : ''}`}
+                        data-type={stopType}
+                        onMouseEnter={() => {
+                          setHoveredLegId(null);
+                          setHoveredStopId(stop.stop_id);
+                        }}
+                        onMouseLeave={() => setHoveredStopId(null)}
+                        onClick={() => setHoveredStopId(stop.stop_id)}
+                      >
                         {/* Cột 1: Giờ */}
                         <div className={`tl-time ${isEstimatedClock ? 'tl-time--estimated' : ''}`}>
                           <strong>
@@ -772,7 +1039,14 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
                       {/* Đoạn di chuyển kết nối (Leg) */}
                       {connectingLeg && !isLastStop && (
-                        <li className="tl-move">
+                        <li
+                          className={`tl-move${hoveredLegId === connectingLeg.leg_id ? ' is-map-highlighted' : ''}`}
+                          onMouseEnter={() => {
+                            setHoveredStopId(null);
+                            setHoveredLegId(connectingLeg.leg_id);
+                          }}
+                          onMouseLeave={() => setHoveredLegId(null)}
+                        >
                           <div className="tl-time" />
                           <div className="tl-rail tl-rail--dashed" />
                           <div className="tl-move__body">
@@ -874,6 +1148,12 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               </button>
             </div>
           )}
+          {viewMode === 'visual2d' && (
+            <div className="visual-left-budget">
+              {budgetLedgerCard}
+            </div>
+          )}
+
           <section className="citations" aria-labelledby="citation-heading">
             <h2 id="citation-heading">Trích dẫn hướng dẫn du lịch</h2>
             {plan.rag_citations?.length ? (
@@ -895,219 +1175,25 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </section>
         </section>
 
-        {/* 9. RIGHT COLUMN: Group Budget Ledger & Verification Audit */}
-        <aside style={{ minWidth: 0 }}>
-          <div className="sidebar">
-            <h2 className="sidebar__title">Bản Kê Chi Phí Toàn Nhóm</h2>
-            <p className="sidebar__sub">
-              Định mức {request.travelers} người &middot; {request.days} ngày
-            </p>
-
-            {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
-            <section className="total">
-              <div className="total__head">
-                <span className="total__label">Dự toán chi phí</span>
-                {plan.budget?.within_budget === false ? (
-                  <span className="chip chip--danger">⚠️ Vượt ngân sách</span>
-                ) : plan.budget?.within_budget === true ? (
-                  <span className="chip chip--ok">✓ Trong ngân sách</span>
-                ) : (
-                  <span className="chip chip--warn">Chưa đủ dữ liệu</span>
-                )}
-              </div>
-
-              <div className="total__value money">
-                {formatRange(plan.budget?.total_range_vnd)}
-              </div>
-
-              <div className="total__note">
-                <span>Ngân sách nhóm: <strong>{formatVnd(request.budget_vnd)}</strong></span>
-                {!plan.budget?.total_range_vnd && plan.budget?.items.some(item => item.amount_range_vnd != null) && (
-                  <span>Tạm tính các khoản đã biết: {formatRange(plan.budget.known_subtotal_range_vnd)}</span>
-                )}
-              </div>
-            </section>
-
-            {/* Over-budget detailed alert box */}
-            {plan.budget?.within_budget === false && (
-              <div
-                style={{
-                  marginTop: '12px',
-                  padding: '10px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  color: '#991B1B',
-                  fontSize: '13px',
-                }}
-              >
-                <strong>⚠️ Cảnh báo chi phí:</strong> Tổng dự toán cận trên (
-                {formatVnd(plan.budget?.total_range_vnd?.upper ?? plan.budget?.known_subtotal_range_vnd?.upper)}) đã vượt quá ngân sách{' '}
-                {formatVnd(request.budget_vnd)} do nhóm thiết lập.
-              </div>
-            )}
-
-            {/* Missing cost items alert box (Single unified warning area) */}
-            {plan.budget?.items.length > 0 && plan.budget.missing_cost_ids.length > 0 && (
-              <div className="alert-missing">
-                <strong>
-                  <TriangleAlert size={15} />
-                  Còn thiếu {plan.budget.missing_cost_ids.length} khoản chi phí bắt buộc:
-                </strong>
-                <ul>
-                  {plan.budget.missing_cost_ids.map((id) => {
-                    const missingItem = plan.budget?.items?.find((it) => it.cost_id === id);
-                    return (
-                      <li key={id}>
-                        {costLabel(id, missingItem)}: <em>Chưa có giá niêm yết</em>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-
-            {/* Itemized Expenses List */}
-            <div className="cost-list">
-              {plan.budget?.items?.map((item) => {
-                const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
-                const isNotApplicable = item.evidence_level === 'not_applicable' || item.quantity === 0;
-                const unit = COST_UNITS[item.unit];
-                const unitLabel = unit?.quantity ?? item.unit;
-                const quantityLabel = item.quantity != null && (unit || !/^\d/.test(unitLabel))
-                  ? `${item.quantity.toLocaleString('vi-VN')} ${unitLabel}`
-                  : unitLabel;
-
-                return (
-                  <div key={item.cost_id} className="cost-row">
-                    <div style={{ minWidth: 0, flex: 1, paddingRight: '8px' }}>
-                      <div
-                        className="cost-row__name"
-                        style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
-                      >
-                        {costLabel(item.cost_id, item)}
-                      </div>
-                      <span className="cost-row__sub">
-                        {quantityLabel}
-                        {unit && item.unit_price_range_vnd && !isUnavailable && !isNotApplicable && (
-                          <> · {formatRange(item.unit_price_range_vnd)}/{unit.price}</>
-                        )}
-                      </span>
-                    </div>
-
-                    <div className="cost-row__price">
-                      {isUnavailable ? (
-                        <span className="chip--muted">
-                          Chưa có dữ liệu
-                        </span>
-                      ) : isNotApplicable ? (
-                        <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
-                          Không áp dụng (0đ)
-                        </span>
-                      ) : (
-                        formatRange(item.amount_range_vnd)
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 10. Validation & Audit Verification Box (PlanValidator) */}
-            <div className="validator">
-              <div className="validator__head">
-                <h3>Kết quả kiểm định</h3>
-                <small>PlanValidator</small>
-              </div>
-
-              <div className="check">
-                {plan.budget?.within_budget === true ? (
-                  <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
-                ) : (
-                  <CircleAlert size={18} style={{ color: 'var(--accent)' }} />
-                )}
-                <div>
-                  <b>Ngân sách nhóm:</b>{' '}
-                  <span>
-                    {plan.budget?.within_budget === true
-                      ? 'Thỏa mãn hạn mức ngân sách'
-                      : plan.budget?.within_budget === false
-                      ? 'Cần điều chỉnh thêm ngân sách'
-                      : 'Chưa đủ căn cứ chi phí'}
-                  </span>
-                </div>
-              </div>
-
-              {findings.length > 0 ? (
-                <ul className="finding-list">
-                  {findings.map((finding, index) => (
-                    <li key={`${finding.code}-${index}`}>
-                      <strong>{finding.message}</strong>
-                      <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>Kết quả không ghi nhận vấn đề kiểm định cụ thể.</p>
-              )}
-
-              {/* Toggle Sources & Assumptions Details */}
-              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
-                <button
-                  type="button"
-                  className="validator__toggle"
-                  aria-expanded={showSourcesDetails}
-                  onClick={() => setShowSourcesDetails(!showSourcesDetails)}
-                >
-                  <ChevronRight
-                    size={15}
-                    style={{
-                      transform: showSourcesDetails ? 'rotate(90deg)' : 'none',
-                      transition: 'transform var(--t)',
-                    }}
-                  />
-                  <span>{showSourcesDetails ? 'Thu gọn căn cứ & giả định' : 'Xem căn cứ nguồn & giả định'}</span>
-                </button>
-
-                {showSourcesDetails && (
-                  <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
-                    {plan.assumptions && plan.assumptions.length > 0 && (
-                      <div style={{ marginBottom: '8px' }}>
-                        <strong style={{ color: 'var(--ink)' }}>Giả định tính toán:</strong>
-                        <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                          {plan.assumptions.map((a) => (
-                            <li key={a.assumption_id} style={{ marginTop: '2px' }}>
-                              {a.text}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {plan.sources && plan.sources.length > 0 && (
-                      <div>
-                        <strong style={{ color: 'var(--ink)' }}>Nguồn tham chiếu:</strong>
-                        <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                          {plan.sources.map((s) => (
-                            <li key={s.id} style={{ marginTop: '2px' }}>
-                              {s.attribution || s.provider} {s.url ? `(${s.url})` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Export Action */}
-            <button className="btn-export" onClick={onExport} type="button">
-              <Download size={16} />
-              <span>Xuất hồ sơ hành trình (JSON)</span>
-            </button>
-          </div>
-        </aside>
+        {/* 9. RIGHT COLUMN: Bản đồ 2D nửa phải (visual2d) HOẶC Bản Kê Chi Phí (list) */}
+        {viewMode === 'visual2d' ? (
+          <aside className="visual-map-pane" style={{ minWidth: 0 }}>
+            <ItineraryMap2D
+              day={activeDay}
+              plan={plan}
+              request={request}
+              stopClocks={projectedDay.stopClocks}
+              legClocks={projectedDay.legClocks}
+              hoveredStopId={hoveredStopId}
+              hoveredLegId={hoveredLegId}
+              onActiveStopChange={setMapActiveStopId}
+            />
+          </aside>
+        ) : (
+          <aside style={{ minWidth: 0 }}>
+            {budgetLedgerCard}
+          </aside>
+        )}
       </div>
     </div>
   );

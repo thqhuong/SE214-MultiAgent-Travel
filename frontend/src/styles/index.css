@@ -157,6 +157,13 @@ h4 { font-size: 15px; font-weight: 600; }
   background-color: var(--bg);
 }
 
+.main-content {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 20px 80px 20px;
+  width: 100%;
+}
+
 .page {
   max-width: 1200px;
   margin: 0 auto;
@@ -164,12 +171,93 @@ h4 { font-size: 15px; font-weight: 600; }
   width: 100%;
 }
 
-/* Layout 2 cột: Lịch trình | Sidebar */
+/* Chế độ Bản đồ 2D Trực quan: Nửa trái 50% cuộn độc lập, nửa phải 50% cố định toàn màn hình */
+@media (min-width: 1025px) {
+  .main-content:has(.plan-result--visual-2d) {
+    max-width: none;
+    width: 50%;
+    margin: 0;
+    padding: 20px 24px 80px 24px;
+  }
+}
+
+.result-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.result-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
+}
+
+.result-view-tab:hover {
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.result-view-tab.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .layout, .plan-two-column-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   gap: var(--s-5);
   align-items: start;
+}
+
+.layout.layout--visual-2d {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.visual-left-budget {
+  margin-top: var(--s-5);
+}
+
+.visual-left-budget .sidebar {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+.visual-map-pane {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--surface);
+}
+
+.visual-map-pane .map2d-card {
+  height: 100%;
+  border-radius: 0;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  border-left: 1px solid var(--line-strong);
+  box-shadow: none;
 }
 
 /* ==========================================================================
@@ -1727,13 +1815,34 @@ h4 { font-size: 15px; font-weight: 600; }
 
 /* Tablet */
 @media (max-width: 1024px) {
-  .layout, .plan-two-column-grid {
+  .layout, .plan-two-column-grid, .layout.layout--visual-2d {
     grid-template-columns: 1fr;
+  }
+
+  .visual-map-pane {
+    position: static;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    height: 460px;
+    min-height: 440px;
+    max-height: none;
+    z-index: 1;
+    order: -1;
+  }
+
+  .visual-map-pane .map2d-card {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-sm);
   }
 
   .sidebar, .budget-ledger-card {
     position: static;
     max-height: none;
+    overflow: visible;
   }
 }
 
