@@ -9,6 +9,7 @@ interface EditCriteriaDrawerProps {
   onClose: () => void;
   onSubmit: (updatedRequest: PlanRequest) => void;
   isLoading?: boolean;
+  showLivePriceHint?: boolean;
 }
 
 export const EditCriteriaDrawer: React.FC<EditCriteriaDrawerProps> = ({
@@ -17,6 +18,7 @@ export const EditCriteriaDrawer: React.FC<EditCriteriaDrawerProps> = ({
   onClose,
   onSubmit,
   isLoading = false,
+  showLivePriceHint = false,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -80,6 +82,7 @@ export const EditCriteriaDrawer: React.FC<EditCriteriaDrawerProps> = ({
             }}
             onCancel={onClose}
             isLoading={isLoading}
+            showLivePriceHint={showLivePriceHint}
           />
         </div>
       </div>

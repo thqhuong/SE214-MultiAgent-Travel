@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg } from '../types/plan';
+import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
 import {
   Info,
   Clock,
@@ -16,6 +16,37 @@ import {
   Download,
   TriangleAlert,
 } from 'lucide-react';
+
+const COST_LABELS: Record<string, string> = {
+  'C-OUT': 'Di chuyển chiều đi',
+  'C-RETURN': 'Di chuyển chiều về',
+  'C-LOCAL': 'Di chuyển tại điểm đến',
+  'C-STAY': 'Lưu trú',
+  'C-FOOD': 'Ăn uống',
+  'C-ACTIVITY': 'Vé tham quan và trải nghiệm',
+  'C-OTHER': 'Chi phí khác',
+};
+
+const COST_CATEGORY_LABELS: Record<CostItem['category'], string> = {
+  transport: 'Di chuyển',
+  stay: 'Lưu trú',
+  food: 'Ăn uống',
+  activity: 'Tham quan và trải nghiệm',
+  other: 'Chi phí khác',
+};
+
+const COST_UNITS: Record<string, { quantity: string; price: string }> = {
+  group_leg: { quantity: 'chặng', price: 'chặng (cả nhóm)' },
+  person_leg: { quantity: 'chặng tính theo người', price: 'người mỗi chặng' },
+  group_trip: { quantity: 'chuyến', price: 'chuyến (cả nhóm)' },
+  room_night: { quantity: 'đêm phòng', price: 'đêm phòng' },
+  person_meal: { quantity: 'bữa ăn', price: 'bữa mỗi người' },
+  person_visit: { quantity: 'lượt tham quan', price: 'lượt mỗi người' },
+};
+
+function costLabel(id: string, item?: CostItem): string {
+  return COST_LABELS[id] || item?.name || (item && COST_CATEGORY_LABELS[item.category]) || 'Khoản chi phí';
+}
 
 const MODE_LABELS_VI: Record<string, string> = {
   car: 'Ô tô',
@@ -928,7 +959,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                     const missingItem = plan.budget?.items?.find((it) => it.cost_id === id);
                     return (
                       <li key={id}>
-                        {missingItem?.name || missingItem?.category || id}: <em>Chưa có giá niêm yết</em>
+                        {costLabel(id, missingItem)}: <em>Chưa có giá niêm yết</em>
                       </li>
                     );
                   })}
@@ -941,6 +972,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               {plan.budget?.items?.map((item) => {
                 const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
                 const isNotApplicable = item.evidence_level === 'not_applicable' || item.quantity === 0;
+                const unit = COST_UNITS[item.unit];
+                const unitLabel = unit?.quantity ?? item.unit;
+                const quantityLabel = item.quantity != null && (unit || !/^\d/.test(unitLabel))
+                  ? `${item.quantity.toLocaleString('vi-VN')} ${unitLabel}`
+                  : unitLabel;
 
                 return (
                   <div key={item.cost_id} className="cost-row">
@@ -949,12 +985,13 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                         className="cost-row__name"
                         style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
                       >
-                        {item.name || item.category}
+                        {costLabel(item.cost_id, item)}
                       </div>
                       <span className="cost-row__sub">
-                        {item.quantity !== null && item.quantity !== undefined
-                          ? `${item.quantity} ${item.unit}`
-                          : item.unit}
+                        {quantityLabel}
+                        {unit && item.unit_price_range_vnd && !isUnavailable && !isNotApplicable && (
+                          <> · {formatRange(item.unit_price_range_vnd)}/{unit.price}</>
+                        )}
                       </span>
                     </div>
 

@@ -437,6 +437,7 @@ export const App: React.FC = () => {
             serverBannerError={serverBannerError}
             retryAfterSeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
             serverFieldErrors={serverFieldErrors}
+            showLivePriceHint={dataSourceMode === 'backend' && backendStatus.dataMode === 'live'}
           />
         )}
 
@@ -498,6 +499,7 @@ export const App: React.FC = () => {
         onClose={() => setIsEditDrawerOpen(false)}
         onSubmit={handleReplan}
         isLoading={isRecalculating}
+        showLivePriceHint={dataSourceMode === 'backend' && backendStatus.dataMode === 'live'}
       />
 
       {/* Disambiguation Modal (Thu An UX Specification) */}

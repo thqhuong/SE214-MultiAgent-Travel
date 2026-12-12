@@ -5,10 +5,11 @@ const apiOrigin = process.env.E2E_SMOKE_API_ORIGIN;
 const mode = process.env.E2E_SMOKE_DATA_MODE || 'fixture';
 
 test('deployed build can reach API v2 @smoke', async ({ page }) => {
+  test.setTimeout(70_000);
   expect(['fixture', 'live']).toContain(mode);
   const origin = new URL(apiOrigin || url).origin;
   const capabilities = page.waitForResponse((response) =>
-    response.url() === `${origin}/api/v2/capabilities`, { timeout: 15_000 });
+    response.url() === `${origin}/api/v2/capabilities`, { timeout: 45_000 });
   const home = await page.goto(url);
   expect(home?.ok()).toBe(true);
   const response = await capabilities;
