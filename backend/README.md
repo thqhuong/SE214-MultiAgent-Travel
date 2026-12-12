@@ -84,6 +84,21 @@ docker run --rm -p 8000:8000 se214-api
 
 Image mặc định `production/live`, không chứa key hay dữ liệu cần ghi lâu dài; có thể chạy ở local hoặc Render với cùng image. Render dùng `PORT` do host cấp và health path `/healthz`. Việc build/chạy Docker không chứng minh API dữ liệu đã dùng được: muốn demo live cần adapter HeiGIT được kiểm chứng, key Free tier, quota và cơ chế lỗi/attribution trước. CI hiện chỉ có `workflow_dispatch` để tránh tự tiêu phút Actions của repo private trước khi nhóm kiểm cổng chi phí; chạy test local là bằng chứng P1 hiện tại.
 
+### Deploy thử lên Render Free (`SCRUM-34`)
+
+[`render.yaml`](../render.yaml) ở gốc repo là Blueprint cho service `se214-travel-api`: gói `free`, region Singapore, build từ `backend/Dockerfile`, health check `/healthz`, tắt auto-deploy để push không tự tốn phút build.
+
+1. Kiểm V-01 trước: tài khoản Render **không gắn phương thức thanh toán**, Gemini lấy key ở AI Studio với project **không bật billing**, ORS dùng gói Standard. Chụp màn hình Billing của từng bên, che email và key.
+2. Render Dashboard → New → Blueprint, chọn repo, branch `develop`. Render đọc `render.yaml` rồi hỏi 3 biến `sync: false`: `SE214_ALLOWED_ORIGINS` (origin frontend chính xác, ví dụ `https://<tên>.pages.dev`), `SE214_ORS_API_KEY`, `SE214_GEMINI_API_KEY`. Key chỉ nhập ở đây, không ghi vào repo hay chat.
+3. Bấm Manual Deploy. Xong thì mở `https://<service>.onrender.com/api/v2/capabilities`: phải có `"data_mode":"live"`, và `openrouteservice`, `gemini` đều ở trạng thái `configured`.
+4. Để service nghỉ ít nhất 15 phút cho Render ngủ, rồi chạy smoke từ máy mình:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\live_smoke.py --base-url https://<service>.onrender.com --out live_smoke_render.json
+```
+
+Script đo thời gian từ lúc gọi `/healthz` đến khi service thức dậy (cold start), gửi một plan ngay sau đó (ghi riêng, không tính vào warm), rồi gửi một plan cho mỗi miền: Bắc (Hà Nội → Ninh Bình), Trung (Đà Nẵng → Hội An), Nam (TP.HCM → Cần Thơ). Mỗi plan warm phải trả 200, `data_mode=live`, `external_http_calls ≤ 32`, `1 ≤ model_calls ≤ 5` (tức Gemini thật đã được gọi) và xong trong 90 giây. Kết quả ghi ra `live_smoke_render.json` và bảng `live_smoke_render.md` để dán vào Jira làm bằng chứng V-02/V-03. Cả lượt chạy chỉ gửi 4 plan, quota Free dư sức.
+
 ## Benchmark CLI 120 lượt (`SCRUM-41`, manifest `v1.1-s4-unconfounded`)
 
 CLI tại `app/eval/benchmark_cli.py` chạy đủ 120 lượt (`H` × 1 + `L/M0/M1` × 3 xen kẽ trên 12 ca `C-01..C-12`) với `max_repair_rounds = 2` đồng nhất cho cả 4 cấu hình, truyền `temperature=0.2`, `top_p=1.0`, `maxOutputTokens=2048`, checkpoint từng lượt ra JSONL (`--resume`), xuất phiếu chấm Rubric 0..4 đã ẩn nhãn cho Quang Huy & Thu An, và sinh báo cáo phân tích Timeline Oracle / Repair Loop (`timeline_repair_report.md`).
