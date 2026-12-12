@@ -10,7 +10,7 @@ test('deployed build can reach API v2 @smoke', async ({ page }) => {
   const origin = new URL(apiOrigin || url).origin;
   const capabilities = page.waitForResponse((response) =>
     response.url() === `${origin}/api/v2/capabilities`, { timeout: 45_000 });
-  const home = await page.goto(url);
+  const home = await page.goto(new URL("/?view=planner&devtools=1", url).href);
   expect(home?.ok()).toBe(true);
   const response = await capabilities;
   expect(response.ok()).toBe(true);

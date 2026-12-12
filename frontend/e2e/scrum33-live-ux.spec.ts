@@ -17,7 +17,7 @@ test('capabilities can wait through a 35-second cold start', async ({ page }) =>
     await route.fulfill({ json: capabilities });
   });
 
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   const badge = page.locator('.backend-status-container');
   await expect(badge).toContainText('Máy chủ có thể đang khởi động');
   await expect(badge).toContainText('Backend: Sẵn sàng (live)', { timeout: 42_000 });
@@ -51,7 +51,7 @@ test('live prices are optional and the cost ledger uses Vietnamese labels', asyn
     await route.fulfill({ json: plan });
   });
 
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await expect(page.locator('.backend-status-container')).toContainText('Sẵn sàng (live)');
   await page.getByRole('button', { name: /Tùy chọn nâng cao/ }).click();
   const override = page.getByRole('checkbox', { name: /Tự ước tính đơn giá/ });

@@ -11,12 +11,18 @@ import { DisambiguationModal } from './components/DisambiguationModal';
 import { ReplanControlBar } from './components/ReplanControlBar';
 import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
 
-type ViewMode = 'FORM' | 'LOADING' | 'RESULT';
+import { LandingPage } from './components/LandingPage';
+import './styles/travel.css';
+
+const route = () => new URLSearchParams(location.search).get('view') === 'planner' ? 'FORM' : 'LANDING';
+const devTools = new URLSearchParams(location.search).get('devtools') === '1';
+
+type ViewMode = 'LANDING' | 'FORM' | 'LOADING' | 'RESULT';
 
 export const App: React.FC = () => {
   // Data source mode: 'backend' (/api/v2 live/fixture backend) or 'mock' (pure frontend fixtures)
   const [dataSourceMode, setDataSourceMode] = useState<'backend' | 'mock'>(() =>
-    planService.isUsingMock() ? 'mock' : 'backend'
+    devTools && planService.isUsingMock() ? 'mock' : 'backend'
   );
 
   const [backendStatus, setBackendStatus] = useState<BackendStatus>({
@@ -26,7 +32,7 @@ export const App: React.FC = () => {
   });
 
   const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
-  const [viewMode, setViewMode] = useState<ViewMode>('FORM');
+  const [viewMode, setViewMode] = useState<ViewMode>(route);
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
 
@@ -130,10 +136,12 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (dataSourceMode === 'backend') {
+    if (dataSourceMode === 'backend' && viewMode !== 'LANDING') {
+      planService.setUseMock(false);
       checkBackendStatus();
     }
-  }, [dataSourceMode]);
+    return () => healthCheckControllerRef.current?.abort();
+  }, [dataSourceMode, viewMode === 'LANDING']);
 
   const handleDataSourceModeChange = (mode: 'backend' | 'mock') => {
     healthCheckControllerRef.current?.abort();
@@ -391,18 +399,42 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleResetToForm = () => {
+  const navigate = (next: 'LANDING' | 'FORM', preset?: PlanRequest, push = true) => {
+    if (push && next !== route()) {
+      const url = new URL(location.href);
+      url.hash = '';
+      if (next === 'FORM') url.searchParams.set('view', 'planner');
+      else url.searchParams.delete('view');
+      history.pushState(null, '', url);
+    }
+    setCurrentPlan(null);
+    setIsEditDrawerOpen(false);
+    if (preset) setCurrentRequest(preset);
     requestSeqRef.current++;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     retryRequestRef.current = null;
     setDisambiguation(null);
     setIsRecalculating(false);
-    setViewMode('FORM');
+    setViewMode(next);
     setReplanErrorEnvelope(null);
     setServerBannerError(null);
     setServerFieldErrors(undefined);
+    window.scrollTo(0, 0);
   };
+
+  useEffect(() => {
+    const back = () => {
+      if (route() !== 'LANDING' || viewMode !== 'LANDING') navigate(route(), undefined, false);
+    };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (!location.hash) window.scrollTo(0, 0);
+    document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true });
+  }, [viewMode]);
 
   const handleExport = () => {
     if (!currentPlan) return;
@@ -424,10 +456,16 @@ export const App: React.FC = () => {
         onRefreshBackendStatus={checkBackendStatus}
         currentScenario={currentScenario}
         onScenarioChange={handleScenarioChange}
-        onReset={handleResetToForm}
+        home={viewMode === 'LANDING'}
+        devTools={devTools}
+        onHome={() => navigate('LANDING')}
+        onReset={() => navigate('FORM')}
       />
 
-      <main className="main-content">
+      <main tabIndex={-1} id="content" className={viewMode === 'LANDING' ? 'home' : 'main-content'}>
+        {viewMode === 'LANDING' && (
+          <LandingPage onStart={(preset) => navigate('FORM', preset)} />
+        )}
         {/* VIEW MODE 1: FORM */}
         {viewMode === 'FORM' && (
           <TripInputForm

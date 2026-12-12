@@ -27,7 +27,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
       route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
     );
 
-    await page.goto(url);
+    await page.goto(new URL("/?view=planner&devtools=1", url).href);
     await page.getByRole('button', { name: submitLabel }).click();
 
     const visualTab = page.getByTestId('view-mode-visual2d');
@@ -88,7 +88,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
       route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
     );
 
-    await page.goto(url);
+    await page.goto(new URL("/?view=planner&devtools=1", url).href);
     await page.getByRole('button', { name: submitLabel }).click();
 
     const mapRegion = page.getByRole('region', { name: 'Bản đồ hành trình 2D' });
@@ -136,7 +136,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
       route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
     );
 
-    await page.goto(url);
+    await page.goto(new URL("/?view=planner&devtools=1", url).href);
     await page.getByRole('button', { name: submitLabel }).click();
 
     const slider = page.getByTestId('map2d-time-slider');
@@ -186,7 +186,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     await page.route('**/*arcgisonline.com/**', (route) => route.abort());
     await page.route('**/*maptiler.com/**', (route) => route.abort());
 
-    await page.goto(url);
+    await page.goto(new URL("/?view=planner&devtools=1", url).href);
     await page.getByRole('button', { name: submitLabel }).click();
 
     const mapRegion = page.getByRole('region', { name: 'Bản đồ hành trình 2D' });
