@@ -1,0 +1,525 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { PlanRequest, PlanResponse, ErrorEnvelope, AmbiguitySuggestion } from './types/plan';
+import { mockFixtures } from './fixtures';
+import { planService, MockScenario } from './services/planService';
+import { Navbar, BackendStatus } from './components/Navbar';
+import { TripInputForm } from './components/TripInputForm';
+import { PlanningLoadingView } from './components/PlanningLoadingView';
+import { PlanResultView } from './components/PlanResultView';
+import { ErrorAlertView } from './components/ErrorAlertView';
+import { DisambiguationModal } from './components/DisambiguationModal';
+import { ReplanControlBar } from './components/ReplanControlBar';
+import { EditCriteriaDrawer } from './components/EditCriteriaDrawer';
+import './styles/planner-theme.css';
+
+type ViewMode = 'FORM' | 'LOADING' | 'RESULT';
+
+export const PlannerPage: React.FC = () => {
+  useEffect(() => {
+    document.title = 'Lập chuyến đi · VietRoute';
+  }, []);
+  // Data source mode: 'backend' (/api/v2 live/fixture backend) or 'mock' (pure frontend fixtures)
+  const [dataSourceMode, setDataSourceMode] = useState<'backend' | 'mock'>(() =>
+    planService.isUsingMock() ? 'mock' : 'backend'
+  );
+
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>({
+    isChecking: false,
+    state: 'offline',
+    message: 'Chưa kiểm tra',
+  });
+
+  const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
+  const [viewMode, setViewMode] = useState<ViewMode>('FORM');
+  const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
+  const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
+
+  // Recalculation & In-Context Error states (Banner on Result View)
+  const [isRecalculating, setIsRecalculating] = useState<boolean>(false);
+  const [replanErrorEnvelope, setReplanErrorEnvelope] = useState<ErrorEnvelope | null>(null);
+
+  // Initial Submit Error states (Banner on Form View - Never lost user input!)
+  const [serverBannerError, setServerBannerError] = useState<string | null>(null);
+  const [serverFieldErrors, setServerFieldErrors] = useState<Record<string, string> | undefined>(undefined);
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  useEffect(() => {
+    if (!retryUntil) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+      setRetrySeconds(remaining);
+      if (remaining === 0) setRetryUntil(0);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
+
+  // Edit Drawer state
+  const [isEditDrawerOpen, setIsEditDrawerOpen] = useState<boolean>(false);
+
+  // Cancellation controller ref
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const healthCheckControllerRef = useRef<AbortController | null>(null);
+  const retryRequestRef = useRef<PlanRequest | null>(null);
+  // Request sequence counter to prevent race conditions from delayed responses
+  const requestSeqRef = useRef<number>(0);
+
+  // Disambiguation modal state
+  const [disambiguation, setDisambiguation] = useState<{
+    query: string;
+    field: 'origin' | 'destination';
+    suggestions: AmbiguitySuggestion[];
+    request: PlanRequest;
+    isReplan: boolean;
+  } | null>(null);
+
+  const showDisambiguation = (envelope: ErrorEnvelope | undefined, request: PlanRequest, isReplan: boolean) => {
+    const error = envelope?.error;
+    const details = error?.details;
+    if (
+      error?.code !== 'LOCATION_AMBIGUOUS' ||
+      (details?.field !== 'origin' && details?.field !== 'destination') ||
+      !details.suggestions?.length
+    ) {
+      return false;
+    }
+    setDisambiguation({
+      field: details.field,
+      query: details.ambiguous_query ?? request[details.field].query,
+      suggestions: details.suggestions,
+      request,
+      isReplan,
+    });
+    return true;
+  };
+
+  /**
+   * Helper to normalize field errors from backend contracts_v2 (field_errors list or single field)
+   */
+  const extractFieldErrors = (details: any, fallbackMsg: string): Record<string, string> => {
+    const errorMap: Record<string, string> = {};
+    if (!details) return errorMap;
+
+    if (Array.isArray(details.field_errors)) {
+      for (const item of details.field_errors) {
+        if (item && item.field) {
+          errorMap[item.field] = item.message || fallbackMsg;
+          const baseField = item.field.split('.')[0];
+          if (baseField && !errorMap[baseField]) {
+            errorMap[baseField] = item.message || fallbackMsg;
+          }
+        }
+      }
+    } else if (typeof details.field === 'string') {
+      errorMap[details.field] = details.message || fallbackMsg;
+      const baseField = details.field.split('.')[0];
+      if (baseField && !errorMap[baseField]) {
+        errorMap[baseField] = details.message || fallbackMsg;
+      }
+    }
+    return errorMap;
+  };
+
+  /**
+   * Health check / ping to backend
+   */
+  const checkBackendStatus = async () => {
+    healthCheckControllerRef.current?.abort();
+    const controller = new AbortController();
+    healthCheckControllerRef.current = controller;
+    setBackendStatus((prev) => ({ ...prev, isChecking: true }));
+    const result = await planService.checkBackendHealth(controller.signal);
+    if (controller.signal.aborted) return;
+    setBackendStatus({ ...result, isChecking: false });
+  };
+
+  useEffect(() => {
+    if (dataSourceMode === 'backend') {
+      checkBackendStatus();
+    }
+  }, [dataSourceMode]);
+
+  const handleDataSourceModeChange = (mode: 'backend' | 'mock') => {
+    healthCheckControllerRef.current?.abort();
+    setBackendStatus((prev) => ({ ...prev, isChecking: false }));
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
+    if (viewMode === 'LOADING') setViewMode(currentPlan ? 'RESULT' : 'FORM');
+    setDataSourceMode(mode);
+    planService.setUseMock(mode === 'mock');
+    setReplanErrorEnvelope(null);
+    setServerBannerError(null);
+    setDisambiguation(null);
+    retryRequestRef.current = null;
+  };
+
+  /**
+   * Switch scenarios from the Navbar dropdown
+   */
+  const handleScenarioChange = async (scenario: MockScenario) => {
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRecalculating(false);
+    if (viewMode === 'LOADING') setViewMode(currentPlan ? 'RESULT' : 'FORM');
+    setCurrentScenario(scenario);
+    planService.setMockScenario(scenario);
+    setReplanErrorEnvelope(null);
+    setServerBannerError(null);
+    setDisambiguation(null);
+    retryRequestRef.current = null;
+
+    // If ambiguous scenario chosen, immediately demonstrate the disambiguation modal
+    if (scenario === 'error_422_ambiguous') {
+      showDisambiguation(mockFixtures.errors.locationAmbiguous, currentRequest, viewMode === 'RESULT');
+      return;
+    }
+
+    const reqToUse = scenario === 'complete_feasible_2d2p' ? mockFixtures.requests.roundTrip2d2p : currentRequest;
+    if (scenario === 'complete_feasible_2d2p') {
+      setCurrentRequest(mockFixtures.requests.roundTrip2d2p);
+    }
+
+    // Cancel any previous in-flight request
+    const seq = ++requestSeqRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    // Simulate recalculation if already viewing a result, or loading if in form view
+    if (viewMode === 'RESULT' && currentPlan) {
+      setIsRecalculating(true);
+      try {
+        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
+        if (seq !== requestSeqRef.current) return;
+        setCurrentPlan(res);
+        setIsRecalculating(false);
+      } catch (err: any) {
+        if (seq !== requestSeqRef.current) return;
+        setIsRecalculating(false);
+        if (err.name === 'AbortError') return;
+
+        if (err.data && err.data.error) {
+          setReplanErrorEnvelope(err.data as ErrorEnvelope);
+        } else {
+          setReplanErrorEnvelope({
+            request_id: `err-${Date.now()}`,
+            error: {
+              code: 'INTERNAL_ERROR',
+              message: 'Lỗi kết nối máy chủ.',
+              retryable: true,
+              details: null,
+            },
+          });
+        }
+      }
+    } else {
+      setViewMode('LOADING');
+      try {
+        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
+        if (seq !== requestSeqRef.current) return;
+        setCurrentPlan(res);
+        setViewMode('RESULT');
+      } catch (err: any) {
+        if (seq !== requestSeqRef.current) return;
+        if (err.name === 'AbortError') return;
+
+        if (err.status === 422 && showDisambiguation(err.data, reqToUse, false)) {
+          setViewMode('FORM');
+          return;
+        }
+
+        setServerBannerError(err.data?.error?.message || 'Có lỗi xảy ra khi gọi dịch vụ.');
+        setViewMode('FORM');
+      }
+    }
+  };
+
+  /**
+   * Handle initial form submission (from Page Form)
+   */
+  const handleFormSubmit = async (req: PlanRequest, scenario = currentScenario) => {
+    if (dataSourceMode === 'backend' && Date.now() < retryUntil) return;
+    setCurrentRequest(req);
+    setDisambiguation(null);
+    setServerBannerError(null);
+    setServerFieldErrors(undefined);
+    setReplanErrorEnvelope(null);
+    retryRequestRef.current = null;
+
+    const seq = ++requestSeqRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    setViewMode('LOADING');
+
+    try {
+      const res = await planService.generatePlan(req, scenario, controller.signal);
+      if (seq !== requestSeqRef.current) return;
+      setCurrentPlan(res);
+      setViewMode('RESULT');
+    } catch (err: any) {
+      if (seq !== requestSeqRef.current) return;
+      if (err.name === 'AbortError') {
+        setViewMode('FORM');
+        return;
+      }
+
+      if (err.status === 422 && showDisambiguation(err.data, req, false)) {
+        setViewMode('FORM');
+        return;
+      }
+
+      // Per Thu An spec: Form submissions preserve ALL entered data, showing banner atop form!
+      let errorMsg = err.data?.error?.message;
+      if (!errorMsg) {
+        if (err.status === 0 || !navigator.onLine) {
+          errorMsg = 'Không thể kết nối tới Backend (/api/v2). Vui lòng đảm bảo server backend đang chạy (uvicorn app.main:app --port 8000) hoặc bấm nút chuyển chế độ \"Dữ liệu mẫu\" trên thanh Navbar.';
+        } else {
+          errorMsg = `Lỗi máy chủ (${err.status || 500}): Đã xảy ra sự cố khi gọi API tạo lịch trình.`;
+        }
+      }
+      setServerBannerError(errorMsg);
+      if (err.status === 429 && err.data?.error?.code === 'REQUEST_LIMIT_REACHED') {
+        const seconds = err.retryAfterSeconds ?? 30;
+        setRetrySeconds(seconds);
+        setRetryUntil(Date.now() + seconds * 1000);
+      }
+
+      // Extract field errors if provided (supports field_errors array and single field)
+      const fieldMap = extractFieldErrors(err.data?.error?.details, errorMsg);
+      if (Object.keys(fieldMap).length > 0) {
+        setServerFieldErrors(fieldMap);
+      }
+
+      setViewMode('FORM');
+    }
+  };
+
+  /**
+   * Handle recalculation (Replan) with 100% retention of previous plan on failure
+   */
+  const handleReplan = async (updatedRequest: PlanRequest, scenario = currentScenario) => {
+    setIsEditDrawerOpen(false); // Close drawer smoothly
+    setDisambiguation(null);
+    setIsRecalculating(true);
+    setReplanErrorEnvelope(null);
+    retryRequestRef.current = updatedRequest;
+
+    const seq = ++requestSeqRef.current;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    try {
+      const res = await planService.generatePlan(updatedRequest, scenario, controller.signal);
+      if (seq !== requestSeqRef.current) return;
+      setCurrentPlan(res);
+      setCurrentRequest(updatedRequest);
+      retryRequestRef.current = null;
+      setIsRecalculating(false);
+    } catch (err: any) {
+      if (seq !== requestSeqRef.current) return;
+      setIsRecalculating(false);
+      if (err.name === 'AbortError') return;
+
+      if (err.status === 422) {
+        showDisambiguation(err.data, updatedRequest, true);
+      }
+
+      // Per Thu An UX invariant: Retain 100% of previous result, display banner with Retry & Dismiss!
+      if (err.data && err.data.error) {
+        setReplanErrorEnvelope(err.data as ErrorEnvelope);
+      } else {
+        const isOffline = err.status === 0 || !navigator.onLine;
+        setReplanErrorEnvelope({
+          request_id: `err-${Date.now()}`,
+          error: {
+            code: isOffline ? 'PROVIDER_UNAVAILABLE' : 'PROVIDER_TIMEOUT',
+            message: isOffline
+              ? 'Mất kết nối tới backend (/api/v2). Kết quả trước đó vẫn được giữ nguyên để bạn tham khảo.'
+              : (err.message || 'Tính toán lại không thành công. Kết quả trước đó vẫn được giữ nguyên.'),
+            retryable: true,
+            details: null,
+          },
+        });
+      }
+    }
+  };
+
+  /**
+   * Cancel in-flight request
+   */
+  const handleCancelLoading = () => {
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    retryRequestRef.current = null;
+    setIsRecalculating(false);
+    if (currentPlan) {
+      setViewMode('RESULT');
+    } else {
+      setViewMode('FORM');
+    }
+  };
+
+  /**
+   * Disambiguation candidate selected
+   */
+  const handleSuggestionSelect = (suggestion: AmbiguitySuggestion) => {
+    if (!disambiguation) return;
+
+    const updatedRequest: PlanRequest = {
+      ...disambiguation.request,
+      [disambiguation.field]: {
+        query: suggestion.query,
+        province: suggestion.province,
+      },
+    };
+
+    const scenario = 'complete_feasible';
+    if (dataSourceMode === 'mock') {
+      setCurrentScenario(scenario);
+      planService.setMockScenario(scenario);
+    }
+    if (disambiguation.isReplan) {
+      handleReplan(updatedRequest, scenario);
+    } else {
+      handleFormSubmit(updatedRequest, scenario);
+    }
+  };
+
+  const handleResetToForm = () => {
+    requestSeqRef.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    retryRequestRef.current = null;
+    setDisambiguation(null);
+    setIsRecalculating(false);
+    setViewMode('FORM');
+    setReplanErrorEnvelope(null);
+    setServerBannerError(null);
+    setServerFieldErrors(undefined);
+  };
+
+  const handleExport = () => {
+    if (!currentPlan) return;
+    const blob = new Blob([JSON.stringify(currentPlan, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `itinerary_${currentPlan.request_id || 'travel'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="app-container route-planner">
+      <a className="route-skip-link route-button" href="#planner-content">Đến nội dung chính</a>
+      <Navbar
+        dataSourceMode={dataSourceMode}
+        onDataSourceModeChange={handleDataSourceModeChange}
+        backendStatus={backendStatus}
+        onRefreshBackendStatus={checkBackendStatus}
+        currentScenario={currentScenario}
+        onScenarioChange={handleScenarioChange}
+        onReset={handleResetToForm}
+      />
+
+      <main className="main-content route-planner-main" id="planner-content" tabIndex={-1}>
+        {/* VIEW MODE 1: FORM */}
+        {viewMode === 'FORM' && (
+          <TripInputForm
+            initialValues={currentRequest}
+            onSubmit={handleFormSubmit}
+            isLoading={false}
+            serverBannerError={serverBannerError}
+            retryAfterSeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
+            serverFieldErrors={serverFieldErrors}
+          />
+        )}
+
+        {/* VIEW MODE 2: LOADING */}
+        {viewMode === 'LOADING' && (
+          <PlanningLoadingView
+            origin={currentRequest.origin.query}
+            destination={currentRequest.destination.query}
+            days={currentRequest.days}
+            hasPreviousPlan={!!currentPlan}
+            dataSourceMode={dataSourceMode}
+            onCancel={handleCancelLoading}
+          />
+        )}
+
+        {/* VIEW MODE 3: RESULT */}
+        {viewMode === 'RESULT' && currentPlan && (
+          <>
+            {isRecalculating && (
+              <p className="route-replan-status" role="status">Đang tính lại. Lịch trình hiện tại vẫn ở bên dưới.</p>
+            )}
+            {/* If recalculation error occurred, display floating banner keeping previous result */}
+            {replanErrorEnvelope && (
+              <ErrorAlertView
+                variant="banner"
+                envelope={replanErrorEnvelope}
+                onRetry={() => handleReplan(retryRequestRef.current || currentRequest)}
+                onDismiss={() => {
+                  setReplanErrorEnvelope(null);
+                  retryRequestRef.current = null;
+                }}
+              />
+            )}
+
+            {/* Quick Replan Control Bar with Drawer trigger */}
+            <ReplanControlBar
+              currentRequest={currentRequest}
+              isRecalculating={isRecalculating}
+              onApplyReplan={handleReplan}
+              onOpenDrawer={() => setIsEditDrawerOpen(true)}
+              onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
+            />
+
+            {/* Main Result Presentation */}
+            <PlanResultView
+              plan={currentPlan}
+              request={currentRequest}
+              onEditCriteria={() => setIsEditDrawerOpen(true)}
+              onExport={handleExport}
+              onQuickReplan={handleReplan}
+              isRecalculating={isRecalculating}
+              isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
+            />
+          </>
+        )}
+      </main>
+
+      {/* Slide-over Edit Drawer (Thu An UX Specification) */}
+      <EditCriteriaDrawer
+        isOpen={isEditDrawerOpen}
+        currentRequest={currentRequest}
+        onClose={() => setIsEditDrawerOpen(false)}
+        onSubmit={handleReplan}
+        isLoading={isRecalculating}
+      />
+
+      {/* Disambiguation Modal (Thu An UX Specification) */}
+      {disambiguation && (
+        <DisambiguationModal
+          query={disambiguation.query}
+          field={disambiguation.field}
+          suggestions={disambiguation.suggestions}
+          onSelect={handleSuggestionSelect}
+          onCancel={() => setDisambiguation(null)}
+        />
+      )}
+    </div>
+  );
+};
+
+export default PlannerPage;

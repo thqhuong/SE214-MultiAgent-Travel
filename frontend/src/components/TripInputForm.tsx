@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   PlanRequest,
   TripType,
@@ -34,6 +35,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   serverFieldErrors,
 }) => {
   const defaults = mockFixtures.requests.roundTrip;
+  const formId = useId();
+  const optionsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (serverFieldErrors && Object.keys(serverFieldErrors).some((key) => !['origin', 'destination', 'days', 'travelers', 'budget_vnd'].includes(key))) {
+      if (optionsRef.current) optionsRef.current.open = true;
+      setShowAdvanced(true);
+    }
+  }, [serverFieldErrors]);
 
   // Basic Form States
   const [origin, setOrigin] = useState(initialValues?.origin?.query || defaults.origin.query);
@@ -43,7 +53,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [tripType, setTripType] = useState<TripType>(initialValues?.trip_type || defaults.trip_type);
   const [days, setDays] = useState<number>(initialValues?.days || defaults.days);
   const [travelers, setTravelers] = useState<number>(initialValues?.travelers || defaults.travelers);
-  const [budgetVnd, setBudgetVnd] = useState<number>(initialValues?.budget_vnd || defaults.budget_vnd);
+  const [budgetVnd, setBudgetVnd] = useState<number>(initialValues?.budget_vnd ?? defaults.budget_vnd);
 
   // Transport
   const [intercityMode, setIntercityMode] = useState<IntercityTransportMode>(
@@ -168,6 +178,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     setClientWarnings(result.warnings);
 
     if (!result.isValid) {
+      const first = Object.keys(result.errors)[0];
+      if (first && !['origin', 'destination', 'days', 'travelers', 'budget_vnd'].includes(first)) {
+        if (optionsRef.current) optionsRef.current.open = true;
+        setShowAdvanced(true);
+      }
+      window.requestAnimationFrame(() => {
+        const field = document.getElementById(formId + '-' + first);
+        (field ?? optionsRef.current?.querySelector('summary'))?.focus();
+      });
       return;
     }
 
@@ -262,12 +281,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const mergedErrors = { ...clientErrors, ...serverFieldErrors };
 
   return (
-    <div style={{ maxWidth: variant === 'drawer' ? '100%' : '860px', margin: '0 auto' }}>
+    <div className={variant === 'drawer' ? undefined : 'form-wrapper'}>
       {variant === 'page' && (
         <header className="form-hero-header">
-          <h1 className="form-title">Thiết Lập Điều Kiện Chuyến Đi</h1>
+          <h1 className="form-title">Lập chuyến đi</h1>
           <p className="form-subtitle">
-            Hệ thống Multi-Agent hỗ trợ phân tích ma trận di chuyển OpenRouteService, dữ liệu điểm đến OSM & Wikivoyage và dự toán chi phí minh bạch.
+            Nhập điểm đến, thời gian và ngân sách của nhóm để nhận lịch trình và dự toán.
           </p>
         </header>
       )}
@@ -318,12 +337,15 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className={variant === 'drawer' ? '' : 'card'} style={variant === 'drawer' ? {} : { padding: '36px' }}>
+      <form onSubmit={handleSubmit} className={variant === 'drawer' ? 'planner-form planner-form-drawer' : 'card planner-form'} noValidate>
         <div className="form-grid">
           {/* Origin */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Điểm xuất phát *</label>
+            <label htmlFor={formId + '-origin'} className="form-label">Điểm xuất phát *</label>
             <input
+              id={formId + '-origin'}
+              aria-invalid={!!mergedErrors.origin}
+              aria-describedby={mergedErrors.origin ? formId + '-origin-error' : undefined}
               type="text"
               className={`form-input ${mergedErrors.origin ? 'has-error' : ''}`}
               placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh..."
@@ -334,13 +356,16 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 setOrigin(value);
               }}
             />
-            {mergedErrors.origin && <span className="form-error-msg">{mergedErrors.origin}</span>}
+            {mergedErrors.origin && <span id={formId + '-origin-error'} className="form-error-msg">{mergedErrors.origin}</span>}
           </div>
 
           {/* Destination */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Điểm đến du lịch *</label>
+            <label htmlFor={formId + '-destination'} className="form-label">Điểm đến du lịch *</label>
             <input
+              id={formId + '-destination'}
+              aria-invalid={!!mergedErrors.destination}
+              aria-describedby={mergedErrors.destination ? formId + '-destination-error' : undefined}
               type="text"
               className={`form-input ${mergedErrors.destination ? 'has-error' : ''}`}
               placeholder="Ví dụ: Ninh Bình, Cần Thơ, Sa Pa..."
@@ -351,7 +376,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 setDestination(value);
               }}
             />
-            {mergedErrors.destination && <span className="form-error-msg">{mergedErrors.destination}</span>}
+            {mergedErrors.destination && <span id={formId + '-destination-error'} className="form-error-msg">{mergedErrors.destination}</span>}
           </div>
 
           {/* Row 2: Days & Travelers — Rộng rãi, thoáng đãng, không bị chật chội */}
@@ -397,40 +422,18 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             {mergedErrors.travelers && <span className="form-error-msg">{mergedErrors.travelers}</span>}
           </div>
 
-          {/* Row 3: Trip Type & Budget */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Loại chuyến đi</label>
-            <div className="segmented">
-              <button
-                type="button"
-                className={`segmented-option ${tripType === 'round_trip' ? 'active is-active' : ''}`}
-                aria-pressed={tripType === 'round_trip'}
-                onClick={() => setTripType('round_trip')}
-              >
-                Khứ hồi
-              </button>
-              <button
-                type="button"
-                className={`segmented-option ${tripType === 'one_way' ? 'active is-active' : ''}`}
-                aria-pressed={tripType === 'one_way'}
-                onClick={() => setTripType('one_way')}
-              >
-                Một chiều
-              </button>
-            </div>
-            <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '4px', display: 'block' }}>
-              Số ngày đã bao gồm thời gian di chuyển đi và về.
-            </span>
-          </div>
-
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
+            <label htmlFor={formId + '-budget_vnd'} className="form-label">Tổng ngân sách toàn nhóm (VND) *</label>
             <input
+              id={formId + '-budget_vnd'}
+              aria-invalid={!!mergedErrors.budget_vnd}
+              aria-describedby={mergedErrors.budget_vnd ? formId + '-budget_vnd-error' : undefined}
               type="number"
-              step={100000}
+              step={1}
+              min={1}
               className={`form-input ${mergedErrors.budget_vnd ? 'has-error' : ''}`}
               value={budgetVnd}
-              onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
+              onChange={(e) => setBudgetVnd(Number(e.target.value))}
             />
             <div style={{ marginTop: '6px' }}>
               <div style={{ fontSize: '13px', color: 'var(--primary-ink)', fontWeight: 500 }}>
@@ -440,313 +443,359 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 Không có giá? Hệ thống sẽ ghi &ldquo;Chưa có dữ liệu&rdquo;, không mặc định bằng 0.
               </div>
             </div>
-            {mergedErrors.budget_vnd && <span className="form-error-msg">{mergedErrors.budget_vnd}</span>}
+            {mergedErrors.budget_vnd && <span id={formId + '-budget_vnd-error'} className="form-error-msg">{mergedErrors.budget_vnd}</span>}
           </div>
 
-          {/* Intercity Transport */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Phương tiện liên tỉnh</label>
-            <select
-              className="form-select"
-              value={intercityMode}
-              onChange={(e) => setIntercityMode(e.target.value as IntercityTransportMode)}
-            >
-              <option value="suggest">Gợi ý cho tôi</option>
-              <option value="car">Ô tô du lịch</option>
-              <option value="coach">Xe khách / Limousine</option>
-              <option value="train">Tàu hỏa</option>
-              <option value="motorbike">Xe máy</option>
-              <option value="flight">Máy bay</option>
-              <option value="walk">Đi bộ</option>
-              <option value="other">Khác</option>
-            </select>
-            {intercityMode === 'other' && (
-              <div style={{ marginTop: '8px' }}>
-                <input
-                  type="text"
-                  className={`form-input ${mergedErrors.intercity_label ? 'has-error' : ''}`}
-                  placeholder="Nhập tên phương tiện liên tỉnh..."
-                  value={intercityLabel}
-                  onChange={(e) => setIntercityLabel(e.target.value)}
-                />
-                {mergedErrors.intercity_label && <span className="form-error-msg">{mergedErrors.intercity_label}</span>}
-              </div>
-            )}
-          </div>
-
-          {/* Local Transport */}
-          <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
-            <label className="form-label">Phương tiện tại điểm đến</label>
-            <select
-              className="form-select"
-              value={localMode}
-              onChange={(e) => setLocalMode(e.target.value as LocalTransportMode)}
-            >
-              <option value="suggest">Gợi ý cho tôi</option>
-              <option value="car">Xe ô tô / Taxi</option>
-              <option value="motorbike">Xe máy thuê</option>
-              <option value="walk">Đi bộ / Dạo bộ</option>
-              <option value="other">Khác</option>
-            </select>
-            {localMode === 'other' && (
-              <div style={{ marginTop: '8px' }}>
-                <input
-                  type="text"
-                  className={`form-input ${mergedErrors.local_label ? 'has-error' : ''}`}
-                  placeholder="Nhập tên phương tiện tại chỗ..."
-                  value={localLabel}
-                  onChange={(e) => setLocalLabel(e.target.value)}
-                />
-                {mergedErrors.local_label && <span className="form-error-msg">{mergedErrors.local_label}</span>}
-              </div>
-            )}
-          </div>
-
-          {/* Interests */}
-          <div className="form-field" style={{ gridColumn: 'span 12' }}>
-            <label className="form-label">Sở thích &amp; Trải nghiệm ưu tiên (chọn tối đa 5 thẻ)</label>
-            <div className="tag-chips-wrap">
-              {availableInterests.map((item) => (
-                <div
-                  key={item.tag}
-                  className={`tag-chip ${selectedInterests.includes(item.tag) ? 'active' : ''}`}
-                  onClick={() => toggleInterest(item.tag)}
-                >
-                  {item.label}
-                </div>
-              ))}
-            </div>
-            {mergedErrors.interests && <span className="form-error-msg">{mergedErrors.interests}</span>}
-          </div>
-
-          {/* Advanced Accordion Toggle */}
-          <div className="form-field" style={{ gridColumn: 'span 12', marginTop: '12px' }}>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                color: 'var(--color-ink)',
-                fontWeight: 600,
-                padding: '6px 0',
-              }}
-            >
-              <span>{showAdvanced ? '▾ Thu gọn tùy chọn nâng cao' : '▸ Tùy chọn nâng cao (Khung giờ, giới hạn di chuyển, ngày khởi hành)'}</span>
-            </button>
-          </div>
-
-          {/* Advanced Section Body */}
-          {showAdvanced && (
-            <div
-              style={{
-                gridColumn: 'span 12',
-                backgroundColor: 'var(--color-paper-warm)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-                padding: '20px',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(12, 1fr)',
-                gap: '16px',
-              }}
-            >
-              {/* Day Window */}
-              <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
-                <input
-                  type="time"
-                  className="form-input"
-                  value={dayStart}
-                  onChange={(e) => setDayStart(e.target.value)}
-                />
-              </div>
-              <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ kết thúc ngày (HH:mm)</label>
-                <input
-                  type="time"
-                  className="form-input"
-                  value={dayEnd}
-                  onChange={(e) => setDayEnd(e.target.value)}
-                />
-              </div>
-              {mergedErrors.day_window && (
-                <div style={{ gridColumn: 'span 12' }}>
-                  <span className="form-error-msg">{mergedErrors.day_window}</span>
-                </div>
-              )}
-
-              {/* Travel Limits */}
-              <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Di chuyển tối đa/ngày (phút)</label>
-                <input
-                  type="number"
-                  min={30}
-                  max={720}
-                  className="form-input"
-                  value={maxDailyTravel}
-                  onChange={(e) => setMaxDailyTravel(parseInt(e.target.value) || 240)}
-                />
-                {mergedErrors.max_daily_travel_minutes && <span className="form-error-msg">{mergedErrors.max_daily_travel_minutes}</span>}
-              </div>
-
-              <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Đệm chuyển chặng (phút)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={60}
-                  className="form-input"
-                  value={transferBuffer}
-                  onChange={(e) => setTransferBuffer(e.target.value === '' ? 15 : e.target.valueAsNumber)}
-                />
-                {mergedErrors.transfer_buffer_minutes && <span className="form-error-msg">{mergedErrors.transfer_buffer_minutes}</span>}
-              </div>
-
-              <div style={{ gridColumn: 'span 4' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Nghỉ ngơi tối thiểu/ngày (phút)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  className="form-input"
-                  value={minBreak}
-                  onChange={(e) => setMinBreak(e.target.value === '' ? 60 : e.target.valueAsNumber)}
-                />
-                {mergedErrors.min_break_minutes_per_day && <span className="form-error-msg">{mergedErrors.min_break_minutes_per_day}</span>}
-              </div>
-
-              {/* Cost Preferences */}
-              <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Quy ước số người mỗi phòng (1–4)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={4}
-                  className="form-input"
-                  value={roomPeople}
-                  onChange={(e) => setRoomPeople(parseInt(e.target.value) || 2)}
-                />
-                {mergedErrors.room_people && <span className="form-error-msg">{mergedErrors.room_people}</span>}
-              </div>
-
-              <div style={{ gridColumn: 'span 6' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Số bữa ăn nhóm/ngày (1–3)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={3}
-                  className="form-input"
-                  value={mealsPerDay}
-                  onChange={(e) => setMealsPerDay(parseInt(e.target.value) || 3)}
-                />
-                {mergedErrors.meals_per_person_per_day && <span className="form-error-msg">{mergedErrors.meals_per_person_per_day}</span>}
-              </div>
-
-              {/* Start Date */}
-              <div style={{ gridColumn: 'span 12' }}>
-                <label className="form-label" style={{ fontSize: '0.8125rem' }}>Ngày khởi hành (tùy chọn)</label>
-                <input
-                  type="date"
-                  className="form-input"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                />
-                <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '2px', display: 'block' }}>
-                  Để trống để lập lịch tương đối theo Ngày 1, Ngày 2...
-                </span>
-                {mergedErrors.start_date && <span className="form-error-msg">{mergedErrors.start_date}</span>}
-                {clientWarnings.start_date && (
-                  <span style={{ fontSize: '0.75rem', color: 'var(--color-unverified-ink)', display: 'block', marginTop: '2px' }}>
-                    {clientWarnings.start_date}
-                  </span>
-                )}
-              </div>
-
-              {/* Custom Prices Toggle */}
-              <div style={{ gridColumn: 'span 12', marginTop: '8px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600 }}>
-                  <input
-                    type="checkbox"
-                    checked={enableCustomPrices}
-                    onChange={(e) => setEnableCustomPrices(e.target.checked)}
-                  />
-                  <span>Tự ước tính đơn giá phòng &amp; tiền ăn (User Price Assumptions)</span>
-                </label>
-              </div>
-
-              {enableCustomPrices && (
-                <div style={{ gridColumn: 'span 12', display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '8px' }}>
-                  {/* Food */}
-                  <div style={{ padding: '12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--color-surface)' }}>
-                    <div style={{ fontWeight: 600, fontSize: '0.8125rem', marginBottom: '8px' }}>Tiền ăn mỗi người/bữa (VND)</div>
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                      <input
-                        type="number"
-                        placeholder="Từ (VND)"
-                        className="form-input"
-                        value={foodLower}
-                        onChange={(e) => setFoodLower(parseInt(e.target.value) || 0)}
-                      />
-                      <span>&rarr;</span>
-                      <input
-                        type="number"
-                        placeholder="Đến (VND)"
-                        className="form-input"
-                        value={foodUpper}
-                        onChange={(e) => setFoodUpper(parseInt(e.target.value) || 0)}
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Ghi chú giả định (ví dụ: Suất ăn cơm niêu đặc sản)"
-                      className="form-input"
-                      style={{ marginTop: '6px' }}
-                      value={foodNote}
-                      onChange={(e) => setFoodNote(e.target.value)}
-                    />
-                    {mergedErrors.price_food && <span className="form-error-msg">{mergedErrors.price_food}</span>}
-                  </div>
-
-                  {/* Stay */}
-                  <div style={{ padding: '12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--color-surface)' }}>
-                    <div style={{ fontWeight: 600, fontSize: '0.8125rem', marginBottom: '8px' }}>Tiền phòng mỗi đêm (VND)</div>
-                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                      <input
-                        type="number"
-                        placeholder="Từ (VND)"
-                        className="form-input"
-                        value={stayLower}
-                        onChange={(e) => setStayLower(parseInt(e.target.value) || 0)}
-                      />
-                      <span>&rarr;</span>
-                      <input
-                        type="number"
-                        placeholder="Đến (VND)"
-                        className="form-input"
-                        value={stayUpper}
-                        onChange={(e) => setStayUpper(parseInt(e.target.value) || 0)}
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Ghi chú giả định (ví dụ: Khách sạn 3 sao gần trung tâm)"
-                      className="form-input"
-                      style={{ marginTop: '6px' }}
-                      value={stayNote}
-                      onChange={(e) => setStayNote(e.target.value)}
-                    />
-                    {mergedErrors.price_stay && <span className="form-error-msg">{mergedErrors.price_stay}</span>}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
+        <details className="planner-options" ref={optionsRef}>
+          <summary>Tùy chỉnh chuyến đi <ChevronDown size={18} aria-hidden="true" /></summary>
+          <div className="form-grid planner-options-grid">
+            {/* Trip type */}
+            <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+              <label className="form-label">Loại chuyến đi</label>
+              <div className="segmented">
+                <button
+                  type="button"
+                  className={`segmented-option ${tripType === 'round_trip' ? 'active is-active' : ''}`}
+                  aria-pressed={tripType === 'round_trip'}
+                  onClick={() => setTripType('round_trip')}
+                >
+                  Khứ hồi
+                </button>
+                <button
+                  type="button"
+                  className={`segmented-option ${tripType === 'one_way' ? 'active is-active' : ''}`}
+                  aria-pressed={tripType === 'one_way'}
+                  onClick={() => setTripType('one_way')}
+                >
+                  Một chiều
+                </button>
+              </div>
+              <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '4px', display: 'block' }}>
+                Số ngày đã bao gồm thời gian di chuyển đi và về.
+              </span>
+            </div>
+
+            {/* Intercity Transport */}
+            <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+              <label htmlFor={formId + '-intercity_label'} className="form-label">Phương tiện liên tỉnh</label>
+              <select
+                id={formId + '-intercity_label'}
+                className="form-select"
+                value={intercityMode}
+                onChange={(e) => setIntercityMode(e.target.value as IntercityTransportMode)}
+              >
+                <option value="suggest">Gợi ý cho tôi</option>
+                <option value="car">Ô tô du lịch</option>
+                <option value="coach">Xe khách / Limousine</option>
+                <option value="train">Tàu hỏa</option>
+                <option value="motorbike">Xe máy</option>
+                <option value="flight">Máy bay</option>
+                <option value="walk">Đi bộ</option>
+                <option value="other">Khác</option>
+              </select>
+              {intercityMode === 'other' && (
+                <div style={{ marginTop: '8px' }}>
+                  <input
+                    type="text"
+                    className={`form-input ${mergedErrors.intercity_label ? 'has-error' : ''}`}
+                    placeholder="Nhập tên phương tiện liên tỉnh..."
+                    value={intercityLabel}
+                    onChange={(e) => setIntercityLabel(e.target.value)}
+                  />
+                  {mergedErrors.intercity_label && <span className="form-error-msg">{mergedErrors.intercity_label}</span>}
+                </div>
+              )}
+            </div>
+
+            {/* Local Transport */}
+            <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+              <label htmlFor={formId + '-local_label'} className="form-label">Phương tiện tại điểm đến</label>
+              <select
+                id={formId + '-local_label'}
+                className="form-select"
+                value={localMode}
+                onChange={(e) => setLocalMode(e.target.value as LocalTransportMode)}
+              >
+                <option value="suggest">Gợi ý cho tôi</option>
+                <option value="car">Xe ô tô / Taxi</option>
+                <option value="motorbike">Xe máy thuê</option>
+                <option value="walk">Đi bộ / Dạo bộ</option>
+                <option value="other">Khác</option>
+              </select>
+              {localMode === 'other' && (
+                <div style={{ marginTop: '8px' }}>
+                  <input
+                    type="text"
+                    className={`form-input ${mergedErrors.local_label ? 'has-error' : ''}`}
+                    placeholder="Nhập tên phương tiện tại chỗ..."
+                    value={localLabel}
+                    onChange={(e) => setLocalLabel(e.target.value)}
+                  />
+                  {mergedErrors.local_label && <span className="form-error-msg">{mergedErrors.local_label}</span>}
+                </div>
+              )}
+            </div>
+
+            {/* Interests */}
+            <div className="form-field" style={{ gridColumn: 'span 12' }}>
+              <label className="form-label">Sở thích &amp; Trải nghiệm ưu tiên (chọn tối đa 5 thẻ)</label>
+              <div className="tag-chips-wrap">
+                {availableInterests.map((item) => (
+                  <button
+                    type="button"
+                    aria-pressed={selectedInterests.includes(item.tag)}
+                    key={item.tag}
+                    className={`tag-chip ${selectedInterests.includes(item.tag) ? 'active' : ''}`}
+                    onClick={() => toggleInterest(item.tag)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              {mergedErrors.interests && <span className="form-error-msg">{mergedErrors.interests}</span>}
+            </div>
+
+            {/* Advanced Accordion Toggle */}
+            <div className="form-field" style={{ gridColumn: 'span 12', marginTop: '12px' }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced(!showAdvanced)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: 'var(--color-ink)',
+                  fontWeight: 600,
+                  padding: '6px 0',
+                }}
+              >
+                <span>Tùy chọn nâng cao</span>
+              </button>
+            </div>
+
+            {/* Advanced Section Body */}
+            {showAdvanced && (
+              <div
+                className="planner-advanced-grid"
+                style={{
+                  gridColumn: 'span 12',
+                  backgroundColor: 'var(--color-paper-warm)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-md)',
+                  padding: '20px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+                  gap: '16px',
+                }}
+              >
+                {/* Day Window */}
+                <div style={{ gridColumn: 'span 6' }}>
+                  <label htmlFor={formId + '-day_window'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
+                  <input
+                id={formId + '-day_window'}
+                    type="time"
+                    className="form-input"
+                    value={dayStart}
+                    onChange={(e) => setDayStart(e.target.value)}
+                  />
+                </div>
+                <div style={{ gridColumn: 'span 6' }}>
+                  <label htmlFor={formId + '-day_end'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ kết thúc ngày (HH:mm)</label>
+                  <input
+                id={formId + '-day_end'}
+                    type="time"
+                    className="form-input"
+                    value={dayEnd}
+                    onChange={(e) => setDayEnd(e.target.value)}
+                  />
+                </div>
+                {mergedErrors.day_window && (
+                  <div style={{ gridColumn: 'span 12' }}>
+                    <span className="form-error-msg">{mergedErrors.day_window}</span>
+                  </div>
+                )}
+
+                {/* Travel Limits */}
+                <div style={{ gridColumn: 'span 4' }}>
+                  <label htmlFor={formId + '-max_daily_travel_minutes'} className="form-label" style={{ fontSize: '0.8125rem' }}>Di chuyển tối đa/ngày (phút)</label>
+                  <input
+                id={formId + '-max_daily_travel_minutes'}
+                    type="number"
+                    min={30}
+                    max={720}
+                    className="form-input"
+                    value={maxDailyTravel}
+                    onChange={(e) => setMaxDailyTravel(parseInt(e.target.value) || 240)}
+                  />
+                  {mergedErrors.max_daily_travel_minutes && <span className="form-error-msg">{mergedErrors.max_daily_travel_minutes}</span>}
+                </div>
+
+                <div style={{ gridColumn: 'span 4' }}>
+                  <label htmlFor={formId + '-transfer_buffer_minutes'} className="form-label" style={{ fontSize: '0.8125rem' }}>Đệm chuyển chặng (phút)</label>
+                  <input
+                id={formId + '-transfer_buffer_minutes'}
+                    type="number"
+                    min={0}
+                    max={60}
+                    className="form-input"
+                    value={transferBuffer}
+                    onChange={(e) => setTransferBuffer(e.target.value === '' ? 15 : e.target.valueAsNumber)}
+                  />
+                  {mergedErrors.transfer_buffer_minutes && <span className="form-error-msg">{mergedErrors.transfer_buffer_minutes}</span>}
+                </div>
+
+                <div style={{ gridColumn: 'span 4' }}>
+                  <label htmlFor={formId + '-min_break_minutes_per_day'} className="form-label" style={{ fontSize: '0.8125rem' }}>Nghỉ ngơi tối thiểu/ngày (phút)</label>
+                  <input
+                id={formId + '-min_break_minutes_per_day'}
+                    type="number"
+                    min={0}
+                    max={180}
+                    className="form-input"
+                    value={minBreak}
+                    onChange={(e) => setMinBreak(e.target.value === '' ? 60 : e.target.valueAsNumber)}
+                  />
+                  {mergedErrors.min_break_minutes_per_day && <span className="form-error-msg">{mergedErrors.min_break_minutes_per_day}</span>}
+                </div>
+
+                {/* Cost Preferences */}
+                <div style={{ gridColumn: 'span 6' }}>
+                  <label htmlFor={formId + '-room_people'} className="form-label" style={{ fontSize: '0.8125rem' }}>Quy ước số người mỗi phòng (1–4)</label>
+                  <input
+                id={formId + '-room_people'}
+                    type="number"
+                    min={1}
+                    max={4}
+                    className="form-input"
+                    value={roomPeople}
+                    onChange={(e) => setRoomPeople(parseInt(e.target.value) || 2)}
+                  />
+                  {mergedErrors.room_people && <span className="form-error-msg">{mergedErrors.room_people}</span>}
+                </div>
+
+                <div style={{ gridColumn: 'span 6' }}>
+                  <label htmlFor={formId + '-meals_per_person_per_day'} className="form-label" style={{ fontSize: '0.8125rem' }}>Số bữa ăn nhóm/ngày (1–3)</label>
+                  <input
+                id={formId + '-meals_per_person_per_day'}
+                    type="number"
+                    min={1}
+                    max={3}
+                    className="form-input"
+                    value={mealsPerDay}
+                    onChange={(e) => setMealsPerDay(parseInt(e.target.value) || 3)}
+                  />
+                  {mergedErrors.meals_per_person_per_day && <span className="form-error-msg">{mergedErrors.meals_per_person_per_day}</span>}
+                </div>
+
+                {/* Start Date */}
+                <div style={{ gridColumn: 'span 12' }}>
+                  <label htmlFor={formId + '-start_date'} className="form-label" style={{ fontSize: '0.8125rem' }}>Ngày khởi hành (tùy chọn)</label>
+                  <input
+                id={formId + '-start_date'}
+                    type="date"
+                    className="form-input"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                  <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '2px', display: 'block' }}>
+                    Để trống để lập lịch tương đối theo Ngày 1, Ngày 2...
+                  </span>
+                  {mergedErrors.start_date && <span className="form-error-msg">{mergedErrors.start_date}</span>}
+                  {clientWarnings.start_date && (
+                    <span style={{ fontSize: '0.75rem', color: 'var(--color-unverified-ink)', display: 'block', marginTop: '2px' }}>
+                      {clientWarnings.start_date}
+                    </span>
+                  )}
+                </div>
+
+                {/* Custom Prices Toggle */}
+                <div style={{ gridColumn: 'span 12', marginTop: '8px' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={enableCustomPrices}
+                      onChange={(e) => setEnableCustomPrices(e.target.checked)}
+                    />
+                    <span>Tự ước tính đơn giá phòng &amp; tiền ăn (User Price Assumptions)</span>
+                  </label>
+                </div>
+
+                {enableCustomPrices && (
+                  <div style={{ gridColumn: 'span 12', display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '8px' }}>
+                    {/* Food */}
+                    <div style={{ padding: '12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--color-surface)' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.8125rem', marginBottom: '8px' }}>Tiền ăn mỗi người/bữa (VND)</div>
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                        <input
+                          type="number"
+                          placeholder="Từ (VND)"
+                          className="form-input"
+                          value={foodLower}
+                          onChange={(e) => setFoodLower(parseInt(e.target.value) || 0)}
+                        />
+                        <span>&rarr;</span>
+                        <input
+                          type="number"
+                          placeholder="Đến (VND)"
+                          className="form-input"
+                          value={foodUpper}
+                          onChange={(e) => setFoodUpper(parseInt(e.target.value) || 0)}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Ghi chú giả định (ví dụ: Suất ăn cơm niêu đặc sản)"
+                        className="form-input"
+                        style={{ marginTop: '6px' }}
+                        value={foodNote}
+                        onChange={(e) => setFoodNote(e.target.value)}
+                      />
+                      {mergedErrors.price_food && <span className="form-error-msg">{mergedErrors.price_food}</span>}
+                    </div>
+
+                    {/* Stay */}
+                    <div style={{ padding: '12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--color-surface)' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.8125rem', marginBottom: '8px' }}>Tiền phòng mỗi đêm (VND)</div>
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                        <input
+                          type="number"
+                          placeholder="Từ (VND)"
+                          className="form-input"
+                          value={stayLower}
+                          onChange={(e) => setStayLower(parseInt(e.target.value) || 0)}
+                        />
+                        <span>&rarr;</span>
+                        <input
+                          type="number"
+                          placeholder="Đến (VND)"
+                          className="form-input"
+                          value={stayUpper}
+                          onChange={(e) => setStayUpper(parseInt(e.target.value) || 0)}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Ghi chú giả định (ví dụ: Khách sạn 3 sao gần trung tâm)"
+                        className="form-input"
+                        style={{ marginTop: '6px' }}
+                        value={stayNote}
+                        onChange={(e) => setStayNote(e.target.value)}
+                      />
+                      {mergedErrors.price_stay && <span className="form-error-msg">{mergedErrors.price_stay}</span>}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+
         {/* Submit Action */}
-        <div style={{ marginTop: '32px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px' }}>
+        <div className="planner-submit">
           {variant === 'drawer' && onCancel && (
             <button
               type="button"

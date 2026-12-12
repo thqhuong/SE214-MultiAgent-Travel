@@ -17,7 +17,7 @@ const exportLabel = /Xuất hồ sơ hành trình/;
 
 test('invalid API origins are rejected before attempting a request', async ({ page }) => {
   await page.route('**://example.invalid/**', (route) => route.abort());
-  await page.goto(url);
+  await page.goto(new URL('/planner', url).href);
   await expect(page.locator('.backend-status-container')).toContainText('Sẵn sàng (fixture)');
   const result = await page.evaluate(async () => {
     const modulePath = '/src/services/planService.ts';
@@ -63,7 +63,7 @@ test('429 prevents immediate resubmission and honors both retry-delay formats', 
       },
     });
   });
-  await page.goto(url);
+  await page.goto(new URL('/planner', url).href);
   await page.clock.pauseAt(new Date(Date.now() + 2_000));
   const submit = page.getByRole('button', { name: submitLabel });
   for (const wait of [3, 2]) {
@@ -98,7 +98,7 @@ for (const { status, code, label } of [
         await route.continue();
       }
     });
-    await page.goto(url);
+    await page.goto(new URL('/planner', url).href);
     await page.getByRole('button', { name: submitLabel }).click();
     await expect(page.getByRole('button', { name: exportLabel })).toBeVisible();
     await page.getByRole('button', { name: /Sửa toàn bộ điều kiện/i }).click();
@@ -117,7 +117,7 @@ for (const { status, code, label } of [
 }
 
 test('the backend suggests multiple places and the chosen province is sent back', async ({ page }) => {
-  await page.goto(url);
+  await page.goto(new URL('/planner', url).href);
   await page.locator('input[placeholder*="Ninh Bình"]').fill('Hòa Bình');
   const ambiguous = page.waitForResponse((response) =>
     response.url().endsWith('/api/v2/plans') && response.status() === 422);
@@ -139,9 +139,9 @@ test('the backend suggests multiple places and the chosen province is sent back'
 test('renders RAG citation text, attribution and independent result statuses', async ({ page }) => {
   const plan = { ...partialResponse, rag_citations: guideResponse.rag_citations };
   await page.route(plans, (route) => route.fulfill({ json: plan }));
-  await page.goto(url);
+  await page.goto(new URL('/planner', url).href);
   await page.getByRole('button', { name: submitLabel }).click();
-  const badges = page.locator('.hero__badges');
+  const badges = page.locator('.route-result-labels');
   await expect(badges).toContainText('Chưa xác minh (Unverified)');
   await expect(badges).toContainText('Dữ liệu thiếu một phần (Partial)');
   const citations = page.getByRole('region', { name: 'Trích dẫn hướng dẫn du lịch' });
@@ -156,9 +156,9 @@ test('renders RAG citation text, attribution and independent result statuses', a
 
 test('renders an infeasible result with the empty RAG state', async ({ page }) => {
   await page.route(plans, (route) => route.fulfill({ json: infeasibleResponse }));
-  await page.goto(url);
+  await page.goto(new URL('/planner', url).href);
   await page.getByRole('button', { name: submitLabel }).click();
-  await expect(page.locator('.hero__badges')).toContainText('Không khả thi (Infeasible)');
+  await expect(page.locator('.route-result-labels')).toContainText('Không khả thi (Infeasible)');
   await expect(page.getByRole('region', { name: 'Trích dẫn hướng dẫn du lịch' }))
     .toContainText('Chưa có trích dẫn phù hợp cho hành trình này.');
 });
@@ -166,14 +166,14 @@ test('renders an infeasible result with the empty RAG state', async ({ page }) =
 test('a delayed backend shows a truthful and cancellable cold-start message', async ({ page }) => {
   let releaseResponse!: () => void;
   const responseReady = new Promise<void>((resolve) => { releaseResponse = resolve; });
-  await page.goto(url);
+  await page.goto(new URL('/planner', url).href);
   await page.route(plans, async (route) => {
     await responseReady;
     await route.fulfill({ json: guideResponse });
   });
   await page.getByRole('button', { name: submitLabel }).click();
   try {
-    await expect(page.getByText(/backend có thể cần thêm thời gian để khởi động/)).toBeVisible();
+    await expect(page.getByText(/quá trình khởi động có thể cần thêm thời gian/)).toBeVisible();
     await expect(page.getByRole('button', { name: /Hủy yêu cầu/ })).toBeVisible();
   } finally {
     releaseResponse();

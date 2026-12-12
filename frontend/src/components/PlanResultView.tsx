@@ -437,44 +437,30 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         </aside>
       )}
 
-      {/* 6. Destination Dossier Hero Banner */}
-      <section className="hero">
-        <img
-          src="/images/ninh_binh_hero.jpg"
-          alt=""
-          className="hero__img"
-          onError={(e) => {
-            (e.target as HTMLElement).style.display = 'none';
-          }}
-        />
-
-        <div className="hero__content">
-          <div>
-            <h1 className="hero__title" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-              {originName} &rarr; {destName}
-            </h1>
-            <div className="hero__meta">
-              <span>{plan.days?.length || request.days} Ngày Hành Trình</span>
-              <span>{request.travelers} Người</span>
-              <span>Ngân sách {formatVnd(request.budget_vnd)}</span>
-              <span>{request.trip_type === 'round_trip' ? 'Khứ hồi' : 'Một chiều'}</span>
-            </div>
+      <section className="route-result-summary" aria-labelledby="route-result-title">
+        <div className="route-result-heading">
+          <p className="route-result-origin">Lịch trình · {isLiveMode ? 'Dữ liệu trực tiếp' : 'Dữ liệu mẫu'}</p>
+          <h1 id="route-result-title">{originName} → <em>{destName}</em></h1>
+          <div className="route-result-meta">
+            <span>{totalDays} ngày</span>
+            <span>{request.travelers} người</span>
+            <span>{request.trip_type === 'round_trip' ? 'Khứ hồi' : 'Một chiều'}</span>
+            <span>Ngân sách {formatVnd(request.budget_vnd)}</span>
           </div>
-
-          <div className="hero__badges">
-            <span className="badge-glass">
-              {isLiveMode ? 'Dữ liệu trực tiếp' : 'Dữ liệu mẫu (Fixture)'}
-            </span>
-            {isRetainedPreviousPlan && (
-              <span className="badge-glass badge-glass--warn" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
-                <TriangleAlert size={13} />
-                Kết quả lượt tính trước đó
-              </span>
-            )}
-            <span className="badge-glass">{feasibilityBadgeLabel}</span>
-            <span className="badge-glass">{statusBadgeLabel}</span>
-          </div>
+          {isRetainedPreviousPlan && (
+            <p className="route-result-retained"><TriangleAlert size={16} /> Kết quả lượt tính trước đó</p>
+          )}
         </div>
+        <dl className="route-result-labels">
+          <div data-feasibility={plan.feasibility}>
+            <dt>Tính khả thi</dt>
+            <dd>{feasibilityBadgeLabel}</dd>
+          </div>
+          <div>
+            <dt>Độ đầy đủ dữ liệu</dt>
+            <dd>{statusBadgeLabel}</dd>
+          </div>
+        </dl>
       </section>
 
       {/* Main Grid: Timeline on Left (1fr), Budget Dossier on Right (380px) */}
@@ -843,25 +829,6 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               </button>
             </div>
           )}
-          <section className="citations" aria-labelledby="citation-heading">
-            <h2 id="citation-heading">Trích dẫn hướng dẫn du lịch</h2>
-            {plan.rag_citations?.length ? (
-              <ul>
-                {plan.rag_citations.map((citation) => (
-                  <li key={citation.citation_id}>
-                    <h3>{citation.title}</h3>
-                    <blockquote>{citation.excerpt}</blockquote>
-                    <p>Nguồn: {citation.source_url && /^https?:\/\//i.test(citation.source_url)
-                      ? <a href={citation.source_url} aria-label={`Nguồn của ${citation.title}`}>{citation.source_url}</a>
-                      : citation.document_id}</p>
-                    <p>Giấy phép: {citation.license}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Chưa có trích dẫn phù hợp cho hành trình này.</p>
-            )}
-          </section>
         </section>
 
         {/* 9. RIGHT COLUMN: Group Budget Ledger & Verification Audit */}
@@ -1072,6 +1039,25 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </div>
         </aside>
       </div>
+      <section className="citations" aria-labelledby="citation-heading">
+        <h2 id="citation-heading">Trích dẫn hướng dẫn du lịch</h2>
+        {plan.rag_citations?.length ? (
+          <ul>
+            {plan.rag_citations.map((citation) => (
+              <li key={citation.citation_id}>
+                <h3>{citation.title}</h3>
+                <blockquote>{citation.excerpt}</blockquote>
+                <p>Nguồn: {citation.source_url && /^https?:\/\//i.test(citation.source_url)
+                  ? <a href={citation.source_url} aria-label={`Nguồn của ${citation.title}`}>{citation.source_url}</a>
+                  : citation.document_id}</p>
+                <p>Giấy phép: {citation.license}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Chưa có trích dẫn phù hợp cho hành trình này.</p>
+        )}
+      </section>
     </div>
   );
 };
