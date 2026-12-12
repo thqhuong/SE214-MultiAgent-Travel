@@ -1,3 +1,9 @@
+# VietRoute · Giao diện React
+
+Xem [bản Figma nội bộ SCRUM-52](../docs/planning/figma-52/README.md) để chạy bản thử với FastAPI, đối chiếu ảnh trước và sau, hoặc thực hiện bộ kiểm thử. Trang chủ ở `/`, nhập lịch tại `/?view=planner`. Chế độ QA dùng `/?view=planner&devtools=1`.
+
+Phần dưới lưu hướng dẫn các Sprint trước. Một số lựa chọn giao diện và lệnh chạy đã thay đổi.
+
 # SE214 Travel Planner — Frontend Web App (Sprint 1 & Future Agent Handover)
 
 > **Dự án**: Multi-Agent Du lịch thông minh — Phân hệ Frontend (MVP v1)  

@@ -246,112 +246,6 @@ h4 { font-size: 15px; font-weight: 600; }
    3. Header / Navbar
    ========================================================================== */
 
-.app-header, .navbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: saturate(1.8) blur(12px);
-  -webkit-backdrop-filter: saturate(1.8) blur(12px);
-  border-bottom: 1px solid var(--line);
-  min-height: 64px;
-  padding: 8px 0;
-  display: flex;
-  align-items: center;
-}
-
-.app-header__inner, .navbar-inner {
-  max-width: 1200px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 var(--s-5);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s-3) var(--s-4);
-}
-
-/* Logo monogram: Modern Ocean Blue */
-.navbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.brand-monogram, .logo {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #FFFFFF;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 18px;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
-}
-
-.brand-title, .app-title {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--ink);
-  line-height: 1.2;
-}
-
-.brand-subtitle, .app-tagline {
-  font-size: 12px;
-  color: var(--ink-muted);
-  display: block;
-}
-
-.navbar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-}
-
-/* Dropdown kịch bản thử nghiệm: Gọn gàng, bo tròn pill */
-.scenario-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  padding: 4px 12px 4px 14px;
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--t) var(--ease);
-}
-
-.scenario-bar:hover {
-  border-color: var(--line-strong);
-}
-
-.scenario-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-.scenario-select {
-  border: none;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-  outline: none;
-  cursor: pointer;
-  max-width: 320px;
-  font-family: inherit;
-}
-
-/* Mode Switcher Segmented Control in Navbar */
 .mode-toggle-group {
   display: inline-flex;
   align-items: center;
@@ -451,7 +345,7 @@ h4 { font-size: 15px; font-weight: 600; }
   padding: 0 18px;
   font-weight: 600;
   font-size: 14px;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: none;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -472,7 +366,7 @@ h4 { font-size: 15px; font-weight: 600; }
 .btn-secondary {
   background: transparent;
   color: var(--primary);
-  border: 1px solid #DBEAFE;
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
   min-height: 40px;
   padding: 0 16px;
@@ -701,7 +595,7 @@ h4 { font-size: 15px; font-weight: 600; }
   border-color: var(--primary) !important;
   color: #FFFFFF !important;
   font-weight: 600;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow: none;
 }
 
 /* ==========================================================================
@@ -1439,7 +1333,7 @@ h4 { font-size: 15px; font-weight: 600; }
   border-color: var(--primary) !important;
   color: #FFFFFF !important;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+  box-shadow: none;
 }
 
 /* Stepper số người */
@@ -1516,7 +1410,7 @@ h4 { font-size: 15px; font-weight: 600; }
   color: #FFFFFF;
   border-color: var(--primary);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: none;
 }
 
 /* Card container */

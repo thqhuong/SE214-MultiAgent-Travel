@@ -409,7 +409,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
               </button>
             </div>
             <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', marginTop: '4px', display: 'block' }}>
-              Số ngày đã bao gồm thời gian di chuyển đi và về.
+              {tripType === 'round_trip' ? 'Số ngày đã gồm chặng đi và về.' : 'Số ngày đã gồm chặng đi, không có chặng về.'}
             </span>
           </div>
 

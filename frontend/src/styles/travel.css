@@ -104,3 +104,7 @@ main:focus { outline: none; }
   .guide img { height: 212px; }
   .qa-controls { flex-direction: column; }
 }
+
+@media (max-width: 620px) {
+  html { scroll-padding-top: 120px; }
+}

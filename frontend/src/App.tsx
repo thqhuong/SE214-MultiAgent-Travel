@@ -36,6 +36,7 @@ export const App: React.FC = () => {
   const [currentScenario, setCurrentScenario] = useState<MockScenario>('complete_feasible');
   const [viewMode, setViewMode] = useState<ViewMode>(route);
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
+  const [formVersion, setFormVersion] = useState(0);
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
 
   // Recalculation & In-Context Error states (Banner on Result View)
@@ -419,7 +420,10 @@ export const App: React.FC = () => {
     }
     setCurrentPlan(null);
     setIsEditDrawerOpen(false);
-    if (preset) setCurrentRequest(preset);
+    if (next === 'FORM') {
+      setCurrentRequest(preset ?? mockFixtures.requests.roundTrip);
+      setFormVersion(version => version + 1);
+    }
     requestSeqRef.current++;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
@@ -435,7 +439,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const back = () => {
-      if (route() !== 'LANDING' || viewMode !== 'LANDING') navigate(route(), undefined, false);
+      if ((route() === 'LANDING') !== (viewMode === 'LANDING')) navigate(route(), undefined, false);
     };
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
@@ -479,6 +483,7 @@ export const App: React.FC = () => {
         {/* VIEW MODE 1: FORM */}
         {viewMode === 'FORM' && (
           <TripInputForm
+            key={formVersion}
             initialValues={currentRequest}
             onSubmit={handleFormSubmit}
             isLoading={false}
@@ -515,7 +520,6 @@ export const App: React.FC = () => {
               />
             )}
 
-            {/* Quick Replan Control Bar with Drawer trigger */}
             {/* Main Result Presentation */}
             <PlanResultView
               key={currentPlan.request_id}

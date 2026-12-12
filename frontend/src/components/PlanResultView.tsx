@@ -700,11 +700,20 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
       {controls}
       {activeDay && <>
       {/* Thanh chọn chế độ hiển thị kết quả */}
-      <div className="result-view-switcher" role="tablist" aria-label="Chế độ hiển thị lịch trình">
+      <div className="result-view-switcher" role="tablist" aria-label="Chế độ hiển thị lịch trình"
+        onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const tabs = event.currentTarget.querySelectorAll('button');
+          const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : hasMap ? 1 : 0;
+          tabs[target].focus();
+          tabs[target].click();
+        }}>
         <button
           type="button"
           role="tab"
           aria-selected={viewMode === 'visual2d'}
+          tabIndex={hasMap ? 0 : -1}
           data-testid="view-mode-visual2d"
           className={`result-view-tab ${viewMode === 'visual2d' ? 'is-active' : ''}`}
           onClick={() => setViewMode('visual2d')}
@@ -716,6 +725,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           type="button"
           role="tab"
           aria-selected={viewMode === 'list'}
+          tabIndex={hasMap ? -1 : 0}
           data-testid="view-mode-list"
           className={`result-view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
           onClick={() => setViewMode('list')}
