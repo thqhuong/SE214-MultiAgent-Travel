@@ -10,12 +10,13 @@ shared request resource accounting (`ResourceLedgerV2`).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.core.budget import current_budget, ensure_request_scope
 from app.core.budget_v2 import (
     SOURCE_USER_PRICE,
     BudgetCalculationResult,
@@ -23,8 +24,13 @@ from app.core.budget_v2 import (
     CostCatalog,
     FixtureCostCatalog,
 )
-from app.core.catalog_v2 import SOURCE_GEO, CatalogPoi, PlaceCatalog
-from app.core.errors import ProviderNotConfigured, ProviderQuotaExhausted
+from app.core.catalog_v2 import CatalogPoi, PlaceCatalog
+from app.core.errors import (
+    ProviderNotConfigured,
+    ProviderQuotaExhausted,
+    ProviderTimeout,
+    ProviderUnavailable,
+)
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
     DayScheduler,
@@ -34,6 +40,13 @@ from app.core.timeline_v2 import (
     select_local_mode,
 )
 from app.core.validator_v2 import PlanValidationOutcome, PlanValidatorV2
+from app.core.vn_regional_pois import SOURCE_VN_GUIDE_POI, vn_guide_poi_source_ref
+from app.core.vn_transport_hubs import (
+    SOURCE_VN_HUB_REF,
+    vi_mode_label,
+    vi_place_display_name,
+    vn_hub_source_ref,
+)
 from app.models.contracts_v2 import (
     AllowedChange,
     Assumption,
@@ -58,6 +71,86 @@ from app.models.contracts_v2 import (
 MAX_REPAIR_ROUNDS = 2
 MAX_POI_QUERIES = 6
 EvalMode = Literal["H", "L", "M0", "M1"]
+FALLBACK_WARNING_CODES = frozenset(
+    {"LLM_FALLBACK_BEST_SAFE", "LLM_OUTPUT_INVALID_FALLBACK", "MODEL_UNAVAILABLE"}
+)
+
+
+@dataclass(frozen=True)
+class AttemptTrace:
+    """Validation and fallback telemetry recorded for a single candidate attempt."""
+
+    attempt_index: int
+    candidate_id: str
+    feasibility: Literal["feasible", "unverified", "infeasible"]
+    status: Literal["complete", "partial", "no_data"]
+    rejected_from_candidates: bool
+    violation_codes: tuple[str, ...]
+    unknown_codes: tuple[str, ...]
+    warning_codes: tuple[str, ...]
+    fallback_used: bool
+    scheduled_poi_count: int
+    travel_minutes_upper: int | None
+    budget_upper_vnd: int | None
+
+    @property
+    def is_blocked(self) -> bool:
+        return self.rejected_from_candidates or len(self.violation_codes) > 0
+
+
+@dataclass(frozen=True)
+class PlanExecutionTrace:
+    """Execution trace across all attempts of one CoordinatorPlanServiceV2.plan call."""
+
+    eval_mode: EvalMode
+    attempts: tuple[AttemptTrace, ...]
+    termination_reason: str
+    rag_citation_count: int
+    poi_registry_size: int
+
+    @property
+    def raw_proposals_total(self) -> int:
+        return len(self.attempts)
+
+    @property
+    def raw_proposals_blocked(self) -> int:
+        return sum(1 for item in self.attempts if item.is_blocked)
+
+    @property
+    def structural_rejections(self) -> int:
+        return sum(1 for item in self.attempts if item.rejected_from_candidates)
+
+    @property
+    def initial_proposal_blocked(self) -> bool:
+        return bool(self.attempts) and self.attempts[0].is_blocked
+
+    @property
+    def blocked_violation_codes(self) -> list[str]:
+        return [
+            code
+            for item in self.attempts
+            if item.is_blocked
+            for code in item.violation_codes
+        ]
+
+    @property
+    def any_fallback_used(self) -> bool:
+        return any(item.fallback_used for item in self.attempts)
+
+    def to_dict(self) -> dict:
+        return {
+            "eval_mode": self.eval_mode,
+            "termination_reason": self.termination_reason,
+            "rag_citation_count": self.rag_citation_count,
+            "poi_registry_size": self.poi_registry_size,
+            "raw_proposals_total": self.raw_proposals_total,
+            "raw_proposals_blocked": self.raw_proposals_blocked,
+            "structural_rejections": self.structural_rejections,
+            "initial_proposal_blocked": self.initial_proposal_blocked,
+            "blocked_violation_codes": self.blocked_violation_codes,
+            "any_fallback_used": self.any_fallback_used,
+            "attempts": [asdict(item) for item in self.attempts],
+        }
 
 
 @dataclass
@@ -172,6 +265,9 @@ class POISelectionBundle:
     transport: TransportSelection
     ranked_pois: list[CatalogPoi]
     poi_registry: dict[str, MinuteRange]
+    catalog: PlaceCatalog | None = None
+    eval_mode: EvalMode | None = None
+    rag_advisories: tuple[ChunkRef, ...] = ()
 
 
 class POIAgentV2:
@@ -203,6 +299,7 @@ class POIAgentV2:
             transport=transport,
             ranked_pois=ranked_pois,
             poi_registry=poi_registry,
+            catalog=self.catalog,
         )
 
 
@@ -306,6 +403,7 @@ class CoordinatorStateV2(TypedDict, total=False):
     request_id: str
     ledger: ResourceLedgerV2
     poi_bundle: POISelectionBundle
+    rag_citations: list[ChunkRef]
     attempt_index: int
     repair_request: RepairRequestV2 | None
     current_schedule: TimelineScheduleResult
@@ -314,6 +412,7 @@ class CoordinatorStateV2(TypedDict, total=False):
     best_valid: EvaluatedCandidate | None
     best_diagnostic: EvaluatedCandidate | None
     last_candidate: EvaluatedCandidate | None
+    attempt_traces: list[AttemptTrace]
     should_repair: bool
     termination_reason: Literal[
         "accepted", "no_progress", "repair_limit", "resource_limit", "no_data"
@@ -352,7 +451,7 @@ class CoordinatorPlanServiceV2:
         self.llm_planner = llm_planner
         self.rag_retriever = rag_retriever
         if max_repair_rounds is None:
-            self.max_repair_rounds = 0 if eval_mode == "M0" else MAX_REPAIR_ROUNDS
+            self.max_repair_rounds = MAX_REPAIR_ROUNDS
         else:
             self.max_repair_rounds = max(0, min(MAX_REPAIR_ROUNDS, max_repair_rounds))
         self.emit_model_warning = emit_model_warning
@@ -396,21 +495,33 @@ class CoordinatorPlanServiceV2:
 
     def _node_poi_agent(self, state: CoordinatorStateV2) -> dict:
         request = state["request"]
-        bundle = self.poi_agent.prepare(request)
+        ledger = state["ledger"]
+        bundle = replace(self.poi_agent.prepare(request), eval_mode=self.eval_mode)
         if not bundle.ranked_pois:
             return {
                 "poi_bundle": bundle,
+                "rag_citations": [],
+                "attempt_traces": [],
                 "termination_reason": "no_data",
                 "should_repair": False,
             }
+        rag_citations: list[ChunkRef] = []
+        if self.eval_mode == "M1" and self.rag_retriever is not None:
+            rag_citations = list(
+                self.rag_retriever.retrieve(request, bundle=bundle, ledger=ledger)
+            )
+            if rag_citations:
+                bundle = replace(bundle, rag_advisories=tuple(rag_citations))
         return {
             "poi_bundle": bundle,
+            "rag_citations": rag_citations,
             "attempt_index": 0,
             "repair_request": None,
             "seen_fingerprints": set(),
             "best_valid": None,
             "best_diagnostic": None,
             "last_candidate": None,
+            "attempt_traces": [],
             "should_repair": False,
         }
 
@@ -466,7 +577,12 @@ class CoordinatorPlanServiceV2:
                     ledger=ledger,
                 )
                 return {"current_schedule": schedule_res}
-            except (ProviderNotConfigured, ProviderQuotaExhausted):
+            except (
+                ProviderNotConfigured,
+                ProviderQuotaExhausted,
+                ProviderUnavailable,
+                ProviderTimeout,
+            ):
                 fallback_warning = WarningV2(
                     code="MODEL_UNAVAILABLE",
                     message="Adapter mô hình tạm thời không khả dụng; hệ thống chuyển sang bộ "
@@ -510,8 +626,9 @@ class CoordinatorPlanServiceV2:
         repair_req: RepairRequestV2 | None,
     ) -> tuple[list[CatalogPoi], int, bool]:
         ranked = list(bundle.ranked_pois)
+        is_live = self.catalog.data_mode == "live"
         if attempt == 0 or repair_req is None:
-            return ranked, self.max_pois_per_day, False
+            return ranked, self.max_pois_per_day, is_live
 
         reasons = set(repair_req.reason_codes)
         interests = set(request.interests)
@@ -519,9 +636,11 @@ class CoordinatorPlanServiceV2:
         budget_exceeded = "BUDGET_EXCEEDED" in reasons
 
         if budget_exceeded and not time_exceeded:
-            # Repair Round 1: If we scheduled >1 POI per day, reduce to 1 POI per day first
+            # Repair Round 1: Step down gently in live mode (e.g. 4 -> 2 POIs/day) before 1 POI/day
             if attempt == 1 and self.max_pois_per_day > 1 and len(ranked) > request.days:
-                return ranked[: request.days], 1, True
+                step_per_day = 2 if (is_live and self.max_pois_per_day >= 3) else 1
+                if len(ranked) > request.days * step_per_day or step_per_day == 1:
+                    return ranked[: request.days * step_per_day], step_per_day, True
 
             # Repair Round 2 (or Round 1 when max_pois_per_day == 1):
             # Replace expensive paid POIs with free/lower-cost POIs from the ranked pool
@@ -581,7 +700,7 @@ class CoordinatorPlanServiceV2:
         prev_candidate = state.get("last_candidate")
 
         candidate_id = f"CP-{attempt + 1}"
-        sources = self._collect_sources(schedule_res, budget_res)
+        sources = self._collect_sources(schedule_res, budget_res, bundle)
         assumptions = self._collect_assumptions(schedule_res, budget_res)
         explanations = list(schedule_res.explanations)
         warnings = self._collect_warnings(schedule_res, budget_res)
@@ -599,7 +718,7 @@ class CoordinatorPlanServiceV2:
             explanations=explanations,
             interest_match=schedule_res.interest_match,
             travel_minutes_upper=schedule_res.travel_minutes_upper,
-            extra_violations=budget_res.violations,
+            extra_violations=[*schedule_res.violations, *budget_res.violations],
             extra_unknowns=budget_res.unknowns,
         )
 
@@ -619,6 +738,22 @@ class CoordinatorPlanServiceV2:
             warnings=warnings,
             outcome=outcome,
         )
+        warning_codes = tuple(w.code for w in warnings)
+        attempt_trace = AttemptTrace(
+            attempt_index=attempt,
+            candidate_id=candidate_id,
+            feasibility=outcome.report.feasibility,
+            status=outcome.status,
+            rejected_from_candidates=outcome.rejected_from_candidates,
+            violation_codes=tuple(v.code for v in outcome.report.violations),
+            unknown_codes=tuple(u.code for u in outcome.report.unknowns),
+            warning_codes=warning_codes,
+            fallback_used=any(code in FALLBACK_WARNING_CODES for code in warning_codes),
+            scheduled_poi_count=len(schedule_res.scheduled_pois),
+            travel_minutes_upper=outcome.report.soft_score.travel_minutes_upper,
+            budget_upper_vnd=outcome.report.soft_score.budget_upper_vnd,
+        )
+        attempt_traces = [*state.get("attempt_traces", []), attempt_trace]
 
         # Update best_valid and best_diagnostic if candidate is not structurally rejected
         if not outcome.rejected_from_candidates:
@@ -648,6 +783,7 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "accepted",
             }
@@ -661,6 +797,7 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "no_progress",
             }
@@ -672,17 +809,19 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "resource_limit",
             }
 
-        # Check if repair ceiling (max 2 repair rounds, or 0 for M0) has been reached
+        # Check if repair ceiling (max 2 repair rounds) has been reached
         if ledger.repair_rounds >= self.max_repair_rounds:
             return {
                 "seen_fingerprints": seen_fingerprints,
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "repair_limit",
             }
@@ -696,6 +835,7 @@ class CoordinatorPlanServiceV2:
                 "best_valid": best_valid,
                 "best_diagnostic": best_diagnostic,
                 "last_candidate": evaluated,
+                "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "no_progress",
             }
@@ -708,6 +848,7 @@ class CoordinatorPlanServiceV2:
             "best_valid": best_valid,
             "best_diagnostic": best_diagnostic,
             "last_candidate": evaluated,
+            "attempt_traces": attempt_traces,
             "should_repair": True,
         }
 
@@ -716,6 +857,8 @@ class CoordinatorPlanServiceV2:
         prev: EvaluatedCandidate | None, current: EvaluatedCandidate
     ) -> bool:
         if prev is None:
+            return True
+        if prev.outcome.rejected_from_candidates and not current.outcome.rejected_from_candidates:
             return True
         prev_v = len(prev.outcome.report.violations)
         curr_v = len(current.outcome.report.violations)
@@ -757,17 +900,48 @@ class CoordinatorPlanServiceV2:
         reason_codes = [v.code for v in violations]
         allowed: list[AllowedChange] = []
 
-        if any(c in ("DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED") for c in reason_codes):
-            allowed.extend(["remove_optional_poi", "reorder_stops", "adjust_visit_within_range"])
+        def _add_changes(*changes: AllowedChange) -> None:
+            for change in changes:
+                if change not in allowed:
+                    allowed.append(change)
+
+        if any(
+            c in ("DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED", "POI_OUTSIDE_OPENING_HOURS")
+            for c in reason_codes
+        ):
+            _add_changes("remove_optional_poi", "reorder_stops", "adjust_visit_within_range")
+        if any(c in ("POI_NOT_IN_CONTEXT", "DUPLICATE_POI_SCHEDULED") for c in reason_codes):
+            _add_changes("replace_poi", "remove_optional_poi")
+        if any(
+            c in ("POI_VISIT_RANGE_CHANGED", "POI_VISIT_DURATION_OUT_OF_RANGE")
+            for c in reason_codes
+        ):
+            _add_changes("adjust_visit_within_range", "replace_poi")
+        if any(
+            c
+            in (
+                "CLOCK_OVERLAP_OR_GAP",
+                "DAILY_BREAK_MINIMUM_UNMET",
+                "DAY_COUNT_MISMATCH",
+                "ORIGIN_ANCHOR_MISSING",
+                "RETURN_ANCHOR_MISSING",
+                "DESTINATION_ANCHOR_MISSING",
+                "STAY_ANCHOR_DISCONTINUITY",
+                "STOP_ID_DUPLICATE",
+                "LEG_SEQUENCE_INVALID",
+                "BREAK_REFERENCE_INVALID",
+                "INVALID_TRANSIT_LEG",
+            )
+            for c in reason_codes
+        ):
+            _add_changes("reorder_stops", "adjust_visit_within_range", "remove_optional_poi")
         if "BUDGET_EXCEEDED" in reason_codes:
             hint_changes = (
                 cand.budget_result.repair_hints.suggested_changes
                 if cand.budget_result.repair_hints is not None
                 else ()
             )
-            for change in hint_changes or ("remove_optional_poi", "replace_poi"):
-                if change not in allowed:
-                    allowed.append(change)
+            _add_changes(*(hint_changes or ("remove_optional_poi", "replace_poi")))
 
         return RepairRequestV2(
             candidate_id=cand.candidate_id,
@@ -794,17 +968,46 @@ class CoordinatorPlanServiceV2:
         )
         assert chosen is not None, "Coordinator must have at least one evaluated candidate"
 
-        rag_citations: list[ChunkRef] = []
-        if self.eval_mode == "M1" and self.rag_retriever is not None:
+        if "rag_citations" in state:
+            rag_citations = list(state["rag_citations"])
+        elif self.eval_mode == "M1" and self.rag_retriever is not None:
             rag_citations = list(
                 self.rag_retriever.retrieve(request, bundle=bundle, ledger=ledger)
             )
+        else:
+            rag_citations = []
 
         total = chosen.budget_result.budget.total_range_vnd
         chosen_pois = chosen.schedule_result.scheduled_pois
-        summary_exp = Explanation(
-            explanation_id="E-SUMMARY",
-            text=(
+        geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
+        if self.catalog.data_mode == "live":
+            orig_display = vi_place_display_name(bundle.origin.name)
+            dest_display = vi_place_display_name(bundle.destination.name)
+            ic_mode_vi = vi_mode_label(
+                chosen.schedule_result.transport.intercity.selected_mode,
+                request.transport.intercity.label,
+            )
+            lc_mode_vi = vi_mode_label(
+                chosen.schedule_result.transport.local.selected_mode,
+                request.transport.local.label,
+            )
+            trip_label = "khứ hồi" if request.trip_type == "round_trip" else "một chiều"
+            transport_phrase = (
+                f"di chuyển tại chỗ bằng {lc_mode_vi}"
+                if bundle.origin.place_id == bundle.destination.place_id
+                else f"di chuyển liên tỉnh bằng {ic_mode_vi}, nội vùng bằng {lc_mode_vi}"
+            )
+            summary_text = (
+                f"Lịch trình {request.days} ngày ({trip_label}) từ {orig_display} đến "
+                f"{dest_display} ({transport_phrase}), gồm {len(chosen_pois)} điểm tham quan; "
+                + (
+                    f"dự toán {total.lower:,}–{total.upper:,} VND."
+                    if total
+                    else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
+                )
+            )
+        else:
+            summary_text = (
                 f"Lịch trình {request.days} ngày từ {bundle.origin.name} đến "
                 f"{bundle.destination.name} với {len(chosen_pois)} điểm tham quan; "
                 + (
@@ -812,10 +1015,28 @@ class CoordinatorPlanServiceV2:
                     if total
                     else "chưa đủ dữ liệu giá để kết luận tổng chi phí."
                 )
-            ),
-            source_ids=[SOURCE_GEO],
+            )
+        summary_exp = Explanation(
+            explanation_id="E-SUMMARY",
+            text=summary_text,
+            source_ids=geo_source_ids,
         )
-        explanations = [summary_exp, *chosen.explanations]
+        rag_explanations = (
+            [
+                Explanation(
+                    explanation_id=f"E-RAG-{idx}",
+                    text=f"[{chunk.title}] {chunk.excerpt}",
+                    citation_ids=[chunk.citation_id],
+                )
+                for idx, chunk in enumerate(rag_citations, start=1)
+            ]
+            if self.eval_mode == "M1" and self.llm_planner is not None
+            else []
+        )
+        explanations = [summary_exp, *chosen.explanations, *rag_explanations]
+        usage = self._merged_resource_usage(
+            ledger, repair_rounds=ledger.repair_rounds, termination_reason=termination_reason
+        )
 
         response = PlanResponseV2(
             request_id=request_id,
@@ -833,14 +1054,7 @@ class CoordinatorPlanServiceV2:
             explanations=explanations,
             validation=chosen.outcome.report,
             warnings=chosen.warnings,
-            resource_usage=ResourceUsage(
-                external_http_calls=ledger.external_http_calls,
-                model_calls=ledger.model_calls,
-                total_tokens=ledger.total_tokens,
-                elapsed_ms=ledger.elapsed_ms(),
-                repair_rounds=ledger.repair_rounds,
-                termination_reason=termination_reason,
-            ),
+            resource_usage=usage,
         )
         return {"response": response}
 
@@ -857,24 +1071,30 @@ class CoordinatorPlanServiceV2:
             transport=bundle.transport,
             days=[],
         )
-        source_ids = {SOURCE_GEO}
+        geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
+        source_ids = set(geo_source_ids)
         for a in budget_res.assumptions:
             source_ids.update(a.source_ids)
         sources = self._merge_sources(source_ids, budget_res.sources)
         assumptions = list(budget_res.assumptions)
-        warnings = [
-            WarningV2(
-                code="FIXTURE_DATA",
-                message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực "
-                "tiếp.",
-            ),
-            *budget_res.warnings,
+        data_label = "dữ liệu mẫu" if self.catalog.data_mode == "fixture" else "nguồn tra cứu"
+        warnings: list[WarningV2] = []
+        if self.catalog.data_mode == "fixture":
+            warnings.append(
+                WarningV2(
+                    code="FIXTURE_DATA",
+                    message="Kết quả dùng dữ liệu mẫu tự dựng để phát triển; không phải tra cứu trực "
+                    "tiếp.",
+                )
+            )
+        warnings.extend(budget_res.warnings)
+        warnings.append(
             WarningV2(
                 code="NO_POI_FOUND",
-                message="Không tìm thấy địa điểm có nguồn tại điểm đến trong dữ liệu mẫu.",
+                message=f"Không tìm thấy địa điểm có nguồn tại điểm đến trong {data_label}.",
                 affected_refs=[bundle.destination.place_id],
-            ),
-        ]
+            )
+        )
         outcome = self.validator.validate(
             candidate_id="CP-1",
             request=request,
@@ -898,9 +1118,10 @@ class CoordinatorPlanServiceV2:
                     f"Không tìm thấy điểm tham quan có nguồn tại {bundle.destination.name} "
                     "để lập lịch trình."
                 ),
-                source_ids=[SOURCE_GEO],
+                source_ids=geo_source_ids,
             )
         ]
+        usage = self._merged_resource_usage(ledger, repair_rounds=0, termination_reason="no_data")
         return PlanResponseV2(
             request_id=request_id,
             generated_at=datetime.now(UTC),
@@ -917,22 +1138,40 @@ class CoordinatorPlanServiceV2:
             explanations=explanations,
             validation=outcome.report,
             warnings=warnings,
-            resource_usage=ResourceUsage(
-                external_http_calls=ledger.external_http_calls,
-                model_calls=ledger.model_calls,
-                total_tokens=ledger.total_tokens,
-                elapsed_ms=ledger.elapsed_ms(),
-                repair_rounds=0,
-                termination_reason="no_data",
-            ),
+            resource_usage=usage,
+        )
+
+    @staticmethod
+    def _merged_resource_usage(
+        ledger: ResourceLedgerV2, *, repair_rounds: int, termination_reason: str
+    ) -> ResourceUsage:
+        req_budget = current_budget()
+        non_model_ledger_http = max(0, ledger.external_http_calls - ledger.model_calls)
+        non_model_budget_http = max(0, req_budget.external_http_calls - req_budget.model_calls)
+        merged_model_calls = max(ledger.model_calls, req_budget.model_calls)
+        merged_http_calls = non_model_ledger_http + non_model_budget_http + merged_model_calls
+        merged_tokens = max(ledger.total_tokens, req_budget.total_tokens)
+        return ResourceUsage(
+            external_http_calls=merged_http_calls,
+            model_calls=merged_model_calls,
+            total_tokens=merged_tokens,
+            elapsed_ms=ledger.elapsed_ms(),
+            repair_rounds=repair_rounds,
+            termination_reason=termination_reason,
         )
 
     def _collect_sources(
         self,
         schedule_res: TimelineScheduleResult,
         budget_res: BudgetCalculationResult,
+        bundle: POISelectionBundle | None = None,
     ) -> list[SourceRefV2]:
-        source_ids = set(schedule_res.source_ids) | {SOURCE_GEO}
+        geo_ids = (
+            {*bundle.origin.source_ids, *bundle.destination.source_ids}
+            if bundle is not None
+            else set()
+        )
+        source_ids = set(schedule_res.source_ids) | geo_ids
         for assumption in budget_res.assumptions:
             source_ids.update(assumption.source_ids)
         for item in budget_res.budget.items:
@@ -959,6 +1198,10 @@ class CoordinatorPlanServiceV2:
                     provenance_mode="user",
                 )
             )
+        if SOURCE_VN_HUB_REF in source_ids and SOURCE_VN_HUB_REF not in existing_ids:
+            sources.append(vn_hub_source_ref())
+        if SOURCE_VN_GUIDE_POI in source_ids and SOURCE_VN_GUIDE_POI not in existing_ids:
+            sources.append(vn_guide_poi_source_ref())
         return sources
 
     @staticmethod
@@ -991,14 +1234,30 @@ class CoordinatorPlanServiceV2:
         warnings.extend(budget_res.warnings)
         return warnings
 
-    def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
-        ledger = ResourceLedgerV2(limits=self.limits)
-        result = self.graph.invoke(
-            {
-                "request": request,
-                "request_id": request_id,
-                "ledger": ledger,
-            },
-            config={"recursion_limit": 25},
+    def plan_with_trace(
+        self, request: PlanRequestV2, *, request_id: str
+    ) -> tuple[PlanResponseV2, PlanExecutionTrace]:
+        with ensure_request_scope():
+            ledger = ResourceLedgerV2(limits=self.limits)
+            result = self.graph.invoke(
+                {
+                    "request": request,
+                    "request_id": request_id,
+                    "ledger": ledger,
+                },
+                config={"recursion_limit": 25},
+            )
+        response = result["response"]
+        bundle = result.get("poi_bundle")
+        trace = PlanExecutionTrace(
+            eval_mode=self.eval_mode,
+            attempts=tuple(result.get("attempt_traces", [])),
+            termination_reason=response.resource_usage.termination_reason,
+            rag_citation_count=len(response.rag_citations),
+            poi_registry_size=len(bundle.poi_registry) if bundle is not None else 0,
         )
-        return result["response"]
+        return response, trace
+
+    def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
+        response, _ = self.plan_with_trace(request, request_id=request_id)
+        return response

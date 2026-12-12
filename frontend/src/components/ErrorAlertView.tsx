@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { ErrorEnvelope } from '../types/plan';
-import { CloseIcon } from './Icons';
 
 interface ErrorAlertViewProps {
   envelope: ErrorEnvelope;
@@ -43,61 +42,70 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
     switch (error.code) {
       case 'REQUEST_LIMIT_REACHED':
         return {
+          httpStatus: 429,
           badgeClass: 'badge-unverified',
-          badgeText: 'Hệ thống đang bận',
-          title: 'Nhiều yêu cầu đang được xử lý cùng lúc',
-          desc: 'Hệ thống giới hạn tối đa 2 lịch trình xử lý đồng thời để bảo đảm tốc độ. Vui lòng thử lại sau ít giây.',
+          badgeText: 'Hệ thống bận (429)',
+          title: 'Quá tải số lượt xử lý đồng thời',
+          desc: 'Hệ thống đang xử lý nhiều yêu cầu cùng lúc (tối đa 2 plan đồng thời). Vui lòng thử lại sau giây lát.',
           canRetry: true,
         };
       case 'PROVIDER_QUOTA_EXHAUSTED':
         return {
+          httpStatus: 503,
           badgeClass: 'badge-unverified',
-          badgeText: 'Hết hạn mức dịch vụ',
-          title: 'Dịch vụ bản đồ đã đạt giới hạn trong ngày',
-          desc: 'Nguồn dữ liệu bản đồ miễn phí tạm thời hết lượt truy vấn hôm nay. Bạn có thể thử lại vào ngày mai.',
-          canRetry: false,
+          badgeText: 'Hết hạn ngạch dịch vụ (503)',
+          title: 'Dịch vụ bản đồ đạt giới hạn trong ngày',
+          desc: 'Dịch vụ bản đồ bên ngoài (OpenRouteService Free tier) tạm thời đạt trần hạn mức quota trong ngày. Bạn có thể thử lại vào ngày mai hoặc liên hệ quản trị viên.',
+          canRetry: false, // Per Thu An rule: Quota exhausted must NOT offer immediate retry
         };
       case 'PROVIDER_UNAVAILABLE':
         return {
+          httpStatus: 503,
           badgeClass: 'badge-unverified',
-          badgeText: 'Dịch vụ tạm gián đoạn',
-          title: 'Kết nối dữ liệu du lịch bị gián đoạn',
-          desc: 'Hệ thống tạm thời chưa thể lấy dữ liệu tuyến đường hoặc điểm tham quan. Vui lòng thử lại sau giây lát.',
+          badgeText: 'Dịch vụ tạm ngưng (503)',
+          title: 'Dịch vụ dữ liệu gián đoạn',
+          desc: 'Nhà cung cấp dữ liệu bản đồ hoặc POI tạm thời không phản hồi. Vui lòng thử lại sau giây lát.',
           canRetry: true,
         };
       case 'RESOURCE_BUDGET_EXHAUSTED':
         return {
+          httpStatus: 503,
           badgeClass: 'badge-unverified',
-          badgeText: 'Vượt mức tinh chỉnh',
-          title: 'Yêu cầu có quá nhiều ràng buộc xung đột',
-          desc: 'Hệ thống đã thử 2 vòng điều chỉnh nhưng chưa tìm được phương án phù hợp. Hãy nới lỏng ngân sách hoặc khung giờ và thử lại.',
+          badgeText: 'Hết tài nguyên sửa chữa (503)',
+          title: 'Yêu cầu phức tạp so với hạn mức xử lý',
+          desc: 'Hệ thống đã thực hiện 2 vòng lặp sửa chữa nhưng chưa tìm được phương án thỏa mãn toàn bộ ràng buộc. Bạn có thể nới lỏng điều kiện (tăng ngân sách hoặc thời gian di chuyển) và thử lại.',
           canRetry: true,
         };
+      case 'UPSTREAM_TIMEOUT':
       case 'PROVIDER_TIMEOUT':
       case 'REQUEST_DEADLINE_EXCEEDED':
         return {
+          httpStatus: 504,
           badgeClass: 'badge-infeasible',
-          badgeText: 'Quá thời gian xử lý',
-          title: 'Yêu cầu vượt quá thời gian phản hồi',
-          desc: 'Quá trình tổng hợp dữ liệu tuyến đường mất nhiều thời gian hơn dự kiến. Bạn có thể bấm thử lại để tạo lượt mới.',
+          badgeText: 'Quá thời gian chờ (504)',
+          title: 'Quá thời hạn xử lý',
+          desc: error.message || 'Quá thời gian xử lý. Bạn có thể thử lại để gửi một lượt xử lý mới.',
           canRetry: true,
         };
       case 'INVALID_INPUT':
       case 'OUTSIDE_VIETNAM':
+      case 'LOCATION_AMBIGUOUS':
         return {
+          httpStatus: 422,
           badgeClass: 'badge-infeasible',
-          badgeText: 'Thông tin chưa hợp lệ',
-          title: 'Thông tin chuyến đi cần được điều chỉnh',
-          desc: error.message || 'Một số thông tin nhập vào chưa đúng định dạng hoặc địa danh nằm ngoài Việt Nam.',
+          badgeText: 'Dữ liệu không hợp lệ (422)',
+          title: 'Thông tin chuyến đi chưa hợp lệ',
+          desc: error.message || 'Một số thông tin nhập vào chưa đúng định dạng hoặc điểm đến nằm ngoài lãnh thổ Việt Nam.',
           canRetry: false,
         };
       case 'INTERNAL_ERROR':
       default:
         return {
+          httpStatus: 500,
           badgeClass: 'badge-infeasible',
-          badgeText: 'Sự cố hệ thống',
-          title: 'Đã xảy ra sự cố ngoài dự kiến',
-          desc: error.message || 'Hệ thống gặp lỗi khi tổng hợp hành trình. Vui lòng thử lại sau.',
+          badgeText: `Lỗi máy chủ (${error.code || '500'})`,
+          title: 'Đã xảy ra lỗi hệ thống ngoài dự kiến',
+          desc: error.message || 'Đã xảy ra lỗi máy chủ trong quá trình điều phối Multi-Agent. Vui lòng thử lại sau.',
           canRetry: true,
         };
     }
@@ -105,52 +113,58 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
 
   const meta = getErrorMeta();
 
+  // BANNER VARIANT (Used atop Result View when recalculation fails)
   if (variant === 'banner') {
     return (
       <div
         style={{
-          marginBottom: '20px',
-          backgroundColor: 'var(--danger-bg)',
-          border: '1px solid var(--danger-line)',
-          borderRadius: 'var(--r-xs)',
+          backgroundColor: 'var(--color-infeasible-bg)',
+          border: '1px solid var(--color-infeasible-border)',
+          borderRadius: 'var(--radius-md)',
           padding: '16px 20px',
+          marginBottom: '20px',
           display: 'flex',
           flexDirection: 'column',
           gap: '10px',
-          color: 'var(--danger-ink)',
+          color: 'var(--color-infeasible-ink)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
-            <span className={`badge ${meta.badgeClass}`}>{meta.badgeText}</span>
-            <strong style={{ fontSize: '14.5px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span className={`badge ${meta.badgeClass}`} style={{ fontSize: '0.75rem' }}>
+              {meta.httpStatus} — {meta.badgeText}
+            </span>
+            <strong style={{ fontSize: '0.9375rem' }}>
               Tính toán lại không thành công. Kết quả trước đó vẫn được giữ nguyên đầy đủ bên dưới.
             </strong>
           </div>
           {onDismiss && (
             <button
               type="button"
-              className="btn-ghost"
+              className="btn btn-ghost btn-sm"
               onClick={onDismiss}
-              aria-label="Đóng thông báo"
-              style={{ color: 'var(--danger-ink)', padding: '4px' }}
+              style={{ color: 'var(--color-infeasible-ink)', padding: '2px 8px' }}
             >
-              <CloseIcon size={16} />
+              ✕
             </button>
           )}
         </div>
 
-        <p style={{ fontSize: '13.5px', lineHeight: 1.55 }}>{meta.desc}</p>
+        <p style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.5, opacity: 0.9 }}>
+          {meta.desc}
+        </p>
 
         {countdown !== null && countdown > 0 && (
-          <div style={{ fontSize: '13px', fontWeight: 600 }}>Thời gian chờ thử lại: {countdown} giây</div>
+          <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
+            Thời gian chờ thử lại: {countdown} giây
+          </div>
         )}
 
-        <div style={{ display: 'flex', gap: '10px', marginTop: '2px' }}>
+        <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
           {meta.canRetry && onRetry && (
             <button
               type="button"
-              className="btn-primary btn-sm"
+              className="btn btn-primary btn-sm"
               onClick={onRetry}
               disabled={countdown !== null && countdown > 0}
             >
@@ -158,7 +172,11 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
             </button>
           )}
           {onDismiss && (
-            <button type="button" className="btn-secondary btn-sm" onClick={onDismiss}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onDismiss}
+            >
               Đóng thông báo
             </button>
           )}
@@ -167,62 +185,76 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
     );
   }
 
+  // PANEL VARIANT (Full Page Error View)
   return (
-    <div style={{ maxWidth: '720px', margin: '40px auto' }}>
+    <div style={{ maxWidth: '720px', margin: '40px auto', padding: '0 16px' }}>
       {retainedPlanTitle && (
         <div
           style={{
             padding: '12px 18px',
-            backgroundColor: 'var(--surface-band)',
-            border: '1px solid var(--line)',
-            borderRadius: 'var(--r-xs)',
-            marginBottom: '18px',
-            fontSize: '13.5px',
-            color: 'var(--ink-2)',
+            backgroundColor: 'var(--color-paper-warm)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 'var(--radius-md)',
+            marginBottom: '20px',
+            fontSize: '0.875rem',
+            color: 'var(--color-ink-secondary)',
           }}
         >
-          <strong>Kế hoạch trước đó:</strong> {retainedPlanTitle}
+          <strong>Kế hoạch trước đó:</strong> {retainedPlanTitle} (được bảo toàn trong bộ nhớ)
         </div>
       )}
 
-      <div className="vr-card" style={{ padding: '32px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <span className={`badge ${meta.badgeClass}`}>{meta.badgeText}</span>
-          <span style={{ fontSize: '12px', color: 'var(--ink-muted)', fontFamily: 'var(--font-mono)' }}>
-            {envelope.request_id}
+      <div
+        className="card"
+        style={{
+          padding: '36px',
+          borderLeft: '4px solid var(--color-infeasible-border)',
+          backgroundColor: 'var(--color-surface)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+          <span className={`badge ${meta.badgeClass}`} style={{ fontSize: '0.8125rem' }}>
+            {meta.badgeText}
+          </span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)', fontFamily: 'var(--font-mono)' }}>
+            Mã yêu cầu: {envelope.request_id}
           </span>
         </div>
 
-        <h2 style={{ fontSize: '22px', fontWeight: 600, marginBottom: '8px' }}>{meta.title}</h2>
-        <p style={{ fontSize: '14.5px', color: 'var(--ink-2)', lineHeight: 1.6 }}>{meta.desc}</p>
+        <h2 style={{ fontSize: '1.375rem', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 10px 0' }}>
+          {meta.title}
+        </h2>
+        <p style={{ fontSize: '0.9375rem', color: 'var(--color-ink-readable)', margin: 0, lineHeight: 1.6 }}>
+          {meta.desc}
+        </p>
 
+        {/* Countdown notice for 429 */}
         {countdown !== null && (
           <div
             style={{
               marginTop: '16px',
               padding: '12px 16px',
-              borderRadius: 'var(--r-xs)',
-              backgroundColor: 'var(--warn-bg)',
-              border: '1px solid var(--warn-line)',
-              fontSize: '13.5px',
-              color: 'var(--warn-ink)',
+              borderRadius: 'var(--radius-sm)',
+              backgroundColor: 'var(--color-unverified-bg)',
+              border: '1px solid var(--color-unverified-border)',
+              fontSize: '0.875rem',
+              color: 'var(--color-unverified-ink)',
             }}
           >
             {countdown > 0 ? (
-              <span>
-                Sẵn sàng gửi lại sau: <strong>{countdown} giây</strong>
-              </span>
+              <span>Sẵn sàng gửi lại sau: <strong>{countdown} giây</strong></span>
             ) : (
-              <span>Đã hết thời gian chờ, bạn có thể bấm &ldquo;Thử lại ngay&rdquo;.</span>
+              <span>Đã hết thời gian chờ, bạn có thể bấm &ldquo;Thử lại&rdquo; ngay bây giờ.</span>
             )}
           </div>
         )}
 
-        <div style={{ marginTop: '24px', display: 'flex', gap: '12px', alignItems: 'center' }}>
+        {/* Action Buttons */}
+        <div style={{ marginTop: '28px', display: 'flex', gap: '12px', alignItems: 'center' }}>
           {meta.canRetry && onRetry && (
             <button
               type="button"
-              className="btn-primary"
+              className="btn btn-primary"
               onClick={onRetry}
               disabled={countdown !== null && countdown > 0}
             >
@@ -231,7 +263,11 @@ export const ErrorAlertView: React.FC<ErrorAlertViewProps> = ({
           )}
 
           {onBackToForm && (
-            <button type="button" className="btn-secondary" onClick={onBackToForm}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onBackToForm}
+            >
               Quay lại biểu mẫu nhập
             </button>
           )}

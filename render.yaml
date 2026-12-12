@@ -1,0 +1,28 @@
+# Render Blueprint for the backend (SCRUM-34, ADR-001: Render Free, no payment method).
+# Render reads this file when you create a Blueprint from the repo (Dashboard > New > Blueprint).
+# Secrets use `sync: false`: Render asks for their values once in the dashboard and never
+# stores them in git. The image is the same `backend/Dockerfile` that runs locally (V-02).
+services:
+  - type: web
+    name: se214-travel-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /healthz
+    # Deploy only when someone presses "Manual Deploy", so a push never burns free minutes.
+    autoDeploy: false
+    envVars:
+      - key: SE214_ENV
+        value: production
+      - key: SE214_DATA_MODE
+        value: live
+      # Exact frontend origins, comma-separated, no trailing slash, never "*".
+      # Example: https://se214-travel.pages.dev,http://localhost:3000
+      - key: SE214_ALLOWED_ORIGINS
+        sync: false
+      - key: SE214_ORS_API_KEY
+        sync: false
+      - key: SE214_GEMINI_API_KEY
+        sync: false

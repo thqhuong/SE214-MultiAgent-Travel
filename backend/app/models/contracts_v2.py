@@ -5,7 +5,14 @@ from datetime import date, datetime
 from datetime import date as Date
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from app.models.contracts import ApiModel, Interest, PlaceText, TimeText
 
@@ -27,12 +34,29 @@ def _reject_contact_details(text: str, field: str) -> str:
     return text
 
 
+_PHONE_NUMBER = re.compile(r"(?<!\d)\+?\d(?:[\s().-]*\d){8,}(?!\d)")
+_STREET_ADDRESS = re.compile(
+    r"(?:^|,\s*)(?:(?:số|so)\s+)?\d+[a-z]?(?:[/\-]\d+[a-z]?)*\s+(?=[^\W\d_])",
+    re.IGNORECASE,
+)
+
+
+def _validate_public_place(value: str) -> str:
+    _reject_contact_details(value, "place")
+    if _PHONE_NUMBER.search(value) or _STREET_ADDRESS.search(value):
+        raise ValueError("use a public place name without a private address or contact details")
+    return value
+
+
+PublicPlaceText = Annotated[PlaceText, AfterValidator(_validate_public_place)]
+
+
 # ---------- Request ----------
 
 
 class PlaceQueryV2(ApiModel):
-    query: PlaceText
-    province: PlaceText | None = None
+    query: PublicPlaceText
+    province: PublicPlaceText | None = None
 
 
 class IntercityPreference(ApiModel):
@@ -186,6 +210,14 @@ class ResourceLimits(ApiModel):
     max_concurrent_plans: int = 2
 
 
+class ProviderStatus(ApiModel):
+    """Whether an adapter is wired (key present). "configured" is not a quota guarantee."""
+
+    name: Literal["openrouteservice", "gemini"]
+    kinds: list[Literal["geocoding", "poi", "route", "text_model"]]
+    status: Literal["configured", "unavailable"]
+
+
 class CapabilitiesResponse(ApiModel):
     status: Literal["ok"] = "ok"
     data_mode: DataMode
@@ -194,6 +226,7 @@ class CapabilitiesResponse(ApiModel):
     intercity_modes: list[ModeCapability]
     local_modes: list[ModeCapability]
     limits: ResourceLimits = Field(default_factory=ResourceLimits)
+    providers: list[ProviderStatus] = Field(default_factory=list)
 
 
 # ---------- Plan response ----------

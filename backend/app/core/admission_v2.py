@@ -44,3 +44,7 @@ class PlanAdmissionController:
         finally:
             with self._lock:
                 self._active_count = max(0, self._active_count - 1)
+
+    def admit(self) -> Iterator[None]:
+        """Alias compatible with AdmissionLimiter.admit()."""
+        return self.acquire_slot()
