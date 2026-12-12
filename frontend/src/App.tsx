@@ -427,7 +427,7 @@ export const App: React.FC = () => {
         onReset={handleResetToForm}
       />
 
-      <main className="main-content" style={{ padding: '24px 20px 80px 20px', maxWidth: '1280px', margin: '0 auto' }}>
+      <main className="main-content">
         {/* VIEW MODE 1: FORM */}
         {viewMode === 'FORM' && (
           <TripInputForm
@@ -437,6 +437,7 @@ export const App: React.FC = () => {
             serverBannerError={serverBannerError}
             retryAfterSeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
             serverFieldErrors={serverFieldErrors}
+            showLivePriceHint={dataSourceMode === 'backend' && backendStatus.dataMode === 'live'}
           />
         )}
 
@@ -498,6 +499,7 @@ export const App: React.FC = () => {
         onClose={() => setIsEditDrawerOpen(false)}
         onSubmit={handleReplan}
         isLoading={isRecalculating}
+        showLivePriceHint={dataSourceMode === 'backend' && backendStatus.dataMode === 'live'}
       />
 
       {/* Disambiguation Modal (Thu An UX Specification) */}

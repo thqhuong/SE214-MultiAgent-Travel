@@ -21,6 +21,7 @@ interface TripInputFormProps {
   serverBannerError?: string | null;
   retryAfterSeconds?: number;
   serverFieldErrors?: Record<string, string>;
+  showLivePriceHint?: boolean;
 }
 
 export const TripInputForm: React.FC<TripInputFormProps> = ({
@@ -32,7 +33,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   serverBannerError,
   retryAfterSeconds = 0,
   serverFieldErrors,
+  showLivePriceHint = false,
 }) => {
+  const priceHintId = React.useId();
   const defaults = mockFixtures.requests.roundTrip;
 
   // Basic Form States
@@ -669,11 +672,17 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600 }}>
                   <input
                     type="checkbox"
+                    aria-describedby={showLivePriceHint ? priceHintId : undefined}
                     checked={enableCustomPrices}
                     onChange={(e) => setEnableCustomPrices(e.target.checked)}
                   />
                   <span>Tự ước tính đơn giá phòng &amp; tiền ăn (User Price Assumptions)</span>
                 </label>
+                {showLivePriceHint && (
+                  <p id={priceHintId} style={{ fontSize: '0.8125rem', color: 'var(--ink-muted)', margin: '4px 0 0' }}>
+                    Hệ thống có đơn giá tham khảo. Bật tùy chọn này để nhập khoảng giá phòng và tiền ăn của nhóm.
+                  </p>
+                )}
               </div>
 
               {enableCustomPrices && (

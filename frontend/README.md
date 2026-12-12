@@ -133,7 +133,7 @@ bun run preview
 
 ## Cloudflare Pages Free (SCRUM-25)
 
-Sau khi Gate G-04 đạt, chọn thư mục gốc `frontend`, lệnh build `npm run build` và thư mục đầu ra `dist`. Đặt `VITE_API_BASE_URL` thành origin HTTPS của backend trước khi build và cho phép origin của Pages trong CORS của backend. Giữ `VITE_DEFAULT_DATA_SOURCE=backend` để nhận chế độ dữ liệu từ API. Vite sao chép `public/_redirects` vào `dist` để các đường dẫn SPA tải lại được.
+Sau khi Gate G-04 đạt, chọn thư mục gốc `frontend`, lệnh build `npm run build` và thư mục đầu ra `dist`. Đặt `VITE_API_BASE_URL` thành origin HTTPS của backend trước khi build và cho phép origin của Pages trong CORS của backend. Đặt `VITE_USE_MOCK=false` để mở trang ở chế độ Backend API. Kiểm tra màn hình hiển thị đúng chế độ `live` hoặc `fixture` từ API; khi Render khởi động lại, frontend chờ tối đa 40 giây cho `/api/v2/capabilities`. Vite sao chép `public/_redirects` vào `dist` để các đường dẫn SPA tải lại được.
 
 ## Kiểm thử Sprint 3 và smoke bản build
 

@@ -63,9 +63,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           {dataSourceMode === 'backend' && (
             <div className="backend-status-container" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               {backendStatus.isChecking ? (
-                <span className="badge badge-neutral" style={{ fontSize: '0.75rem' }}>
+                <span className="badge badge-neutral" role="status" style={{ fontSize: '0.75rem', whiteSpace: 'normal' }}>
                   <Loader2 size={12} className="animate-spin" />
-                  Đang kiểm tra...
+                  Đang kết nối · Máy chủ có thể đang khởi động
                 </span>
               ) : backendStatus.state === 'ready' ? (
                 <span
@@ -84,6 +84,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="badge badge-infeasible"
                   style={{ fontSize: '0.75rem', cursor: 'pointer' }}
                   title={`${backendStatus.message} - Bấm để thử kết nối lại`}
+                  role="status"
                   onClick={onRefreshBackendStatus}
                 >
                   ▲ Backend: Chưa kết nối
@@ -94,6 +95,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 className="btn-ghost"
                 onClick={onRefreshBackendStatus}
+                disabled={backendStatus.isChecking}
                 title="Kiểm tra lại kết nối backend"
                 aria-label="Kiểm tra lại kết nối backend"
                 style={{ padding: '6px 8px', fontSize: '12px' }}
