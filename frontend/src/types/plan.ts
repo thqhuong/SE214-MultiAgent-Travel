@@ -86,6 +86,7 @@ export interface ModeSelection {
   requested_mode: string;
   selected_mode: string;
   route_support: RouteSupport;
+  route_polyline?: string | null;
   reason: string;
 }
 

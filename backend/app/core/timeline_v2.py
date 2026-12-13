@@ -766,6 +766,7 @@ class _ScheduleContext:
         return leg | {
             "route_support": "supported",
             "distance_meters": route.distance_meters,
+            "route_polyline": route.route_polyline,
             "duration": route.duration_minutes.model_dump(),
             "source_ids": list(route.source_ids),
         }

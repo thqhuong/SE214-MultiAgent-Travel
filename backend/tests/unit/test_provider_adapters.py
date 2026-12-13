@@ -197,10 +197,22 @@ def test_ors_route_parses_caches_and_skips_unrouted_modes():
         assert catalog.intercity_route(a.place_id, b.place_id, "motorbike") is None
         assert catalog.intercity_route(a.place_id, b.place_id, "coach") is None
     assert first == again
+    assert first.route_polyline is None
     assert first.distance_meters == 93512
     assert (first.duration_minutes.lower, first.duration_minutes.upper) == (90, 91)
     # 2 geocodes + 1 directions; cached repeat and unrouted modes cost nothing.
     assert budget.external_http_calls == 3 and budget.search_calls == 2
+
+
+@pytest.mark.parametrize("geometry", [[], {"coordinates": []}, "?", "z" * 500_001])
+def test_bad_geometry_does_not_change_a_valid_route(geometry):
+    route = {"summary": {"distance": 120, "duration": 60}, "geometry": geometry}
+    catalog = ors(Recorder(httpx.Response(200, json={"routes": [route]})))
+    with request_scope() as budget:
+        result = catalog._route((105.0, 20.0), (106.0, 21.0), "walk")
+        assert result.route_polyline is None
+        assert result.distance_meters == 120
+        assert budget.external_http_calls == 1
 
 
 def test_ors_route_not_found_is_unavailable_not_an_error():

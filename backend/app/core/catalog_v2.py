@@ -50,6 +50,7 @@ class RouteEstimate:
     distance_meters: int
     duration_minutes: MinuteRange
     source_ids: tuple[str, ...]
+    route_polyline: str | None = None
 
 
 class PlaceCatalog(Protocol):

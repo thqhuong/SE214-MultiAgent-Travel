@@ -74,7 +74,11 @@ class FakeOrs:
             return httpx.Response(200, json={"features": features})
         if path.startswith("/openrouteservice/v2/directions/"):
             return httpx.Response(
-                200, json={"routes": [{"summary": {"distance": 93000, "duration": 5400}}]}
+                200,
+                json={"routes": [{
+                    "summary": {"distance": 93000, "duration": 5400},
+                    "geometry": "_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+                }]},
             )
         return httpx.Response(404)
 
@@ -134,6 +138,11 @@ def test_live_plan_uses_ors_within_search_bound():
     plan = response.json()
     assert plan["data_mode"] == "live"
     assert "FIXTURE_DATA" not in {w["code"] for w in plan["warnings"]}
+    legs = [leg for day in plan["days"] for leg in day["legs"]]
+    assert any(leg["route_polyline"] == "_p~iF~ps|U_ulLnnqC_mqNvxq`@" for leg in legs)
+    assert all(
+        not leg.get("route_polyline") or "S-ORS-ROUTE" in leg["source_ids"] for leg in legs
+    )
     search = [p for p in fake.paths if p in ("/pelias/v1/search", "/openpoiservice/v0/pois")]
     assert len(search) <= 6
     assert plan["resource_usage"]["external_http_calls"] == len(fake.paths)

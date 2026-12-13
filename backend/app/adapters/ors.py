@@ -620,12 +620,18 @@ class OrsCatalog:
             summary = routes[0].get("summary", {}) if routes else {}
             if "duration" in summary and "distance" in summary:
                 seconds = float(summary["duration"])
+                # Reuse the encoded geometry from this directed, request-scoped estimate.
+                # A malformed optional path must never invalidate time and cost evidence.
+                path = routes[0].get("geometry")
+                if not isinstance(path, str) or not 4 <= len(path) <= 500_000:
+                    path = None
                 estimate = RouteEstimate(
                     distance_meters=round(float(summary["distance"])),
                     duration_minutes=MinuteRange(
                         lower=math.floor(seconds / 60), upper=math.ceil(seconds / 60)
                     ),
                     source_ids=(SOURCE_ROUTE,),
+                    route_polyline=path,
                 )
         cache[key] = estimate
         return estimate

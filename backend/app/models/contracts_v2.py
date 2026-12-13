@@ -274,6 +274,9 @@ class Leg(ApiModel):
     scope: Literal["intercity", "local"]
     mode: ConcreteMode
     route_support: Literal["supported", "unavailable"]
+    route_polyline: str | None = Field(
+        default=None, max_length=500_000, exclude_if=lambda path: path is None
+    )
     distance_meters: NonNegativeInt | None = None
     duration_minutes_range: MinuteRange | None = None
     buffer_minutes: NonNegativeInt
