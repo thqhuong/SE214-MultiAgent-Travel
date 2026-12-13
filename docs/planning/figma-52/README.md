@@ -4,24 +4,72 @@
 
 Bản này để nhóm kiểm tra UI qua buổi báo cáo ngày **22/12/2026**. Nhánh phát hành giữ nguyên. Giao diện lấy nền từ `1a4adbe`, đồng bộ `develop` tại `9b6bf59` rồi ghép thử [#34](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/34) và [#32](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/32) theo thứ tự. [OneSip #39](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/39) được giữ riêng. Dùng `git diff 04ce242..HEAD -- frontend` để đọc riêng phần thay đổi sau khi ghép.
 
-## Chạy bản xem thử từ mã nguồn
+## Bản chạy trực tiếp và bản dự phòng
 
-Từ thư mục gốc repo, dùng PowerShell với Python 3.11, npm và Node.js 20. Chạy các lệnh cài đặt khi chuẩn bị máy lần đầu.
+[PR #41](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/41) dùng FastAPI để phục vụ giao diện cùng `/api/v2`. Bản trực tiếp chạy ở [4152](http://127.0.0.1:4152/), bản dự phòng chạy ở [4153](http://127.0.0.1:4153/). Nếu tab đang mở bản cũ, tải lại trang trước khi thử. Hai tiến trình chỉ lắng nghe trên máy hiện tại và dùng chung giao diện đã biên dịch.
+
+Từ thư mục gốc repo, cài một lần bằng PowerShell với Python 3.11 và Node.js 20. Với ZIP, xem README trong gói và bỏ qua các lệnh npm.
 
 ```powershell
 py -3.11 -m venv backend/.venv
-backend/.venv/Scripts/python.exe -m pip install -e "./backend[dev]"
+backend/.venv/Scripts/python.exe -m pip install -e "./backend[dev,preview]"
 npm --prefix frontend ci
-npm --prefix frontend run build:fixture
+npm --prefix frontend run build:local
+```
+
+**Chạy live.** Dùng tệp cấu hình backend riêng của nhóm. Thay đường dẫn minh họa bằng đường dẫn có sẵn trên máy. Có thể bỏ `--env-file` khi hai khóa đã nằm trong môi trường của tiến trình backend. Không chép khóa vào Git, frontend hay ZIP.
+
+```powershell
+backend/.venv/Scripts/python.exe frontend/scripts/preview_live.py --env-file "D:/duong-dan-rieng/backend/.env"
+```
+
+Trình chạy yêu cầu `SE214_ORS_API_KEY` và `SE214_GEMINI_API_KEY`. Khi thiếu khóa, trình chạy báo tên cấu hình bị thiếu. Sau khi xác minh gói miễn phí, billing và quota, mở [biểu mẫu live](http://127.0.0.1:4152/?view=planner). Kiểm tra nhãn **Dữ liệu trực tiếp**. Thử khứ hồi Hà Nội → Ninh Bình, 3 ngày, 2 người, 7 triệu đồng, ô tô cả hai chặng, văn hóa và thiên nhiên. Đổi ngày, phát hành trình, chuyển sang danh sách, mở nguồn giá, sửa ngân sách và xuất JSON. Đường liền là tuyến từ ORS. Nét đứt là mô phỏng. Đồng hồ minh họa tiến độ theo chiều dài đường đi.
+
+**Chạy dự phòng.** Mở cửa sổ PowerShell thứ hai rồi chạy lệnh dưới đây. Trình chạy loại bỏ hai khóa khỏi môi trường riêng. Dùng điều kiện mặc định ở cổng 4153. Khi thiếu mạng, sơ đồ và danh sách vẫn dùng được sau khi đã cài thư viện. Dừng từng tiến trình bằng Ctrl+C.
+
+```powershell
 backend/.venv/Scripts/python.exe frontend/scripts/preview_fixture.py
 ```
 
-Mở [trang chủ](http://127.0.0.1:4152/) hoặc [biểu mẫu](http://127.0.0.1:4152/?view=planner). FastAPI phục vụ cả `dist` và `/api/v2` trên cùng địa chỉ loopback. Gói ZIP đã có sẵn `dist` nên có thể bỏ qua hai lệnh npm. Dừng bằng Ctrl+C. Nếu dùng gói ZIP, làm theo README trong gói.
+## Bằng chứng live ngày 13/12/2026
+
+Các lượt riêng lẻ trên máy nhóm dùng Gemini 3.5 Flash-Lite và ORS. Thời gian lấy từ `resource_usage.elapsed_ms`. Số liệu có thể thay đổi theo lần chạy. Bảng giữ cả những kết quả không khả thi, tách khỏi benchmark 120 lượt đã khóa.
+
+| Hành trình | Kết quả | HTTP ra ngoài | Lượt model | Token | Giây |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Hà Nội ↔ Ninh Bình, 7 triệu | Đủ, khả thi, 2–3–2 điểm tham quan, 12 chặng ORS, 2 trích dẫn | 16 | 1 | 2.691 | 9,216 |
+| Sửa xuống 6,5 triệu | Đủ, khả thi, 0 vi phạm | 16 | 1 | 2.711 | 8,440 |
+| Hải Châu → Sơn Trà | Thiếu một phần, cận trên 1,82 triệu vượt 620.000 đồng | 14 | 3 | 6.094 | 9,798 |
+| TP.HCM → Cần Thơ | Thiếu một phần, cận trên 4,04 triệu vượt 40.000 đồng | 6 | 2 | 5.167 | 7,045 |
+| Quảng Ngãi → Ba Tơ | Chưa tìm được điểm phù hợp, chưa xác minh khả thi | 5 | 0 | 0 | 3,385 |
+
+- Lượt đầu Hải Châu và Ba Tơ trả 422 do kết quả tra cứu chỉ có tên tỉnh. Sau khi bổ sung tối đa một lượt tìm tên không dấu cho mỗi địa danh, cả hai trả 200. Bộ phân giải vẫn kiểm tra tên và tỉnh. Khi thiếu dữ liệu, ca Ba Tơ dừng trước bước gọi Gemini.
+- Tạo lịch Hà Nội và sửa lịch đều gửi POST thật qua Chrome. Để tránh gửi lại cùng yêu cầu, lúc kiểm tra sửa lịch đã nạp lại phản hồi thành công trước đó. Hai tệp JSON xuất khớp nội dung trả về. Ba tuyến khác dùng trực tiếp API v2 theo dữ liệu trong `backend/scripts/live_smoke.py`, sau đó phát lại trên Chrome để kiểm tra trạng thái. Lượt kiểm thử live tự động riêng qua trình duyệt mất 9,090 giây backend, 16 HTTP, 1 model, 2.695 token.
+- Ảnh chụp từ phản hồi Hà Nội ↔ Ninh Bình được phát lại trên giao diện đã biên dịch gồm [toàn tuyến ngày 1](live-route-1440.jpg), [ngày 2](live-day2-1440.jpg), [điện thoại 375 px](live-mobile-375.jpg) và [chi phí](live-costs-1440.jpg).
+- Các trang chỉ gọi tìm kiếm khi người dùng nhập từ 3 ký tự và ngừng 500 ms. Khi đổi truy vấn, trình duyệt hủy lượt cũ. Có thể bỏ qua gợi ý và nhập tự do. Nếu backend báo dùng bộ lập lịch dự phòng, giao diện hiện cảnh báo. Người dùng tự chọn bản mẫu khi cần.
+
+## Chuẩn bị Render và Pages
+
+Nguyễn Huy xác minh V-01 trước khi dùng Render Free. Cấu hình backend từ `render.yaml` với cùng phiên bản mã, hai khóa chỉ trên Render, `SE214_DATA_MODE=live` và `SE214_ALLOWED_ORIGINS` khớp chính xác origin Pages. Quang Huy cấu hình Pages với thư mục `frontend`, lệnh `npm run build`, đầu ra `dist`, `VITE_USE_MOCK=false` và `VITE_API_BASE_URL` là origin HTTPS của Render, không kèm đường dẫn. Kiểm tra `/healthz`, CORS, `/api/v2/capabilities`, cold/warm và bằng chứng ORS theo SCRUM-34. Bản này mới kiểm tra cục bộ.
+
+Kiểm tra live riêng bằng lệnh dưới đây. Chạy từ gốc repo sau khi kiểm tra quota. Đặt `E2E_LIVE_PLAN` bằng 1 để gửi một hành trình thật. Nếu bỏ biến này, bài kiểm tra chỉ xác nhận kết nối và cấu hình. Khi chạy trên Pages, đổi URL và đặt thêm `E2E_SMOKE_API_ORIGIN` bằng origin Render. Dừng nếu có 429, quota hoặc `MODEL_UNAVAILABLE`. Tránh chạy toàn bộ Playwright với cổng live.
+
+```powershell
+$env:E2E_SMOKE_URL='http://127.0.0.1:4152'
+$env:E2E_SMOKE_DATA_MODE='live'
+$env:E2E_LIVE_PLAN='1'
+npm --prefix frontend run test:e2e -- deploy-smoke.spec.ts --reporter=list
+$env:E2E_SMOKE_DATA_MODE=$null
+$env:E2E_LIVE_PLAN=$null
+$env:E2E_SMOKE_URL=$null
+```
+
+## Kịch bản dự phòng
 
 - Chọn ngày ở một trong ba lịch minh họa. **Dùng lịch mẫu này** điền điều kiện để người dùng kiểm tra trước khi gửi. Phần minh họa chưa gọi API. Dữ liệu mẫu phía server chỉ bao phủ một số tuyến.
 - Chọn **Lên lịch trình ngay**, giữ mặc định Hà Nội → Ninh Bình, 2 ngày, 4 người, 6 triệu đồng cả nhóm. Lập kế hoạch, so sánh 2 ngày, thử phát hành trình, chuyển sang danh sách rồi xem các khoản chi, nguồn và giả định. Bản đồ thể hiện thứ tự chặng theo tọa độ, chỉ dùng để minh họa.
 - Sửa nhanh ngân sách hoặc mở **Sửa toàn bộ điều kiện**. Thử đóng bằng Escape. Khi tính lại lỗi, thử xuất JSON để đối chiếu với kết quả thành công gần nhất.
-- [Chế độ QA](http://127.0.0.1:4152/?view=planner&devtools=1) dành cho việc đổi kịch bản và chẩn đoán. Tham số URL chỉ điều khiển cách hiển thị. Không nhập khóa thật vào trình duyệt. Khi mất mạng, có thể đọc lịch dạng danh sách. Nền bản đồ trực tuyến có thể không hiện.
+- [Chế độ QA](http://127.0.0.1:4153/?view=planner&devtools=1) dành cho việc đổi kịch bản và chẩn đoán. Tham số URL chỉ điều khiển cách hiển thị. Không nhập khóa thật vào trình duyệt. Khi mất mạng, có thể đọc lịch dạng danh sách. Nền bản đồ trực tuyến có thể không hiện.
 
 ## Luồng xử lý
 
@@ -62,7 +110,7 @@ Xem thêm [bảng chi phí](after-ledger-1440.jpg) và [hộp thoại sửa trê
 | --- | --- |
 | Đúng đắn | Đối chiếu từng khoản với phản hồi API. Chi phí thiếu giữ trạng thái chưa biết, trường hợp trống không hiển thị “Trong ngân sách”. |
 | Tiện dụng | Kiểm tra nhập 1–5 ngày và 1–10 người, làm rõ địa danh, báo lỗi từng ô, phím Escape và vị trí focus sau khi đóng. |
-| Hiệu quả | Kiểm thử xác nhận không gọi API lúc xem lịch minh họa, ngăn gửi lặp trong thời gian chờ 429 và cho hủy. Chưa đo hiệu năng nhà cung cấp thật. |
+| Hiệu quả | Kiểm thử xác nhận không gọi API lúc xem lịch minh họa, ngăn gửi lặp trong thời gian chờ 429 và cho hủy. Đã đo từng lượt trên máy nhóm, chưa đo cold start trên Render. |
 | Tương thích | So sánh JSON xuất với payload thành công, kể cả sau khi sửa thất bại. Kiểm chiều rộng 320, 375, 768, 1024 và 1440 px. |
 | Tiến hóa | Tách biểu mẫu, hộp thoại dùng chung, trình bày lịch và kết nối API. Có thể thay fixture để tái hiện lỗi mà không sửa bộ tính tiền. |
 
@@ -77,9 +125,9 @@ Xem thêm [bảng chi phí](after-ledger-1440.jpg) và [hộp thoại sửa trê
 
 ## Kiểm thử tái lập
 
-Ngày 13/12/2026, chạy cục bộ thành công 204 kiểm thử pytest, Ruff, TypeScript, Vite build thường và fixture, 38 ca Playwright trên Chrome gồm 27 ca hồi quy và 11 ca giao diện mới. Kiểm tra axe tự động trên trang chủ, biểu mẫu nâng cao, kết quả khi mất nền bản đồ, hộp thoại sửa và danh sách. Cần review độc lập bằng tay trên thiết bị thật. GitHub Actions kiểm backend và build frontend. Playwright chạy riêng tại máy phát triển.
+Ngày 13/12/2026, chạy cục bộ thành công 210 kiểm thử pytest, Ruff, TypeScript, Vite build triển khai và build cục bộ, 44 ca Playwright trên Chrome gồm 38 ca có sẵn và 6 ca bổ sung. Kiểm tra axe tự động trên trang chủ, biểu mẫu nâng cao, kết quả khi mất nền bản đồ, hộp thoại sửa và danh sách. Cần review độc lập bằng tay trên thiết bị thật. GitHub Actions kiểm backend và build frontend. Playwright chạy riêng tại máy phát triển.
 
-Từ thư mục gốc, chạy trước khi khởi động bản xem thử vì cả hai chế độ build ghi vào `frontend/dist`.
+Từ thư mục gốc, chạy trước khi khởi động bản xem thử vì các chế độ build cùng ghi vào `frontend/dist`.
 
 ```powershell
 backend/.venv/Scripts/ruff.exe check backend/app backend/tests frontend/scripts/preview_fixture.py
@@ -87,10 +135,10 @@ Push-Location backend
 .venv/Scripts/python.exe -m pytest -q
 Pop-Location
 npm --prefix frontend run build
-npm --prefix frontend run build:fixture
+npm --prefix frontend run build:local
 ```
 
-Giữ bản xem thử ở cổng 4152 để kiểm tra smoke. Mở từng nhóm lệnh dưới đây trong cửa sổ PowerShell riêng tại gốc repo. Dùng Chrome đã cài trên máy.
+Giữ bản fixture ở cổng 4153 để kiểm tra smoke. Mở từng nhóm lệnh dưới đây trong cửa sổ PowerShell riêng tại gốc repo. Dùng Chrome đã cài trên máy.
 
 ```powershell
 # 1. FastAPI
@@ -115,7 +163,7 @@ npm --prefix frontend run dev -- --host 127.0.0.1 --port 3153 --strictPort
 # 5. Playwright
 $env:E2E_LIVE_URL='http://127.0.0.1:3152'
 $env:E2E_MOCK_URL='http://127.0.0.1:3153'
-$env:E2E_SMOKE_URL='http://127.0.0.1:4152'
+$env:E2E_SMOKE_URL='http://127.0.0.1:4153'
 npm --prefix frontend run test:e2e -- --reporter=list
 ```
 
@@ -123,4 +171,4 @@ npm --prefix frontend run test:e2e -- --reporter=list
 
 - Quang Huy phụ trách giao diện, Thu An kiểm luồng độc lập, Quốc Hướng điều phối. Mốc đóng băng tính năng là 23 giờ 59 ngày 16/12. Giữ PR ở Draft qua buổi báo cáo 22/12. Dừng tiến trình local để kết thúc thử nghiệm. Bản phát hành hiện hành vẫn độc lập.
 - Sau báo cáo, xác nhận #34 rồi #32 đã vào `develop`, đồng bộ lại và kiểm tra chênh lệch do squash. Chạy lại bộ test, kiểm tra CI, review độc lập và chỉ squash merge khi nhóm phê duyệt. Nếu phải hoàn tác sau merge, tạo PR revert cho commit squash và kiểm CI lại.
-- Sau khi merge, ghi link PR, commit, lệnh kiểm thử, kết quả và giới hạn lên Jira trước khi chuyển Done. Chưa chạy dịch vụ Gemini hoặc ORS thật, chưa deploy và chưa có kết quả nghiệm thu của nhóm cho bản UI này.
+- Sau khi merge, ghi link PR, commit, lệnh kiểm thử, kết quả và giới hạn lên Jira trước khi chuyển Done. Đã kiểm tra Gemini và ORS trên máy, chưa triển khai lên dịch vụ công khai và đang chờ nhóm review.
