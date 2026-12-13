@@ -57,7 +57,10 @@ export interface PriceAssumptions {
 
 export type InterestTag = 'nature' | 'culture' | 'food' | 'family' | 'relaxation' | 'adventure';
 
+export type Pace = 'relaxed' | 'balanced' | 'intensive';
+
 export interface PlanRequest {
+  pace?: Pace;
   origin: PlaceQuery;
   destination: PlaceQuery;
   trip_type: TripType;
@@ -92,6 +95,8 @@ export interface ModeSelection {
 export type StopKind = 'origin_anchor' | 'destination_anchor' | 'stay_area_anchor' | 'poi' | 'break';
 
 export interface Stop {
+  purpose?: 'visit' | 'meal' | 'cafe' | 'evening';
+  meal_slot?: 'breakfast' | 'lunch' | 'dinner';
   stop_id: string;
   kind: StopKind;
   place_id: string | null;
@@ -126,6 +131,7 @@ export interface Leg {
 }
 
 export interface ItineraryDay {
+  free_time_reason?: string;
   day_number: number;
   date: string | null;
   theme?: string;
@@ -255,6 +261,7 @@ export interface ResourceUsage {
 }
 
 export interface PlanResponse {
+  pace?: Pace;
   request_id: string;
   generated_at: string;
   timezone: string;

@@ -1,3 +1,5 @@
+import { paceOptions } from '../utils/activities';
+import { planService } from '../services/planService';
 import { PlaceInput } from './PlaceInput';
 import React, { useState } from 'react';
 import {
@@ -47,6 +49,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [originProvince, setOriginProvince] = useState((initialValues ?? defaults).origin?.province ?? '');
   const [destination, setDestination] = useState(initialValues?.destination?.query || defaults.destination.query);
   const [destProvince, setDestProvince] = useState((initialValues ?? defaults).destination?.province ?? '');
+  const [pace, setPace] = useState(initialValues?.pace ?? 'balanced');
   const [tripType, setTripType] = useState<TripType>(initialValues?.trip_type || defaults.trip_type);
   const [days, setDays] = useState<number>(initialValues?.days || defaults.days);
   const [travelers, setTravelers] = useState<number>(initialValues?.travelers || defaults.travelers);
@@ -150,6 +153,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       origin: { query: origin.trim(), province: originProvince.trim() || null },
       destination: { query: destination.trim(), province: destProvince.trim() || null },
       trip_type: tripType,
+      pace,
       days,
       travelers,
       budget_vnd: budgetVnd,
@@ -485,6 +489,22 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             )}
           </div>
 
+          {planService.supportsPace && showLivePriceHint && (
+            <fieldset className="pace-field">
+              <legend className="form-label">Nhịp độ chuyến đi</legend>
+              <div className="pace-options">
+                {paceOptions.map(option => (
+                  <label key={option.value}>
+                    <input type="radio" name={prefix + '-pace'} value={option.value}
+                      checked={pace === option.value} onChange={() => setPace(option.value)} />
+                    <span>{option.label}<small>{option.range} điểm/ngày</small></span>
+                  </label>
+                ))}
+              </div>
+              <p>Số điểm dự kiến, chưa tính bữa ăn. Ngày đi và về có thể ít điểm hơn.</p>
+            </fieldset>
+          )}
+
           {/* Interests */}
           <div className="form-field" style={{ gridColumn: 'span 12' }}>
             <label className="form-label">Sở thích (chọn tối đa 5)</label>
@@ -766,6 +786,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
           <h2>{origin.trim() || 'Điểm đi'} → {destination.trim() || 'Điểm đến'}</h2>
           <p>{tripType === 'round_trip' ? 'Khứ hồi' : 'Một chiều'} · {days} ngày · {travelers} người</p>
           <dl>
+            {planService.supportsPace && showLivePriceHint && <div><dt>Nhịp độ</dt><dd>{paceOptions.find(p => p.value === pace)?.label}</dd></div>}
             <div><dt>Khung giờ</dt><dd>{dayStart} – {dayEnd}</dd></div>
             <div><dt>Ngân sách nhóm</dt><dd>{budgetVnd > 0 ? budgetVnd.toLocaleString('vi-VN') + ' ₫' : 'Chưa nhập'}</dd></div>
             <div><dt>Bình quân mỗi người</dt><dd>{budgetVnd > 0 ? Math.floor(budgetVnd / travelers).toLocaleString('vi-VN') + ' ₫' : '—'}</dd></div>

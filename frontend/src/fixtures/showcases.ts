@@ -29,21 +29,24 @@ export const showcases: SampleShowcase[] = [
         label: 'Ngày 1',
         stops: [
           {
-            time: '07:30',
+            time: '07:00',
             title: 'Xuất phát từ trung tâm Hà Nội',
           },
           {
-            time: '09:45',
+            time: '08:50',
             title: 'Quần thể danh thắng Tràng An',
           },
           {
-            time: '13:00',
+            time: '11:30',
             title: 'Ăn trưa với đặc sản dê núi',
           },
           {
-            time: '14:45',
-            title: 'Khu di tích lịch sử Cố đô Hoa Lư',
+            time: '14:00',
+            title: 'Hang Múa – Đỉnh Ngọa Long',
           },
+          { time: '17:30', title: 'Ăn tối ở trung tâm Ninh Bình' },
+          { time: '18:50', title: 'Dạo Phố cổ Hoa Lư bên hồ Kỳ Lân' },
+          { time: '20:20', title: 'Về nơi lưu trú' },
         ],
       },
       {
@@ -56,7 +59,7 @@ export const showcases: SampleShowcase[] = [
           },
           {
             time: '10:30',
-            title: 'Đỉnh Ngọa Long – Hang Múa',
+            title: 'Khu di tích lịch sử Cố đô Hoa Lư',
           },
           {
             time: '12:30',
@@ -66,6 +69,7 @@ export const showcases: SampleShowcase[] = [
             time: '14:30',
             title: 'Khởi hành trở về Hà Nội',
           },
+          { time: '16:00', title: 'Về đến Hà Nội' },
         ],
       },
     ],
@@ -76,7 +80,7 @@ export const showcases: SampleShowcase[] = [
       days: 2,
       travelers: 4,
       budget_vnd: 6000000,
-      interests: ['culture', 'nature', 'food'],
+      interests: ['culture', 'food', 'nature'],
       transport: {
         intercity: { preference: 'car', label: null },
         local: { preference: 'car', label: null },
@@ -84,7 +88,7 @@ export const showcases: SampleShowcase[] = [
       constraints: {
         day_start: defaults.day_start,
         day_end: defaults.day_end,
-        max_daily_travel_minutes: 240,
+        max_daily_travel_minutes: defaults.max_daily_travel_minutes,
         transfer_buffer_minutes: 15,
         min_break_minutes_per_day: 60,
       },

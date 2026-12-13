@@ -577,3 +577,6 @@
   border-radius: var(--radius-sm);
   color: var(--primary-ink);
 }
+
+.map2d-pin--meal, .map2d-pin--cafe { background: #ad5706; }
+.map2d-pin--evening { background: #514b85; }

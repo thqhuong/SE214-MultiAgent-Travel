@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import '../styles/itinerary-map.css';
 import { KeyRound, LocateFixed, MapPin, Pause, Play, ZoomIn } from 'lucide-react';
+import { activityLabel } from '../utils/activities';
 import { ItineraryDay, PlanRequest, PlanResponse, StopKind } from '../types/plan';
 import {
   buildDayMapTimeline,
@@ -90,6 +91,13 @@ function pinClassForKind(kind: StopKind): string {
 }
 
 function pinInnerSvg(entry: MapStopEntry): string {
+  const glyph = {
+    meal: 'M4 3v6a3 3 0 0 0 6 0V3 M7 3v18 M20 3v18 M20 3q-6 3-5 11h5',
+    cafe: 'M3 9h14v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z M17 10h2a3 3 0 0 1 0 6h-2 M7 3v2 M12 3v2',
+    evening: 'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
+    visit: '',
+  }[entry.stop.purpose ?? 'visit'];
+  if (glyph) return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="${glyph}"/></svg>`;
   if (entry.poiIndex !== null) {
     return String(entry.poiIndex);
   }
@@ -550,7 +558,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     // 2. Draw stop markers
     for (const entry of dayTimeline.stops) {
       const isActive = activeStopId === entry.stop.stop_id;
-      const pinClass = `${pinClassForKind(entry.stop.kind)}${isActive ? ' map2d-pin--active' : ''}`;
+      const pinClass = `${pinClassForKind(entry.stop.kind)} map2d-pin--${entry.stop.purpose ?? "default"}${isActive ? ' map2d-pin--active' : ''}`;
       const pulseHtml = isActive ? '<span class="map2d-pin__pulse" aria-hidden="true"></span>' : '';
       const iconHtml = `<div class="${pinClass}" data-stop-id="${escapeHtml(entry.stop.stop_id)}">${pulseHtml}${pinInnerSvg(entry)}</div>`;
 
@@ -565,7 +573,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       });
 
       marker.bindTooltip(
-        `<div class="map2d-tooltip"><strong>${escapeHtml(entry.arrivalLabel)}</strong> · ${escapeHtml(entry.stop.name)}</div>`,
+        `<div class="map2d-tooltip"><strong>${escapeHtml(entry.arrivalLabel)}</strong> · ${entry.stop.purpose ? activityLabel(entry.stop) + " · " : ""}${escapeHtml(entry.stop.name)}</div>`,
         { direction: 'top', offset: [0, -14] }
       );
 
@@ -579,7 +587,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
       marker.addTo(markerGroup);
       const node = marker.getElement();
-      node?.setAttribute('aria-label', [entry.poiIndex, entry.stop.name, entry.arrivalLabel].filter(Boolean).join(' · '));
+      node?.setAttribute('aria-label', [entry.poiIndex, entry.stop.purpose && activityLabel(entry.stop), entry.stop.name, entry.arrivalLabel].filter(Boolean).join(' · '));
       node?.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
@@ -895,6 +903,10 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           <span className="map2d-legend__dot" style={{ background: '#15803d' }} />
           Lưu trú
         </span>
+        {day?.stops.some(s => s.purpose === 'evening') && <span className="map2d-legend__item">
+          <span className="map2d-legend__dot" style={{ background: '#514b85' }} />
+          Buổi tối
+        </span>}
         {hasSimulation && <span className="map2d-legend__item">
           <span className="map2d-legend__line map2d-legend__line--dashed" />
           Mô phỏng

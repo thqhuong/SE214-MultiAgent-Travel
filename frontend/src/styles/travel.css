@@ -108,3 +108,6 @@ main:focus { outline: none; }
 @media (max-width: 620px) {
   html { scroll-padding-top: 120px; }
 }
+
+.sample-stops:has(li:nth-child(6)) { margin: 16px 0; }
+.sample-stops:has(li:nth-child(6)) li:not(:last-child) span { padding-bottom: 10px; }

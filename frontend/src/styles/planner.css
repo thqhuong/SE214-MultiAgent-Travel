@@ -82,3 +82,27 @@ body:has(.trip-dialog[open]) { overflow: hidden; }
 .place-input li:hover, .place-input [aria-selected=true] { background: #e1f4ef; color: #084d40; }
 .place-input li span, .place-input small { color: #47655e; }
 .place-input small { display: block; margin-top: 6px; }
+
+.pace-field { grid-column: 1/-1; margin: 0; border: 0; padding: 0; }
+.pace-field legend { padding: 0; margin-bottom: 8px; }
+.pace-field p, .meal-ledger, .free-time { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--ink-muted); }
+.pace-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.pace-options label { display: flex; align-items: center; gap: 10px; border-radius: 8px; padding: 12px;
+  border: 1px solid var(--line); font-size: 14px; line-height: 1.5; font-weight: 600; cursor: pointer; }
+.pace-options label:has(:checked) { background: var(--primary-soft); color: var(--primary-ink); border-color: var(--primary); }
+.pace-options label:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pace-options input { margin: 0; width: 16px; height: 16px; accent-color: var(--primary); }
+.pace-options small { display: block; color: var(--ink-muted); font-size: 12px; font-weight: 500; }
+.trip-form--drawer .pace-options { grid-template-columns: 1fr; }
+.trip-form--drawer .pace-options span { display: flex; justify-content: space-between; align-items: center; flex: 1; }
+.day-totals { margin: 0 0 18px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px 6px;
+  border-block: 1px solid var(--line); padding-block: 14px; font-variant-numeric: tabular-nums; }
+.day-totals dt { font-size: 12px; color: var(--ink-muted); }
+.day-totals dd { margin: 3px 0 0; color: var(--ink); font-weight: 650; font-size: 14px; }
+.free-time, .meal-ledger { margin-bottom: 14px; }
+.tag.tag--evening { background: #f0eefb; color: #514b85; }
+@media (max-width: 640px) {
+  .pace-options { grid-template-columns: 1fr; }
+  .pace-options span { display: flex; justify-content: space-between; flex: 1; align-items: center; }
+  .day-totals { grid-template-columns: 1fr 1fr; }
+}

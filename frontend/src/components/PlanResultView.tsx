@@ -1,3 +1,4 @@
+import { activityLabel, dayTotals, paceOptions } from '../utils/activities';
 import React, { useMemo, useState } from 'react';
 import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
 import { ItineraryMap2D } from './ItineraryMap2D';
@@ -454,12 +455,19 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   const hasMap = viewMode === 'visual2d' && !!activeDay;
   const isNinhBinh = /ninh bình/i.test(destName);
 
+  const mealCount = plan.days.flatMap(d => d.stops).filter(s => s.purpose === 'meal').length;
   const budgetLedgerCard = (
     <div className="sidebar" id="ledger" tabIndex={-1}>
       <h2 className="sidebar__title">Bản kê chi phí toàn nhóm</h2>
       <p className="sidebar__sub">
         Định mức {request.travelers} người &middot; {request.days} ngày
+        {plan.pace && <> · {paceOptions.find(p => p.value === plan.pace)?.label}</>}
       </p>
+
+      {mealCount > 0 && <p className="meal-ledger">
+        Đã chọn quán cho {mealCount} bữa. Dự toán gồm {plan.budget.quantity_basis.person_meals} suất ăn cho cả nhóm.
+        {plan.days.some(d => d.stops.some(s => s.purpose === 'cafe')) && ' Cà phê được tính riêng ở chi phí khác.'}
+      </p>}
 
       {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
       <section className="total">
@@ -821,13 +829,21 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                 </span>
               </div>
 
+              <dl className="day-totals" aria-label="Phân bổ thời gian trong ngày">
+                {dayTotals(activeDay).map(([label, value]) =>
+                  <div key={label}><dt title={label === 'Di chuyển' ? 'Gồm thời gian dự phòng mỗi chặng' : undefined}>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+              {activeDay.free_time_reason && <p className="free-time">{activeDay.free_time_reason}</p>}
+
               {/* 8. Timeline Sequence (3 Columns: Time | Rail + Dot | Card) */}
               <ol className="timeline">
                 {activeDay.stops?.map((stop: Stop, idx: number) => {
                   const connectingLeg = activeDay.legs?.find((l) => l.from_stop_id === stop.stop_id);
                   const isLastStop = idx === (activeDay.stops?.length || 0) - 1;
                   const stopType =
-                    stop.kind === 'origin_anchor'
+                    stop.purpose === 'meal' || stop.purpose === 'cafe' ? 'food'
+                      : stop.purpose === 'evening' ? 'evening'
+                      : stop.kind === 'origin_anchor'
                       ? 'depart'
                       : stop.kind === 'break'
                       ? 'food'
@@ -961,11 +977,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
                             <span className={`tag tag--${stopType}`}>
                               {stop.kind === 'poi'
-                                ? 'Tham quan'
+                                ? activityLabel(stop)
                                 : stop.kind === 'stay_area_anchor'
                                 ? 'Lưu trú'
                                 : stop.kind === 'break'
-                                ? 'Nghỉ ngơi / Ăn uống'
+                                ? 'Nghỉ tại chỗ'
                                 : stop.kind === 'origin_anchor'
                                 ? idx === 0
                                   ? 'Xuất phát'

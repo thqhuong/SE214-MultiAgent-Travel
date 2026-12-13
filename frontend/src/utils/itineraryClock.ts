@@ -1,3 +1,4 @@
+import { activityLabel } from './activities';
 import { ItineraryDay, Leg, PlanResponse, Stop } from '../types/plan';
 
 export interface ClockProjectedStop {
@@ -357,7 +358,7 @@ export function buildDayMapTimeline(
         : arrMin + Math.max(0, stop.visit_minutes || 0);
 
     runningCursor = Math.max(runningCursor, depMin);
-    const poiIndex = stop.kind === 'poi' ? ++poiCounter : null;
+    const poiIndex = stop.kind === 'poi' && stop.purpose !== 'meal' && stop.purpose !== 'cafe' ? ++poiCounter : null;
 
     return {
       stop,
@@ -445,11 +446,12 @@ export function buildDayMapTimeline(
 
 function stopActivityHeadline(entry: MapStopEntry): string {
   const { stop } = entry;
+  if (stop.purpose && stop.purpose !== 'visit') return activityLabel(stop) + ' · ' + stop.name;
   switch (stop.kind) {
     case 'poi':
       return `Đang tham quan · ${stop.name}`;
     case 'break':
-      return `Nghỉ ngơi & ăn uống · ${stop.name}`;
+      return `Nghỉ tại chỗ · ${stop.name}`;
     case 'stay_area_anchor':
       return `Lưu trú · ${stop.name}`;
     case 'origin_anchor':
