@@ -8,8 +8,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
-    // A fixture preview always uses the loopback API served with its own bundle.
-    define: mode === 'fixture' ? {
+    // A local preview always uses the loopback API served with its own bundle.
+    define: ['fixture', 'loopback'].includes(mode) ? {
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify(''),
       'import.meta.env.VITE_DEFAULT_DATA_SOURCE': JSON.stringify('backend'),
       'import.meta.env.VITE_USE_MOCK': JSON.stringify('false'),
