@@ -4,8 +4,8 @@ Provides conservative estimate ranges (`evidence_level="estimate"`,
 `provenance_mode="catalog"`, source `S-VN-REF-PRICE`) for stay, food, and
 transport when running with live geospatial adapters (OrsCatalog) that do not
 supply market prices. User-provided `price_assumptions` always take precedence.
-Activity ticket prices remain `None` (`unavailable`) when the POI provider has
-no ticket evidence — unknown costs are never converted to 0 VND.
+Tickets use a reference range, with sourced exceptions for free entry.
+Optional cafe stops use a separate conservative allowance.
 """
 
 from __future__ import annotations

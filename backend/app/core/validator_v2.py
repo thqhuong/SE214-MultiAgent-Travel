@@ -150,6 +150,28 @@ class PlanValidatorV2:
 
         # 3. Budget & required manifest verification
         self._validate_budget(request, budget, violations, unknowns)
+        if any(s.purpose in ("meal", "cafe") for d in days for s in d.stops):
+            items = {item.cost_id: item for item in budget.items}
+            meals = [s.stop_id for d in days for s in d.stops if s.purpose == "meal"]
+            cafes = [s.stop_id for d in days for s in d.stops if s.purpose == "cafe"]
+            visits = [s.stop_id for d in days for s in d.stops
+                      if s.kind == "poi" and s.purpose not in ("meal", "cafe")]
+            expected = {"C-FOOD": meals, "C-ACTIVITY": visits}
+            if cafes:
+                expected["C-OTHER"] = cafes
+            for cid, refs in expected.items():
+                item = items.get(cid)
+                if item is None or (sorted(item.basis_refs) != sorted(refs)
+                             or (cid == "C-FOOD" and item.quantity != budget.quantity_basis.person_meals)
+                             or (cid == "C-ACTIVITY" and item.quantity != len(visits) * request.travelers)
+                             or (cid == "C-OTHER" and item.evidence_level == "not_applicable")):
+                    violations.append(Violation(
+                        code="COST_ACTIVITY_MISMATCH",
+                        affected_refs=[cid],
+                        observed={"stops": item.basis_refs, "quantity": item.quantity} if item else {},
+                        limit={"stops": refs},
+                        message="Khoản chi không khớp với loại điểm dừng trong lịch.",
+                    ))
 
         # 4. Provenance & reference integrity across stops, legs, budget items, explanations
         self._validate_references(

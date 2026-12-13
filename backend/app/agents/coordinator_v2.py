@@ -16,6 +16,7 @@ from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.live_itinerary import improve_live
 from app.core.budget import current_budget, ensure_request_scope
 from app.core.budget_v2 import (
     SOURCE_USER_PRICE,
@@ -38,6 +39,7 @@ from app.core.timeline_v2 import (
     rank_and_lock_pois,
     select_intercity_mode,
     select_local_mode,
+    to_minutes,
 )
 from app.core.validator_v2 import PlanValidationOutcome, PlanValidatorV2
 from app.core.vn_regional_pois import SOURCE_VN_GUIDE_POI, vn_guide_poi_source_ref
@@ -692,19 +694,11 @@ class CoordinatorPlanServiceV2:
         )
         return {"current_budget": budget_res}
 
-    def _node_validator(self, state: CoordinatorStateV2) -> dict:
-        request = state["request"]
-        ledger = state["ledger"]
-        bundle = state["poi_bundle"]
-        attempt = state.get("attempt_index", 0)
-        schedule_res = state["current_schedule"]
-        budget_res = state["current_budget"]
-        seen_fingerprints = set(state.get("seen_fingerprints", set()))
-        best_valid = state.get("best_valid")
-        best_diagnostic = state.get("best_diagnostic")
-        prev_candidate = state.get("last_candidate")
-
-        candidate_id = f"CP-{attempt + 1}"
+    def _evaluate(
+        self, request: PlanRequestV2, bundle: POISelectionBundle,
+        schedule_res: TimelineScheduleResult, budget_res: BudgetCalculationResult,
+        candidate_id: str, attempt: int,
+    ) -> EvaluatedCandidate:
         sources = self._collect_sources(schedule_res, budget_res, bundle)
         assumptions = self._collect_assumptions(schedule_res, budget_res)
         explanations = list(schedule_res.explanations)
@@ -728,10 +722,8 @@ class CoordinatorPlanServiceV2:
         )
 
         fp = candidate_fingerprint(schedule_res.days, schedule_res.transport)
-        is_duplicate_fp = fp in seen_fingerprints
-        seen_fingerprints.add(fp)
 
-        evaluated = EvaluatedCandidate(
+        return EvaluatedCandidate(
             candidate_id=candidate_id,
             attempt_index=attempt,
             fingerprint=fp,
@@ -743,6 +735,38 @@ class CoordinatorPlanServiceV2:
             warnings=warnings,
             outcome=outcome,
         )
+
+    def _node_validator(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        ledger = state["ledger"]
+        bundle = state["poi_bundle"]
+        attempt = state.get("attempt_index", 0)
+        schedule_res = state["current_schedule"]
+        budget_res = state["current_budget"]
+        seen_fingerprints = set(state.get("seen_fingerprints", set()))
+        best_valid = state.get("best_valid")
+        best_diagnostic = state.get("best_diagnostic")
+        prev_candidate = state.get("last_candidate")
+
+        candidate_id = f"CP-{attempt + 1}"
+
+        def evaluate(schedule: TimelineScheduleResult) -> EvaluatedCandidate:
+            cost = budget_res if schedule is schedule_res else self.budget_agent.evaluate(
+                request=request, resolved_locations=bundle.resolved_locations,
+                transport=schedule.transport, days=schedule.days,
+            )
+            return self._evaluate(request, bundle, schedule, cost, candidate_id, attempt)
+
+        evaluated = evaluate(schedule_res)
+        if self.catalog.data_mode == "live" and self.eval_mode == "M1" and attempt == 0:
+            evaluated = improve_live(request, bundle, evaluated, evaluate)
+        schedule_res = evaluated.schedule_result
+        budget_res = evaluated.budget_result
+        outcome = evaluated.outcome
+        warnings = evaluated.warnings
+        fp = evaluated.fingerprint
+        is_duplicate_fp = fp in seen_fingerprints
+        seen_fingerprints.add(fp)
         warning_codes = tuple(w.code for w in warnings)
         attempt_trace = AttemptTrace(
             attempt_index=attempt,
@@ -983,7 +1007,16 @@ class CoordinatorPlanServiceV2:
             rag_citations = []
 
         total = chosen.budget_result.budget.total_range_vnd
-        chosen_pois = chosen.schedule_result.scheduled_pois
+        chosen_pois = [p for p in chosen.schedule_result.scheduled_pois if not p.dining]
+        if self.catalog.data_mode == "live":
+            for day in chosen.schedule_result.days:
+                last = day.stops[-1] if day.stops else None
+                if (last and last.arrival_time and last.kind != "origin_anchor"
+                        and to_minutes(request.constraints.day_end) - to_minutes(last.arrival_time) > 90):
+                    day.free_time_reason = (
+                        "Thời gian tự do. Chưa tìm được hoạt động khác phù hợp với nhịp độ, "
+                        "giờ mở cửa, tuyến đường và ngân sách."
+                    )
         geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
         if self.catalog.data_mode == "live":
             orig_display = vi_place_display_name(bundle.origin.name)
@@ -1044,6 +1077,7 @@ class CoordinatorPlanServiceV2:
         )
 
         response = PlanResponseV2(
+            pace=request.pace if self.catalog.data_mode == "live" else None,
             request_id=request_id,
             generated_at=datetime.now(UTC),
             status=chosen.outcome.status,
@@ -1128,6 +1162,7 @@ class CoordinatorPlanServiceV2:
         ]
         usage = self._merged_resource_usage(ledger, repair_rounds=0, termination_reason="no_data")
         return PlanResponseV2(
+            pace=request.pace if self.catalog.data_mode == "live" else None,
             request_id=request_id,
             generated_at=datetime.now(UTC),
             status="no_data",
