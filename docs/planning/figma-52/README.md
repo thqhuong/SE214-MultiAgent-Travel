@@ -31,6 +31,36 @@ Trình chạy yêu cầu `SE214_ORS_API_KEY` và `SE214_GEMINI_API_KEY`. Khi thi
 backend/.venv/Scripts/python.exe frontend/scripts/preview_fixture.py
 ```
 
+## Kiểm tra chất lượng lịch ngày 13/12/2026
+
+[SCRUM-53](https://thqhuong06.atlassian.net/browse/SCRUM-53) phụ trách dữ liệu, [SCRUM-54](https://thqhuong06.atlassian.net/browse/SCRUM-54) lập lịch, [SCRUM-55](https://thqhuong06.atlassian.net/browse/SCRUM-55) chi phí, [SCRUM-56](https://thqhuong06.atlassian.net/browse/SCRUM-56) kiểm định, [SCRUM-57](https://thqhuong06.atlassian.net/browse/SCRUM-57) giao diện, [SCRUM-58](https://thqhuong06.atlassian.net/browse/SCRUM-58) kiểm thử tích hợp. Xem [bộ kiểm thử hồi quy](../../../backend/tests/integration/test_live_itinerary.py).
+
+Chọn gợi ý trong biểu mẫu ở cổng 4152, đi ô tô khứ hồi Hà Nội – Ninh Bình, 4 người, 2 ngày, 6 triệu đồng, 07:00–21:00, nhịp độ Cân bằng. Lịch mẫu ở trang chủ chỉ minh họa. Mỗi lần gửi biểu mẫu có thể nhận kết quả khác.
+
+| Chỉ số | Bản d7a4bab | Lượt kiểm tra P0 và P1 |
+| --- | --- | --- |
+| Tham quan ngày 1 | Tràng An, Hang Múa | Tràng An, Hang Múa, Phố cổ Hoa Lư |
+| Số quán trong lịch ngày 1 | 0 | 2 |
+| Về khu lưu trú | 14:44 | 20:20 |
+| Về Hà Nội ngày 2 | 14:54 | 14:24 |
+| Cận trên dự toán nhóm | 5.820.000đ | 6.000.000đ |
+| Lượt HTTP, lượt Gemini, token | 12, 1, 2.356 | 18, 1, 2.382 |
+| Tổng thời gian xử lý | 7,486 giây | 12,334 giây |
+
+Gemini 3.5 Flash-Lite trả HTTP 200 và kết thúc với `STOP`. Lịch chính gồm Tràng An, Hang Múa, Tam Cốc và Cố đô Hoa Lư. Danh sách bổ sung có Bái Đính, Phố cổ Hoa Lư, Nhà hàng Trung Tuyết và Coffee Phong. Bộ lập lịch kiểm tra thêm các quán từ ORS. Lịch được chọn có ăn trưa 11:30, ăn tối 17:30 và dạo phố 18:48–20:03. Khung 15:24–17:02 dành cho thời gian tự do. Ngày 2 khách tự chọn bữa trưa. Tổng 24 suất ăn, cận dưới 3.165.000đ. Dự toán tham khảo, chưa xác nhận giá từng dịch vụ. [Sở Du lịch Ninh Bình](https://sodulich.ninhbinh.gov.vn/vi/tin-tuc-su-kien/pho-co-hoa-lu-1436.html) công bố miễn phí vào phố cổ, đi thuyền là dịch vụ riêng.
+
+[Chọn nhịp độ trên máy tính](pace-wide.png) · [Điện thoại](pace-mobile.png) · [Timeline và bản đồ](NinhBinh-lich-toi.png) · [Phân bổ thời gian](NinhBinh-mobile.png). Ảnh giao diện dùng lại cùng phản hồi live để đối chiếu các kích thước.
+
+### Cách kiểm chứng khi vấn đáp
+
+- **Đúng đắn**. POI Agent tách quán ăn khỏi điểm tham quan. Coordinator giữ phương án đã kiểm định, thử thêm điểm, tính lại các chặng, chi phí và gọi PlanValidatorV2. Khi quán đóng cửa, hết tài nguyên hoặc tuyến bị lỗi, lịch hợp lệ gần nhất vẫn dùng được.
+- **Tiện dụng**. So sánh nhịp độ, mở toàn tuyến, chọn biểu tượng mặt trăng rồi đối chiếu đồng hồ với timeline. Sửa ngân sách và xuất JSON.
+- **Hiệu quả**. Dùng khoảng cách để sàng lọc, sau đó kiểm lại bằng tuyến có hướng. Dùng cache trong một yêu cầu. Đổi lại, thêm điểm có thể cần thêm HTTP và thời gian xử lý.
+- **Tương thích**. Kiểm thử API cũ không nhận `pace`, fixture và live. Khi thiếu hình học, giao diện vẫn ghi rõ tuyến mô phỏng.
+- **Khả năng tiến hóa**. Thay provider qua DI, kiểm tra độc lập bằng dữ liệu cố định trong pytest. Chính sách chọn điểm và phần vẽ lịch có thể thay đổi riêng.
+
+Hai lượt live là ví dụ minh họa, không đủ để kết luận hiệu quả chung. Bộ 12 ca và 120 lượt danh nghĩa giữ nguyên, kiểm tra manifest SHA-256 riêng. Dùng bản ổn định tại `d7a4bab` khi cần quay lại. Giữ Draft qua báo cáo và chờ review độc lập.
+
 ## Bằng chứng live ngày 13/12/2026
 
 Các lượt riêng lẻ trên máy nhóm dùng Gemini 3.5 Flash-Lite và ORS. Thời gian lấy từ `resource_usage.elapsed_ms`. Số liệu có thể thay đổi theo lần chạy. Bảng giữ cả những kết quả không khả thi, tách khỏi benchmark 120 lượt đã khóa.
