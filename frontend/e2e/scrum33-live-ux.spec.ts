@@ -60,6 +60,10 @@ test('live prices are optional and the cost ledger uses Vietnamese labels', asyn
 
   await page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' }).click();
   const ledger = page.locator('.cost-list');
+  await expect(page.locator('.alert-missing')).toBeVisible();
+  await expect(ledger).toBeHidden();
+  await page.getByRole('button', {name: 'Mở rộng chi tiết chi phí'}).click();
+  await expect(ledger).toBeVisible();
   await expect(ledger).toContainText('Di chuyển chiều đi');
   await expect(ledger).toContainText('người mỗi chặng');
   await expect(ledger).toContainText('Di chuyển chiều về');

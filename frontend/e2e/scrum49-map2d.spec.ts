@@ -80,7 +80,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     expect(errors).toEqual([]);
   });
 
-  test('auto-zooms per segment (intercity wide vs local zoomed-in) and syncs hover/day/API key controls', async ({ page }) => {
+  test('auto-zooms per segment (intercity wide vs local zoomed-in) only on activation, with day and API key controls', async ({ page }) => {
     await page.route('**/*openstreetmap.org/**', (route) =>
       route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 })
     );
@@ -97,7 +97,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     // Initial intercity segment Hanoi -> Ninh Binh zooms out (zoom <= 11)
     await expect.poll(async () => Number(await mapRegion.getAttribute('data-zoom'))).toBeLessThanOrEqual(11);
 
-    // Hover first sightseeing POI stop on left timeline -> zooms closer into Ninh Binh local area (zoom >= 12)
+    // Hovering and tabbing must not change the route, time or viewport.
     const firstPoi = page
       .locator('.tl-item')
       .filter({ has: page.locator('.tag', { hasText: /^Tham quan$/ }) })
@@ -106,13 +106,40 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     const poiClock = (await firstPoi.locator('.tl-time strong').innerText()).replace(/^~/, '').trim();
     const poiName = (await firstPoi.locator('h3').innerText()).trim();
 
+    const time = page.getByTestId('map2d-clock-time');
+    const initialTime = await time.innerText();
+    const paths = mapRegion.locator('path.simulated-leg, path.ors-route');
+    await expect.poll(() => paths.count()).toBeGreaterThan(1);
+    const routeCount = await paths.count();
+    const firstLeg = page.locator('.tl-move .timeline-map-target').first();
+    const poiButton = firstPoi.locator('.timeline-map-target');
     await firstPoi.hover();
+    await poiButton.focus();
+    await expect(time).toHaveText(initialTime);
+    await expect(paths).toHaveCount(routeCount);
+    await expect(firstPoi).not.toHaveClass(/is-map-highlighted/);
+
+    await firstPoi.click();
     await expect(page.getByTestId('map2d-clock-time')).toHaveText(poiClock);
     await expect(page.getByTestId('map2d-clock-activity')).toContainText(`Đang tham quan · ${poiName}`);
     await expect.poll(async () => Number(await mapRegion.getAttribute('data-zoom'))).toBeGreaterThanOrEqual(12);
 
+    await expect(paths).toHaveCount(1);
+    await firstLeg.hover();
+    await firstLeg.focus();
+    await expect(time).toHaveText(poiClock);
+    await expect(poiButton).toHaveAttribute('aria-pressed', 'true');
+    await firstLeg.click();
+    await expect(firstLeg).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('map2d-clock-activity')).toContainText('Đang di chuyển');
+    await expect(time).not.toHaveText(poiClock);
+    await expect(paths).toHaveCount(1);
+    await poiButton.press('Enter');
+    await expect(time).toHaveText(poiClock);
+
     // Click "Toàn tuyến" to fit whole day bounds, then re-enable "Tự zoom theo chặng"
     await page.getByTestId('map2d-fitall-btn').click();
+    await expect(paths).toHaveCount(routeCount);
     await expect.poll(async () => Number(await mapRegion.getAttribute('data-zoom'))).toBeLessThanOrEqual(11);
     await page.getByTestId('map2d-autozoom-btn').click();
 
@@ -142,9 +169,13 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     const slider = page.getByTestId('map2d-time-slider');
     await expect(slider).toBeVisible();
 
+    const selected = page.locator('.tl-item .timeline-map-target').last();
+    await selected.press('Space');
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
     const minVal = Number(await slider.getAttribute('min'));
     const midMoveVal = String(minVal + 30);
     await slider.fill(midMoveVal);
+    await expect(selected).toHaveAttribute('aria-pressed', 'false');
 
     const expectedH = String(Math.floor(Number(midMoveVal) / 60)).padStart(2, '0');
     const expectedM = String(Number(midMoveVal) % 60).padStart(2, '0');

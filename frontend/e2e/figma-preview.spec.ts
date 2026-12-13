@@ -128,6 +128,7 @@ test('no data and missing prices do not imply a free or feasible trip', async ({
   await expect(page.locator('.total__value')).toHaveText('Chưa có dữ liệu');
   await expect(page.locator('.route-header img, .map2d-viewport')).toHaveCount(0);
   await expect(page.getByText('Trong ngân sách')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Mở rộng chi tiết chi phí' })).toHaveCount(0);
 });
 
 test('failed edits preserve the original export and never retry exhausted quota', async ({ page }) => {
@@ -234,7 +235,10 @@ test('pace survives the preset, edit and export, activities drive markers and to
     pace: 'intensive', travelers: 4, days: 2, constraints: { day_start: '07:00', day_end: '21:00' },
   });
   await expect(page.locator('.day-totals')).toContainText('Ăn uống');
-  await expect(page.locator('.meal-ledger').first()).toContainText('24 suất ăn');
+  await expect(page.locator('.meal-ledger')).toBeHidden();
+  await page.getByRole('button', {name: 'Mở rộng chi tiết chi phí'}).click();
+  await expect(page.locator('.meal-ledger')).toBeVisible();
+  await expect(page.locator('.meal-ledger')).toContainText('24 suất ăn');
   await expect(page.locator('.map2d-pin--evening')).toHaveCount(1);
   await page.getByRole('button', { name: 'Toàn tuyến trong ngày' }).click();
   await page.locator('.map2d-pin--meal').click();
@@ -260,4 +264,81 @@ test('an older API receives exactly the legacy request shape', async ({ page }) 
   await submit(page).click();
   expect((await posted).postDataJSON()).not.toHaveProperty('pace');
   await expect(exportPlan(page)).toBeVisible();
+});
+
+test('result summaries stay visible while each detail panel opens independently', async ({page}) => {
+  const plan = fixture('response_complete_feasible');
+  plan.transport.local.reason = 'Dùng dữ liệu tuyến OpenRouteService.';
+  const guide = plan.rag_citations[0];
+  plan.explanations.push({ explanation_id: 'E-RAG-1', text: guide.excerpt, citation_ids: [guide.citation_id] });
+  await page.route(route, r => r.fulfill({json: plan}));
+  await page.goto(planner);
+  await submit(page).click();
+
+  const brief = page.locator('.trip-brief');
+  const costs = page.locator('#ledger');
+  const notes = brief.locator('.trip-brief__notes');
+  const prices = costs.locator('.cost-list');
+  const excerpt = page.locator('.citations blockquote');
+  await expect(page.locator('.day-totals dd')).toHaveCount(4);
+  await expect(page.getByRole('button', {name: 'Ngày 1', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(brief.locator('.trip-mode-pill strong')).toHaveCount(2);
+  await expect(brief).not.toContainText(/OpenRouteService/i);
+  await expect(page.locator('.timeline')).not.toContainText('Nguồn:');
+  await expect(costs.locator('.total__value')).toBeVisible();
+  await expect(costs.locator('.total__head')).toContainText('Trong ngân sách');
+  await expect(page.getByRole('heading', {name: guide.title})).toBeVisible();
+  for (const detail of [notes, prices, excerpt]) await expect(detail).toBeHidden();
+
+  await brief.locator('.trip-mode-pill').first().click();
+  await expect(notes).toBeHidden();
+  const transport = brief.getByRole('button', {name: /chi tiết hành trình/});
+  await transport.press('Enter');
+  await expect(transport).toHaveAttribute('aria-expanded', 'true');
+  await expect(notes).toBeVisible();
+  await expect(notes).toContainText(plan.explanations[0].text);
+  await expect(notes).not.toContainText(guide.excerpt);
+  await expect(prices).toBeHidden();
+  await expect(excerpt).toBeHidden();
+  await costs.getByRole('button', {name: 'Mở rộng chi tiết chi phí'}).click();
+  await expect(prices).toBeVisible();
+  await expect(notes).toBeVisible();
+  await transport.press('Space');
+  await expect(notes).toBeHidden();
+  await expect(brief.locator('.trip-mode-pill').last()).toBeVisible();
+  await page.getByRole('button', {name: 'Mở rộng ' + guide.title}).click();
+  await expect(excerpt).toBeVisible();
+  await accessible(page);
+  await page.setViewportSize({width: 320, height: 812});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await costs.getByRole('button', {name: 'Thu gọn chi tiết chi phí'}).click();
+  await expect(prices).toBeHidden();
+  await expect(costs.locator('.total__value')).toBeVisible();
+  await expect(excerpt).toBeVisible();
+  await page.getByTestId('view-mode-list').click();
+  await expect(page.locator('.timeline-map-target')).toHaveCount(0);
+});
+
+test.describe('Mobile itinerary', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });
+
+  test('tapping a timeline row on a phone brings the single selected route into view', async ({page}) => {
+    await page.goto(planner);
+    await submit(page).click();
+    const map = page.locator('.map2d-viewport');
+    const target = page.locator('.tl-move .timeline-map-target').last();
+    await expect(target).toBeVisible();
+    const summary = await page.locator('.day-summary').boundingBox();
+    expect(summary!.y + summary!.height).toBeLessThan((await map.boundingBox())!.y);
+    await target.scrollIntoViewIfNeeded();
+    await expect(map).not.toBeInViewport();
+    await target.tap();
+    await expect(target).toHaveAttribute('aria-pressed', 'true');
+    await expect(map).toBeInViewport({ ratio: 0.9 });
+    await expect(map.locator('path.simulated-leg, path.ors-route')).toHaveCount(1);
+    await page.getByRole('button', {name: 'Ngày 2', exact: true}).click();
+    await expect(page.locator('#day-heading')).toContainText('Ngày 2');
+    await expect(page.locator('.timeline-map-target[aria-pressed=true]')).toHaveCount(0);
+    await expect.poll(() => map.locator('path.simulated-leg, path.ors-route').count()).toBeGreaterThan(1);
+  });
 });

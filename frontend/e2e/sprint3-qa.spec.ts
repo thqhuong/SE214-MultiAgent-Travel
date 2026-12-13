@@ -147,7 +147,10 @@ test('renders RAG citation text, attribution and independent result statuses', a
   const citations = page.getByRole('region', { name: 'Trích dẫn hướng dẫn du lịch' });
   for (const citation of plan.rag_citations) {
     await expect(citations.getByRole('heading', { name: citation.title })).toBeVisible();
-    await expect(citations).toContainText(citation.excerpt);
+    const excerpt = citations.getByText(citation.excerpt, {exact: true});
+    await expect(excerpt).toBeHidden();
+    await citations.getByRole('button', { name: 'Mở rộng ' + citation.title }).click();
+    await expect(excerpt).toBeVisible();
     await expect(citations).toContainText(citation.license);
     await expect(citations.getByRole('link', { name: `Nguồn của ${citation.title}` }))
       .toHaveAttribute('href', citation.source_url);
