@@ -1,7 +1,8 @@
+import { buildDayMapTimeline } from '../utils/itineraryClock';
 import { activityLabel, dayTotals, paceOptions } from '../utils/activities';
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
-import { ItineraryMap2D } from './ItineraryMap2D';
+import { ItineraryMap2D, type MapSelection } from './ItineraryMap2D';
 import {
   Clock,
   Bike,
@@ -11,8 +12,14 @@ import {
   Plane,
   Footprints,
   Navigation,
-  CheckCircle2,
-  CircleAlert,
+  CalendarDays,
+  ChevronDown,
+  Landmark,
+  MapPin,
+  Utensils,
+  Armchair,
+  Wallet,
+  BookOpen,
   ChevronRight,
   Download,
   TriangleAlert,
@@ -382,6 +389,42 @@ interface PlanResultViewProps {
   isRetainedPreviousPlan?: boolean;
 }
 
+function ResultDetails({ label, heading, summary, children }: {
+  label: string;
+  heading: React.ReactNode;
+  summary?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const panelId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const action = expanded ? 'Thu gọn' : 'Mở rộng';
+
+  return (
+    <>
+      <div className="result-details__head">
+        {heading}
+        {children && (
+          <button
+            type="button"
+            className="result-details__toggle"
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            aria-label={`${action} ${label}`}
+            title={`${action} ${label}`}
+            onClick={() => setExpanded(open => !open)}
+          >
+            <ChevronDown size={20} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {summary}
+      {children && <div id={panelId} hidden={!expanded} className="result-details__body">{children}</div>}
+    </>
+  );
+}
+
+const timeIcons = { travel: Car, visits: Landmark, food: Utensils, rest: Armchair };
+
 export const PlanResultView: React.FC<PlanResultViewProps> = ({
   plan,
   request,
@@ -400,14 +443,21 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
   const [viewMode, setViewMode] = useState<'visual2d' | 'list'>('visual2d');
   const [showSourcesDetails, setShowSourcesDetails] = useState<boolean>(false);
-  const [hoveredStopId, setHoveredStopId] = useState<string | null>(null);
-  const [hoveredLegId, setHoveredLegId] = useState<string | null>(null);
+  const [mapSelection, setMapSelection] = useState<MapSelection>(null);
+  const mapPane = React.useRef<HTMLElement>(null);
   const [mapActiveStopId, setMapActiveStopId] = useState<string | null>(null);
 
+  const selectTimelineItem = (item: MapSelection) => {
+    setMapSelection(item);
+    if (window.matchMedia('(max-width: 1024px)').matches) {
+      mapPane.current?.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
   const handleSelectDay = (dayNum: number) => {
+    if (dayNum === activeDayNumber) return;
     setActiveDayNumber(dayNum);
-    setHoveredStopId(null);
-    setHoveredLegId(null);
+    setMapSelection(null);
     setMapActiveStopId(null);
   };
 
@@ -453,23 +503,26 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   }[plan.status];
   const qaLabel = (value: string) => qa ? ' (' + value[0].toUpperCase() + value.slice(1) + ')' : '';
   const hasMap = viewMode === 'visual2d' && !!activeDay;
+  const mapTimeline = useMemo(
+    () => hasMap ? buildDayMapTimeline(
+      activeDay, plan, projectedDay.stopClocks, projectedDay.legClocks, request.constraints.day_start
+    ) : null,
+    [hasMap, activeDay, plan, projectedDay, request.constraints.day_start]
+  );
   const isNinhBinh = /ninh bình/i.test(destName);
 
+  const tripNotes = (plan.explanations ?? []).filter(note =>
+    !note.explanation_id.startsWith('E-RAG-') ||
+    !note.citation_ids?.some(id => plan.rag_citations?.some(c => c.citation_id === id))
+  );
   const mealCount = plan.days.flatMap(d => d.stops).filter(s => s.purpose === 'meal').length;
-  const budgetLedgerCard = (
-    <div className="sidebar" id="ledger" tabIndex={-1}>
-      <h2 className="sidebar__title">Bản kê chi phí toàn nhóm</h2>
+  const budgetSummary = (
+    <>
       <p className="sidebar__sub">
         Định mức {request.travelers} người &middot; {request.days} ngày
         {plan.pace && <> · {paceOptions.find(p => p.value === plan.pace)?.label}</>}
       </p>
 
-      {mealCount > 0 && <p className="meal-ledger">
-        Đã chọn quán cho {mealCount} bữa. Dự toán gồm {plan.budget.quantity_basis.person_meals} suất ăn cho cả nhóm.
-        {plan.days.some(d => d.stops.some(s => s.purpose === 'cafe')) && ' Cà phê được tính riêng ở chi phí khác.'}
-      </p>}
-
-      {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
       <section className="total">
         <div className="total__head">
           <span className="total__label">Dự toán chi phí</span>
@@ -533,146 +586,137 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </ul>
         </div>
       )}
+    </>
+  );
 
-      {/* Itemized Expenses List */}
-      <div className="cost-list">
-        {plan.budget?.items?.map((item) => {
-          const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
-          const isNotApplicable = item.evidence_level === 'not_applicable';
-          const unit = COST_UNITS[item.unit];
-          const unitLabel = unit?.quantity ?? item.unit;
-          const quantityLabel = item.quantity != null && (unit || !/^\d/.test(unitLabel))
-            ? `${item.quantity.toLocaleString('vi-VN')} ${unitLabel}`
-            : unitLabel;
+  const budgetLedgerCard = (
+    <div className="sidebar" id="ledger" tabIndex={-1}>
+      <ResultDetails
+        label="chi tiết chi phí"
+        heading={<h2 className="sidebar__title"><Wallet size={19} aria-hidden="true" />Bản kê chi phí toàn nhóm</h2>}
+        summary={budgetSummary}
+      >
+        {(mealCount > 0 || plan.budget?.items?.length > 0) && <>
+          {mealCount > 0 && <p className="meal-ledger">
+            Đã chọn quán cho {mealCount} bữa. Dự toán gồm {plan.budget.quantity_basis.person_meals} suất ăn cho cả nhóm.
+            {plan.days.some(d => d.stops.some(s => s.purpose === 'cafe')) && ' Cà phê được tính riêng ở chi phí khác.'}
+          </p>}
+          <div className="cost-list">
+            {plan.budget?.items?.map((item) => {
+              const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
+              const isNotApplicable = item.evidence_level === 'not_applicable';
+              const unit = COST_UNITS[item.unit];
+              const unitLabel = unit?.quantity ?? item.unit;
+              const quantityLabel = item.quantity != null && (unit || !/^\d/.test(unitLabel))
+                ? `${item.quantity.toLocaleString('vi-VN')} ${unitLabel}`
+                : unitLabel;
 
-          return (
-            <div key={item.cost_id} className="cost-row">
-              <div style={{ minWidth: 0, flex: 1, paddingRight: '8px' }}>
-                <div
-                  className="cost-row__name"
-                  style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
-                >
-                  {costLabel(item.cost_id, item)}
+              return (
+                <div key={item.cost_id} className="cost-row">
+                  <div style={{ minWidth: 0, flex: 1, paddingRight: '8px' }}>
+                    <div
+                      className="cost-row__name"
+                      style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
+                    >
+                      {costLabel(item.cost_id, item)}
+                    </div>
+                    <span className="cost-row__sub">
+                      {quantityLabel}
+                      {unit && item.unit_price_range_vnd && !isUnavailable && !isNotApplicable && (
+                        <> · {formatRange(item.unit_price_range_vnd)}/{unit.price}</>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="cost-row__price">
+                    {isUnavailable ? (
+                      <span className="chip--muted">
+                        Chưa có dữ liệu
+                      </span>
+                    ) : isNotApplicable ? (
+                      <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
+                        Không áp dụng (0đ)
+                      </span>
+                    ) : (
+                      formatRange(item.amount_range_vnd)
+                    )}
+                  </div>
                 </div>
-                <span className="cost-row__sub">
-                  {quantityLabel}
-                  {unit && item.unit_price_range_vnd && !isUnavailable && !isNotApplicable && (
-                    <> · {formatRange(item.unit_price_range_vnd)}/{unit.price}</>
-                  )}
-                </span>
-              </div>
-
-              <div className="cost-row__price">
-                {isUnavailable ? (
-                  <span className="chip--muted">
-                    Chưa có dữ liệu
-                  </span>
-                ) : isNotApplicable ? (
-                  <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
-                    Không áp dụng (0đ)
-                  </span>
-                ) : (
-                  formatRange(item.amount_range_vnd)
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 10. Validation & Audit Verification Box (PlanValidator) */}
-      <div className="validator">
-        <div className="validator__head">
-          <h3>Kết quả kiểm định</h3>
-          <small>PlanValidator</small>
-        </div>
-
-        <div className="check">
-          {plan.budget?.within_budget === true ? (
-            <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
-          ) : (
-            <CircleAlert size={18} style={{ color: 'var(--accent)' }} />
-          )}
-          <div>
-            <b>Ngân sách nhóm:</b>{' '}
-            <span>
-              {plan.budget?.within_budget === true
-                ? 'Thỏa mãn hạn mức ngân sách'
-                : plan.budget?.within_budget === false
-                ? 'Cần điều chỉnh thêm ngân sách'
-                : 'Chưa đủ căn cứ chi phí'}
-            </span>
+              );
+            })}
           </div>
-        </div>
+        </>}
+      </ResultDetails>
 
-        {plan.warnings?.length > 0 && <ul className="finding-list">
-          {plan.warnings.map((item, i) => <li key={i}>{item.message}</li>)}
-        </ul>}
-        {findings.length > 0 ? (
-          <ul className="finding-list">
-            {findings.map((finding, index) => (
-              <li key={`${finding.code}-${index}`}>
-                <strong>{finding.message}</strong>
-                <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          null
-        )}
-
-        {/* Toggle Sources & Assumptions Details */}
-        <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
-          <button
-            type="button"
-            className="validator__toggle"
-            aria-expanded={showSourcesDetails}
-            onClick={() => setShowSourcesDetails(!showSourcesDetails)}
-          >
-            <ChevronRight
-              size={15}
-              style={{
-                transform: showSourcesDetails ? 'rotate(90deg)' : 'none',
-                transition: 'transform var(--t)',
-              }}
-            />
-            <span>{showSourcesDetails ? 'Thu gọn căn cứ & giả định' : 'Xem căn cứ nguồn & giả định'}</span>
-          </button>
-
-          {showSourcesDetails && (
-            <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
-              {plan.assumptions && plan.assumptions.length > 0 && (
-                <div style={{ marginBottom: '8px' }}>
-                  <strong style={{ color: 'var(--ink)' }}>Giả định tính toán:</strong>
-                  <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                    {plan.assumptions.map((a) => (
-                      <li key={a.assumption_id} style={{ marginTop: '2px' }}>
-                        {a.text}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {plan.sources && plan.sources.length > 0 && (
-                <div>
-                  <strong style={{ color: 'var(--ink)' }}>Nguồn tham chiếu:</strong>
-                  <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                    {plan.sources.map((s) => (
-                      <li key={s.id} style={{ marginTop: '2px' }}>
-                        {s.url && /^https?:\/\//i.test(s.url)
-                          ? <a href={s.url}>{s.attribution || s.provider}</a>
-                          : s.attribution || s.provider}
-                        {s.source_updated_at && ' · Cập nhật ' + new Date(s.source_updated_at).toLocaleDateString('vi-VN')}
-                        {s.retrieved_at && ' · Truy vấn ' + new Date(s.retrieved_at).toLocaleDateString('vi-VN')}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
+      {(!!plan.warnings?.length || findings.length > 0) && (
+        <div className="validator">
+          <h3>Lưu ý cho chuyến đi</h3>
+          {plan.warnings?.length > 0 && <ul className="finding-list">
+            {plan.warnings.map((item, i) => <li key={i}>{item.message}</li>)}
+          </ul>}
+          {findings.length > 0 && (
+            <ul className="finding-list">
+              {findings.map((finding, index) => (
+                <li key={`${finding.code}-${index}`}>
+                  <strong>{finding.message}</strong>
+                  <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
+      )}
+      {/* Toggle Sources & Assumptions Details */}
+      <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
+        <button
+          type="button"
+          className="validator__toggle"
+          aria-expanded={showSourcesDetails}
+          onClick={() => setShowSourcesDetails(!showSourcesDetails)}
+        >
+          <ChevronRight
+            size={15}
+            style={{
+              transform: showSourcesDetails ? 'rotate(90deg)' : 'none',
+              transition: 'transform var(--t)',
+            }}
+          />
+          <span>{showSourcesDetails ? 'Thu gọn căn cứ & giả định' : 'Xem căn cứ nguồn & giả định'}</span>
+        </button>
+
+        {showSourcesDetails && (
+          <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
+            {plan.assumptions && plan.assumptions.length > 0 && (
+              <div style={{ marginBottom: '8px' }}>
+                <strong style={{ color: 'var(--ink)' }}>Giả định tính toán:</strong>
+                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                  {plan.assumptions.map((a) => (
+                    <li key={a.assumption_id} style={{ marginTop: '2px' }}>
+                      {a.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {plan.sources && plan.sources.length > 0 && (
+              <div>
+                <strong style={{ color: 'var(--ink)' }}>Nguồn tham chiếu:</strong>
+                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                  {plan.sources.map((s) => (
+                    <li key={s.id} style={{ marginTop: '2px' }}>
+                      {s.url && /^https?:\/\//i.test(s.url)
+                        ? <a href={s.url}>{s.attribution || s.provider}</a>
+                        : s.attribution || s.provider}
+                      {s.source_updated_at && ' · Cập nhật ' + new Date(s.source_updated_at).toLocaleDateString('vi-VN')}
+                      {s.retrieved_at && ' · Truy vấn ' + new Date(s.retrieved_at).toLocaleDateString('vi-VN')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Export Action */}
@@ -712,128 +756,138 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         </a>
       </section>
       {controls}
-      {activeDay && <>
-      {/* Thanh chọn chế độ hiển thị kết quả */}
-      <div className="result-view-switcher" role="tablist" aria-label="Chế độ hiển thị lịch trình"
-        onKeyDown={event => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-          event.preventDefault();
-          const tabs = event.currentTarget.querySelectorAll('button');
-          const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : hasMap ? 1 : 0;
-          tabs[target].focus();
-          tabs[target].click();
-        }}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === 'visual2d'}
-          tabIndex={hasMap ? 0 : -1}
-          data-testid="view-mode-visual2d"
-          className={`result-view-tab ${viewMode === 'visual2d' ? 'is-active' : ''}`}
-          onClick={() => setViewMode('visual2d')}
-        >
-          <MapIcon size={15} aria-hidden="true" />
-          Bản đồ 2D
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={viewMode === 'list'}
-          tabIndex={hasMap ? -1 : 0}
-          data-testid="view-mode-list"
-          className={`result-view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
-          onClick={() => setViewMode('list')}
-        >
-          <List size={15} aria-hidden="true" />
-          Danh sách
-        </button>
-      </div>
-
-      <div className="days-switch" role="group" aria-label="Chọn ngày trong lịch trình">
-        {plan.days.map(day => (
-          <button key={day.day_number} type="button" aria-pressed={activeDay.day_number === day.day_number}
-            className="day-tab" onClick={() => handleSelectDay(day.day_number)}>
-            Ngày {day.day_number}
+      {activeDay && <div className="result-navigation">
+        <div className="days-switch" role="group" aria-label="Chọn ngày trong lịch trình">
+          {plan.days.map(day => (
+            <button key={day.day_number} type="button" aria-pressed={activeDay.day_number === day.day_number}
+              className="day-tab" onClick={() => handleSelectDay(day.day_number)}>
+              <CalendarDays size={17} aria-hidden="true" />
+              Ngày {day.day_number}
+            </button>
+          ))}
+        </div>
+        <div className="result-view-switcher" role="tablist" aria-label="Chế độ hiển thị lịch trình"
+          onKeyDown={event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const tabs = event.currentTarget.querySelectorAll('button');
+            const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : hasMap ? 1 : 0;
+            tabs[target].focus();
+            tabs[target].click();
+          }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'visual2d'}
+            tabIndex={hasMap ? 0 : -1}
+            data-testid="view-mode-visual2d"
+            className={`result-view-tab ${viewMode === 'visual2d' ? 'is-active' : ''}`}
+            onClick={() => setViewMode('visual2d')}
+          >
+            <MapIcon size={15} aria-hidden="true" />
+            Bản đồ 2D
           </button>
-        ))}
-      </div>
-      </>}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'list'}
+            tabIndex={hasMap ? -1 : 0}
+            data-testid="view-mode-list"
+            onClick={() => {
+              setMapSelection(null);
+              setMapActiveStopId(null);
+              setViewMode('list');
+            }}
+            className={`result-view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
+          >
+            <List size={15} aria-hidden="true" />
+            Danh sách
+          </button>
+        </div>
+      </div>}
       {/* Main Grid: 50/50 trong chế độ Bản đồ 2D, hoặc (1fr | 380px) trong chế độ Danh sách */}
       <div className={`layout ${hasMap ? 'layout--visual-2d' : ''}`}>
-        {/* LEFT COLUMN: Trip Overview, Day Selector & Timeline */}
+        {/* The map follows the summary on small screens and stays beside the timeline on desktop. */}
         <section style={{ minWidth: 0 }}>
-          {/* Tóm tắt phương tiện, điểm đón/trả & hướng dẫn lịch trình */}
           {activeDay && <article className="trip-brief" aria-label="Phương tiện và hướng dẫn hành trình">
-            <div className="trip-brief__head">
-              <Navigation size={16} />
-              <h2>Phương tiện, điểm đón/trả &amp; khung giờ dự kiến</h2>
-            </div>
-
-            <div className="trip-brief__modes">
-              {!sameProvince && (
-                <div className="trip-mode-pill">
-                  <span className="trip-mode-pill__icon">
-                    {renderModeIcon(plan.transport?.intercity?.selected_mode || 'car')}
-                  </span>
-                  <div>
-                    <div className="trip-mode-pill__title">
-                      Di chuyển liên tỉnh: <strong>{intercityLabel}</strong>
+            <ResultDetails
+              label="chi tiết hành trình"
+              heading={<h2><Navigation size={18} aria-hidden="true" />Phương tiện, điểm đón/trả &amp; khung giờ dự kiến</h2>}
+              summary={
+                <div className="trip-brief__modes">
+                  {!sameProvince && (
+                    <div className="trip-mode-pill">
+                      <span className="trip-mode-pill__icon">
+                        {renderModeIcon(plan.transport?.intercity?.selected_mode || 'car')}
+                      </span>
+                      <div className="trip-mode-pill__title">
+                        Di chuyển liên tỉnh: <strong>{intercityLabel}</strong>
+                      </div>
                     </div>
-                    {plan.transport?.intercity?.reason && (
-                      <p className="trip-mode-pill__reason">{plan.transport.intercity.reason}</p>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="trip-mode-pill">
-                <span className="trip-mode-pill__icon">
-                  {renderModeIcon(plan.transport?.local?.selected_mode || 'car')}
-                </span>
-                <div>
-                  <div className="trip-mode-pill__title">
-                    Di chuyển tại {destName}: <strong>{localLabel}</strong>
-                  </div>
-                  {plan.transport?.local?.reason && (
-                    <p className="trip-mode-pill__reason">{plan.transport.local.reason}</p>
                   )}
+                  <div className="trip-mode-pill">
+                    <span className="trip-mode-pill__icon">
+                      {renderModeIcon(plan.transport?.local?.selected_mode || 'car')}
+                    </span>
+                    <div className="trip-mode-pill__title">
+                      Di chuyển tại {destName}: <strong>{localLabel}</strong>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-
-            {plan.explanations && plan.explanations.length > 0 && (
-              <ul className="trip-brief__notes">
-                {plan.explanations.map((exp) => (
-                  <li key={exp.explanation_id}>{exp.text}</li>
-                ))}
-              </ul>
-            )}
+              }
+            >
+              {tripNotes.length > 0 && (
+                <ul className="trip-brief__notes">
+                  {tripNotes.map(note => <li key={note.explanation_id}>{note.text}</li>)}
+                </ul>
+              )}
+            </ResultDetails>
           </article>}
 
           {activeDay && (
             <div>
-              <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--ink)', wordBreak: 'break-word' }}>
-                  Ngày {activeDay.day_number} ·{' '}
-                  {getDayTitle(
-                    activeDay.day_number,
-                    totalDays,
-                    request.trip_type,
-                    originName,
-                    destName,
-                    activeDay.theme
-                  )}
-                </h2>
-                <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-                  {activeDay.stops?.length || 0} điểm dừng chân
-                </span>
-              </div>
-
-              <dl className="day-totals" aria-label="Phân bổ thời gian trong ngày">
-                {dayTotals(activeDay).map(([label, value]) =>
-                  <div key={label}><dt title={label === 'Di chuyển' ? 'Gồm thời gian dự phòng mỗi chặng' : undefined}>{label}</dt><dd>{value}</dd></div>)}
-              </dl>
+              <section className="day-summary" aria-labelledby="day-heading">
+                <div className="day-summary__head">
+                  <h2 id="day-heading">
+                    Ngày {activeDay.day_number} ·{' '}
+                    {getDayTitle(
+                      activeDay.day_number,
+                      totalDays,
+                      request.trip_type,
+                      originName,
+                      destName,
+                      activeDay.theme
+                    )}
+                  </h2>
+                  <span><MapPin size={16} aria-hidden="true" />{activeDay.stops.length} điểm dừng chân</span>
+                </div>
+                <dl className="day-totals" aria-label="Phân bổ thời gian trong ngày">
+                  {dayTotals(activeDay).map(({ key, label, value }) => {
+                    const Icon = timeIcons[key];
+                    return (
+                      <div key={key} className={`day-total day-total--${key}`}>
+                        <dt title={key === 'travel' ? 'Gồm thời gian dự phòng mỗi chặng' : undefined}>
+                          <Icon size={17} aria-hidden="true" />{label}
+                        </dt>
+                        <dd>{value}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </section>
               {activeDay.free_time_reason && <p className="free-time">{activeDay.free_time_reason}</p>}
+
+              {mapTimeline && (
+                <aside ref={mapPane} className="visual-map-pane" style={{ minWidth: 0 }}>
+                  <ItineraryMap2D
+                    dayTimeline={mapTimeline}
+                    request={request}
+                    selection={mapSelection}
+                    onSelect={setMapSelection}
+                    onActiveStopChange={setMapActiveStopId}
+                  />
+                </aside>
+              )}
 
               {/* 8. Timeline Sequence (3 Columns: Time | Rail + Dot | Card) */}
               <ol className="timeline">
@@ -896,23 +950,23 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                       connectingLeg.buffer_minutes === 0
                   );
 
-                  const isStopHighlighted = (hoveredStopId ?? mapActiveStopId) === stop.stop_id;
+                  const isStopHighlighted = hasMap && (mapSelection
+                    ? mapSelection.kind === 'stop' && mapSelection.id === stop.stop_id
+                    : mapActiveStopId === stop.stop_id);
 
                   return (
                     <React.Fragment key={stop.stop_id}>
                       <li
                         className={`tl-item${isStopHighlighted ? ' is-map-highlighted' : ''}`}
                         data-type={stopType}
-                        tabIndex={hasMap ? 0 : undefined}
-                        onFocus={() => { setHoveredLegId(null); setHoveredStopId(stop.stop_id); }}
-                        onBlur={() => setHoveredStopId(null)}
-                        onMouseEnter={() => {
-                          setHoveredLegId(null);
-                          setHoveredStopId(stop.stop_id);
-                        }}
-                        onMouseLeave={() => setHoveredStopId(null)}
-                        onClick={() => setHoveredStopId(stop.stop_id)}
                       >
+                        {mapTimeline?.stops.some(entry => entry.stop.stop_id === stop.stop_id) && (
+                          <button type="button" className="timeline-map-target"
+                            aria-label={`Xem ${stop.name} trên bản đồ`}
+                            aria-pressed={mapSelection?.kind === 'stop' && mapSelection.id === stop.stop_id}
+                            onClick={() => selectTimelineItem({ kind: 'stop', id: stop.stop_id })}
+                          />
+                        )}
                         {/* Cột 1: Giờ */}
                         <div className={`tl-time ${isEstimatedClock ? 'tl-time--estimated' : ''}`}>
                           <strong>
@@ -1007,11 +1061,6 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                                 </b>
                               )}
                             </span>
-                            {stop.source_ids && stop.source_ids.length > 0 && (
-                              <span className="source">
-                                Nguồn: {stop.source_ids.map(id => plan.sources.find(s => s.id === id)?.provider || id).join(', ')}
-                              </span>
-                            )}
                           </footer>
                         </article>
                       </li>
@@ -1019,17 +1068,15 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                       {/* Đoạn di chuyển kết nối (Leg) */}
                       {connectingLeg && !isLastStop && (
                         <li
-                          className={`tl-move${hoveredLegId === connectingLeg.leg_id ? ' is-map-highlighted' : ''}`}
-                          tabIndex={hasMap ? 0 : undefined}
-                          onFocus={() => { setHoveredStopId(null); setHoveredLegId(connectingLeg.leg_id); }}
-                          onBlur={() => setHoveredLegId(null)}
-                          onClick={() => { setHoveredStopId(null); setHoveredLegId(connectingLeg.leg_id); }}
-                          onMouseEnter={() => {
-                            setHoveredStopId(null);
-                            setHoveredLegId(connectingLeg.leg_id);
-                          }}
-                          onMouseLeave={() => setHoveredLegId(null)}
+                          className={`tl-move${mapSelection?.kind === 'leg' && mapSelection.id === connectingLeg.leg_id ? ' is-map-highlighted' : ''}`}
                         >
+                          {mapTimeline?.legs.some(entry => entry.leg.leg_id === connectingLeg.leg_id && !entry.isSameLocationZeroMove) && (
+                            <button type="button" className="timeline-map-target"
+                              aria-label={`Xem chặng từ ${stop.name} đến ${activeDay.stops[idx + 1].name} trên bản đồ`}
+                              aria-pressed={mapSelection?.kind === 'leg' && mapSelection.id === connectingLeg.leg_id}
+                              onClick={() => selectTimelineItem({ kind: 'leg', id: connectingLeg.leg_id })}
+                            />
+                          )}
                           <div className="tl-time" />
                           <div className="tl-rail tl-rail--dashed" />
                           <div className="tl-move__body">
@@ -1138,17 +1185,18 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           )}
 
           <section className="citations" aria-labelledby="citation-heading">
-            <h2 id="citation-heading">Trích dẫn hướng dẫn du lịch</h2>
+            <h2 id="citation-heading"><BookOpen size={19} aria-hidden="true" />Trích dẫn hướng dẫn du lịch</h2>
             {plan.rag_citations?.length ? (
               <ul>
                 {plan.rag_citations.map((citation) => (
                   <li key={citation.citation_id}>
-                    <h3>{citation.title}</h3>
-                    <blockquote>{citation.excerpt}</blockquote>
-                    <p>{citation.source_url && /^https?:\/\//i.test(citation.source_url)
-                      ? <a href={citation.source_url}>Nguồn của {citation.title}</a>
-                      : citation.document_id}</p>
-                    <p>Giấy phép: {citation.license}</p>
+                    <ResultDetails label={citation.title} heading={<h3>{citation.title}</h3>}>
+                      <blockquote>{citation.excerpt}</blockquote>
+                      <p>{citation.source_url && /^https?:\/\//i.test(citation.source_url)
+                        ? <a href={citation.source_url}>Nguồn của {citation.title}</a>
+                        : citation.document_id}</p>
+                      <p>Giấy phép: {citation.license}</p>
+                    </ResultDetails>
                   </li>
                 ))}
               </ul>
@@ -1158,22 +1206,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </section>
         </section>
 
-        {/* 9. RIGHT COLUMN: Bản đồ 2D nửa phải (visual2d) HOẶC Bản Kê Chi Phí (list) */}
-        {hasMap ? (
-          <aside className="visual-map-pane" style={{ minWidth: 0 }}>
-            <ItineraryMap2D
-              key={plan.request_id}
-              day={activeDay}
-              plan={plan}
-              request={request}
-              stopClocks={projectedDay.stopClocks}
-              legClocks={projectedDay.legClocks}
-              hoveredStopId={hoveredStopId}
-              hoveredLegId={hoveredLegId}
-              onActiveStopChange={setMapActiveStopId}
-            />
-          </aside>
-        ) : (
+        {!hasMap && (
           <aside style={{ minWidth: 0 }}>
             {budgetLedgerCard}
           </aside>

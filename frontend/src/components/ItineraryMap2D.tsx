@@ -4,12 +4,10 @@ import 'leaflet/dist/leaflet.css';
 import '../styles/itinerary-map.css';
 import { KeyRound, LocateFixed, MapPin, Pause, Play, ZoomIn } from 'lucide-react';
 import { activityLabel } from '../utils/activities';
-import { ItineraryDay, PlanRequest, PlanResponse, StopKind } from '../types/plan';
+import { PlanRequest, StopKind } from '../types/plan';
 import {
-  buildDayMapTimeline,
   buildDayPlaybackSteps,
-  ClockProjectedLeg,
-  ClockProjectedStop,
+  DayMapTimeline,
   computeSegmentCameraTarget,
   evaluateClockAtMinute,
   evaluatePlaybackStep,
@@ -18,14 +16,12 @@ import {
   positionOnPath,
 } from '../utils/itineraryClock';
 
+export type MapSelection = { kind: 'stop' | 'leg'; id: string } | null;
 interface ItineraryMap2DProps {
-  day: ItineraryDay | undefined;
-  plan: PlanResponse;
+  dayTimeline: DayMapTimeline;
   request: PlanRequest;
-  stopClocks: Record<string, ClockProjectedStop>;
-  legClocks: Record<string, ClockProjectedLeg>;
-  hoveredStopId: string | null;
-  hoveredLegId: string | null;
+  selection: MapSelection;
+  onSelect: (selection: MapSelection) => void;
   onActiveStopChange?: (stopId: string | null) => void;
 }
 
@@ -129,20 +125,12 @@ function vehicleSvgForMode(mode: string): string {
 }
 
 export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
-  day,
-  plan,
+  dayTimeline,
   request,
-  stopClocks,
-  legClocks,
-  hoveredStopId,
-  hoveredLegId,
+  selection,
+  onSelect,
   onActiveStopChange,
 }) => {
-  const dayTimeline = useMemo(
-    () => buildDayMapTimeline(day, plan, stopClocks, legClocks, request.constraints.day_start),
-    [day, plan, stopClocks, legClocks, request.constraints.day_start]
-  );
-
   const [currentMin, setCurrentMin] = useState<number>(dayTimeline.dayStartMin);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [speed, setSpeed] = useState<1 | 2>(1);
@@ -164,8 +152,25 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
   const activeApiKey = userMapKey.trim();
   const hasStops = dayTimeline.stops.length > 0;
-  const hasSimulation = dayTimeline.legs.some(leg => !leg.path.routed && !leg.isSameLocationZeroMove);
-  const routedCount = dayTimeline.legs.filter(leg => leg.path.routed).length;
+  const selectedStop = selection?.kind === 'stop'
+    ? dayTimeline.stops.find(entry => entry.stop.stop_id === selection.id)
+    : undefined;
+  const selectedRoute = useMemo(() => {
+    if (!selection) return;
+    const routes = dayTimeline.legs.filter(entry => !entry.isSameLocationZeroMove);
+    if (selection.kind === 'leg') return routes.find(entry => entry.leg.leg_id === selection.id);
+
+    // Prefer the approach to a stop, keeping local visits in view near intercity transfers.
+    const incoming = routes.find(entry => entry.toStop.stop.stop_id === selection.id);
+    const outgoing = routes.find(entry => entry.fromStop.stop.stop_id === selection.id);
+    return incoming?.scope === 'intercity' && outgoing?.scope === 'local' ? outgoing : incoming ?? outgoing;
+  }, [selection, dayTimeline]);
+  const visibleLegs = useMemo(() => {
+    if (!selection) return dayTimeline.legs;
+    return selectedRoute ? [selectedRoute] : [];
+  }, [selection, selectedRoute, dayTimeline]);
+  const hasSimulation = visibleLegs.some(leg => !leg.path.routed && !leg.isSameLocationZeroMove);
+  const routedCount = visibleLegs.filter(leg => leg.path.routed).length;
 
   const playbackSteps = useMemo(
     () =>
@@ -203,30 +208,20 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     prevSegmentKeyRef.current = '';
   }, [dayTimeline.dayNumber, dayTimeline.dayStartMin]);
 
-  // Sync clock immediately when hovering a stop or leg on the left timeline
+  // Explicit selections take control from playback, including repeated clicks on the same row.
   useEffect(() => {
-    if (hoveredStopId) {
-      const targetStop = dayTimeline.stops.find((s) => s.stop.stop_id === hoveredStopId);
-      if (targetStop) {
-        setIsPlaying(false);
-        setPlaybackState(null);
-        playbackCursorRef.current = null;
-        setCurrentMin(targetStop.arrivalMin);
-      }
-    } else if (hoveredLegId) {
-      const targetLeg = dayTimeline.legs.find((l) => l.leg.leg_id === hoveredLegId);
-      if (targetLeg) {
-        setIsPlaying(false);
-        setPlaybackState(null);
-        playbackCursorRef.current = null;
-        const midMin =
-          targetLeg.endMin > targetLeg.startMin
-            ? Math.round((targetLeg.startMin + targetLeg.endMin) / 2)
-            : targetLeg.startMin;
-        setCurrentMin(midMin);
-      }
+    if (!selection || (!selectedStop && !selectedRoute)) return;
+    setIsPlaying(false);
+    setPlaybackState(null);
+    playbackCursorRef.current = null;
+    prevSegmentKeyRef.current = '';
+    setAutoZoomSegment(true);
+    if (selectedStop) {
+      setCurrentMin(selectedStop.arrivalMin);
+    } else if (selectedRoute) {
+      setCurrentMin(Math.floor((selectedRoute.startMin + selectedRoute.endMin) / 2));
     }
-  }, [hoveredStopId, hoveredLegId, dayTimeline]);
+  }, [selection, selectedStop, selectedRoute]);
 
   // 3-beat paced storyboard playback: 3s pre-move hold -> paced moving animation -> 3s arrival hold
   useEffect(() => {
@@ -289,7 +284,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       : null;
 
   const clockState = useMemo(() => {
-    if (activePlaybackStep && playbackState && !hoveredStopId && !hoveredLegId) {
+    if (activePlaybackStep && playbackState && !selection) {
       return evaluatePlaybackStep(activePlaybackStep, playbackState.progress);
     }
     return evaluateClockAtMinute(
@@ -297,7 +292,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       currentMin,
       request.transport.intercity.label,
       request.transport.local.label,
-      hoveredStopId
+      selectedStop?.stop.stop_id
     );
   }, [
     activePlaybackStep,
@@ -306,23 +301,23 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     currentMin,
     request.transport.intercity.label,
     request.transport.local.label,
-    hoveredStopId,
-    hoveredLegId,
+    selectedStop,
+    selection,
   ]);
 
   // Notify parent when active stop changes
   useEffect(() => {
-    const nextStop = hoveredStopId ?? clockState.activeStopId;
+    const nextStop = clockState.activeStopId;
     if (nextStop !== lastNotifiedStopRef.current) {
       lastNotifiedStopRef.current = nextStop;
       onActiveStopChange?.(nextStop);
     }
-  }, [hoveredStopId, clockState.activeStopId, onActiveStopChange]);
+  }, [clockState.activeStopId, onActiveStopChange]);
 
   const fitDayBounds = () => {
     const map = mapRef.current;
     if (!map || dayTimeline.stops.length === 0) return;
-    map.stop();
+    // fitBounds and setView cancel the previous flight. Calling stop first can queue a stale zoom.
     const coords = dayTimeline.stops.map((s) => s.latLng)
       .concat(dayTimeline.legs.flatMap(entry => entry.path.points));
     if (coords.length === 1) {
@@ -473,19 +468,13 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       return;
     }
 
-    const target = computeSegmentCameraTarget(
-      dayTimeline,
-      clockState,
-      hoveredStopId,
-      hoveredLegId
-    );
+    const target = computeSegmentCameraTarget(dayTimeline, clockState, selectedRoute);
     if (!target) return;
 
     const compositeKey = `${dayTimeline.dayNumber}:${target.segmentKey}`;
     if (prevSegmentKeyRef.current === compositeKey) return;
     prevSegmentKeyRef.current = compositeKey;
 
-    map.stop();
     const topPadding = map.getSize().x < 480 ? 130 : 92;
     if (target.boundsPoints.length === 1) {
       if (isNewDayOrFirst || matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -512,7 +501,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       }
     }
     setMapZoom(Math.round(map.getZoom()));
-  }, [hasStops, autoZoomSegment, dayTimeline, clockState, hoveredStopId, hoveredLegId, viewportRevision]);
+  }, [hasStops, autoZoomSegment, dayTimeline, clockState, selection, selectedRoute, viewportRevision]);
 
   // Render routes, directional arrows & stop markers
   useEffect(() => {
@@ -523,11 +512,11 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     routeGroup.clearLayers();
     markerGroup.clearLayers();
 
-    const activeStopId = hoveredStopId ?? clockState.activeStopId;
-    const activeLegId = hoveredLegId ?? clockState.activeLegId;
+    const activeStopId = selectedStop?.stop.stop_id ?? clockState.activeStopId;
+    const activeLegId = selectedRoute?.leg.leg_id ?? clockState.activeLegId;
 
     // 1. Draw day legs + midpoint directional arrows
-    for (const mapLeg of dayTimeline.legs) {
+    for (const mapLeg of visibleLegs) {
       if (mapLeg.isSameLocationZeroMove) continue;
       const isActive = activeLegId === mapLeg.leg.leg_id;
       const isPassed = clockState.currentMin >= mapLeg.endMin;
@@ -577,13 +566,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
         { direction: 'top', offset: [0, -14] }
       );
 
-      marker.on('click', () => {
-        setIsPlaying(false);
-        setPlaybackState(null);
-        playbackCursorRef.current = null;
-        setCurrentMin(entry.arrivalMin);
-        onActiveStopChange?.(entry.stop.stop_id);
-      });
+      marker.on('click', () => onSelect({ kind: 'stop', id: entry.stop.stop_id }));
 
       marker.addTo(markerGroup);
       const node = marker.getElement();
@@ -601,9 +584,10 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     clockState.activeLegId,
     clockState.phase,
     clockState.currentMin,
-    hoveredStopId,
-    hoveredLegId,
-    onActiveStopChange,
+    selectedStop,
+    selectedRoute,
+    visibleLegs,
+    onSelect,
   ]);
 
   // Render animated vehicle marker when moving (or at current point while simulating)
@@ -644,6 +628,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       setIsPlaying(false);
       return;
     }
+    onSelect(null);
     if (currentMin >= dayTimeline.dayEndMin - 1) {
       playbackCursorRef.current = null;
       setPlaybackState(null);
@@ -663,6 +648,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   };
 
   const handleFitAllDay = () => {
+    onSelect(null);
     setAutoZoomSegment(false);
     fitDayBounds();
   };
@@ -874,6 +860,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
                   step={1}
                   value={Math.round(currentMin)}
                   onChange={(e) => {
+                    onSelect(null);
                     setIsPlaying(false);
                     setPlaybackState(null);
                     playbackCursorRef.current = null;
@@ -903,7 +890,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           <span className="map2d-legend__dot" style={{ background: '#15803d' }} />
           Lưu trú
         </span>
-        {day?.stops.some(s => s.purpose === 'evening') && <span className="map2d-legend__item">
+        {dayTimeline.stops.some(s => s.stop.purpose === 'evening') && <span className="map2d-legend__item">
           <span className="map2d-legend__dot" style={{ background: '#514b85' }} />
           Buổi tối
         </span>}
@@ -913,7 +900,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
         </span>}
         {routedCount > 0 && <span className="map2d-legend__item">
           <span className="map2d-legend__line" />
-          Đường ORS
+          Đường đi
         </span>}
       </footer>
     </section>

@@ -495,7 +495,7 @@ export function evaluateClockAtMinute(
     };
   }
 
-  // 0. If user explicitly hovered/selected a stop matching this minute, prioritize showing that stop
+  // Prefer the selected stop at a shared arrival/departure minute.
   if (pinnedStopId) {
     const pinned = timeline.stops.find(
       (s) => s.stop.stop_id === pinnedStopId && clamped >= s.arrivalMin && clamped <= s.departureMin
@@ -624,34 +624,29 @@ function zoomForDistanceKm(km: number): number {
 export function computeSegmentCameraTarget(
   timeline: DayMapTimeline,
   clockState: ClockActivityState,
-  hoveredStopId: string | null,
-  hoveredLegId: string | null
+  selectedRoute?: MapLegEntry
 ): SegmentCameraTarget | null {
   if (timeline.stops.length === 0) return null;
 
-  // Case 1: Focusing/hovering on a leg or actively moving on a leg
-  const activeLegId =
-    hoveredLegId ?? (!hoveredStopId && clockState.phase === 'moving' ? clockState.activeLegId : null);
-  if (activeLegId) {
-    const leg = timeline.legs.find((l) => l.leg.leg_id === activeLegId);
-    if (leg) {
-      if (leg.isSameLocationZeroMove) {
-        return {
-          segmentKey: `stop:${leg.fromStop.stop.stop_id}`,
-          boundsPoints: [leg.fromLatLng],
-          maxZoom: 15,
-        };
-      }
+  const leg = selectedRoute ?? (clockState.phase === 'moving'
+    ? timeline.legs.find(entry => entry.leg.leg_id === clockState.activeLegId)
+    : undefined);
+  if (leg) {
+    if (leg.isSameLocationZeroMove) {
       return {
-        segmentKey: `leg:${leg.leg.leg_id}`,
-        boundsPoints: leg.path.points,
-        maxZoom: zoomForDistanceKm(leg.distanceKm),
+        segmentKey: `stop:${leg.fromStop.stop.stop_id}`,
+        boundsPoints: [leg.fromLatLng],
+        maxZoom: 15,
       };
     }
+    return {
+      segmentKey: `leg:${leg.leg.leg_id}`,
+      boundsPoints: leg.path.points,
+      maxZoom: zoomForDistanceKm(leg.distanceKm),
+    };
   }
 
-  // Case 2: Focusing/stopping/hovering at a specific stop
-  const targetStopId = hoveredStopId ?? clockState.activeStopId;
+  const targetStopId = clockState.activeStopId;
   const stop =
     (targetStopId ? timeline.stops.find((s) => s.stop.stop_id === targetStopId) : undefined) ??
     timeline.stops[0];

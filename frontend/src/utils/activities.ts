@@ -36,9 +36,9 @@ export function dayTotals(day: ItineraryDay) {
     else if (stop.kind === 'poi') visits += stop.visit_minutes;
   }
   return [
-    ['Di chuyển', duration(travel)],
-    ['Tham quan', duration(visits)],
-    ['Ăn uống', duration(food)],
-    ['Nghỉ', duration(rest)],
-  ];
+    { key: 'travel', label: 'Di chuyển', value: duration(travel) },
+    { key: 'visits', label: 'Tham quan', value: duration(visits) },
+    { key: 'food', label: 'Ăn uống', value: duration(food) },
+    { key: 'rest', label: 'Nghỉ', value: duration(rest) },
+  ] as const;
 }
