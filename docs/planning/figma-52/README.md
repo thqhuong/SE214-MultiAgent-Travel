@@ -31,6 +31,19 @@ Trình chạy yêu cầu `SE214_ORS_API_KEY` và `SE214_GEMINI_API_KEY`. Khi thi
 backend/.venv/Scripts/python.exe frontend/scripts/preview_fixture.py
 ```
 
+## Kiểm tra trang kết quả trên máy tính và điện thoại
+
+[Chọn Tràng An trên bản đồ](result-route-1440.png) · [Tổng thời gian ngày 1](result-day-375.png) · [Chi phí và hướng dẫn đang thu gọn](result-details-375.png)
+
+Ảnh chụp từ bản build cục bộ dùng lại phản hồi Hà Nội → Ninh Bình, 4 người, 2 ngày đã lưu ở `3ff37d2`. Nhóm có thể kiểm tra cùng dữ liệu mà không gọi lại Gemini. Thực hiện các bước sau với bản dự phòng ở cổng 4153 để thử tương tác.
+
+1. Đổi ngày và đối chiếu tên ngày, số điểm dừng cùng thời gian di chuyển, tham quan, ăn uống và nghỉ. Trên màn hình hẹp, bảng thời gian nằm trước bản đồ.
+2. Rê chuột và chuyển tiêu điểm bằng Tab qua vài mục. Đồng hồ và tuyến đường phải giữ nguyên. Bấm một chặng hoặc chọn bằng Enter hay phím cách. Chỉ đường đi của chặng đã chọn hiện trên bản đồ. Khi chọn điểm dừng, bản đồ ưu tiên đường đến điểm đó, dùng chặng nội vùng kế tiếp ở đầu hành trình hoặc sau khi vừa đến từ tỉnh khác.
+3. Chọn **Toàn tuyến**, kéo thanh thời gian rồi phát lộ trình. Đổi ngày để kiểm tra lựa chọn cũ đã được xóa. Ở chế độ **Danh sách**, các thẻ lịch trình chỉ hiển thị thông tin.
+4. Mở riêng từng mũi tên ở khung phương tiện, bảng chi phí và từng tiêu đề hướng dẫn. Khi thu gọn, hai loại phương tiện áp dụng, tổng dự toán, trạng thái ngân sách và cảnh báo vẫn đọc được. Mở hướng dẫn để xem nội dung, nguồn và giấy phép.
+
+Bản giao diện tại `4bd3d6f` cùng các kiểm thử tại `ba0e2d7` đạt 49/49 ca Playwright trên Chrome, gồm kiểm tra axe và thao tác chạm giả lập ở 375 px. Cả `build` và `build:local` đều thành công. Khi chuyển nhanh giữa điểm, chặng và **Toàn tuyến**, lần kiểm tra đầu phát hiện góc nhìn còn phóng gần. Sau khi sửa, chuỗi này đạt 4/4 lần chạy riêng rồi đạt trong bộ kiểm thử đầy đủ. Vẫn cần kiểm tra trên điện thoại thật.
+
 ## Kiểm tra chất lượng lịch ngày 13/12/2026
 
 [SCRUM-53](https://thqhuong06.atlassian.net/browse/SCRUM-53) phụ trách dữ liệu, [SCRUM-54](https://thqhuong06.atlassian.net/browse/SCRUM-54) lập lịch, [SCRUM-55](https://thqhuong06.atlassian.net/browse/SCRUM-55) chi phí, [SCRUM-56](https://thqhuong06.atlassian.net/browse/SCRUM-56) kiểm định, [SCRUM-57](https://thqhuong06.atlassian.net/browse/SCRUM-57) giao diện, [SCRUM-58](https://thqhuong06.atlassian.net/browse/SCRUM-58) kiểm thử tích hợp. Xem [bộ kiểm thử hồi quy](../../../backend/tests/integration/test_live_itinerary.py).
