@@ -557,7 +557,7 @@ class OrsCatalog:
         collections = body if isinstance(body, list) else [body]
         filtered: list[tuple[tuple[int, int, int, int, int], CatalogPoi]] = []
         fallback: list[CatalogPoi] = []
-        seen: set[str] = set()
+        seen: set[tuple[str, float, float]] = set()
         for idx, feature in enumerate(
             f for col in collections if isinstance(col, dict) for f in col.get("features", [])
         ):
@@ -565,9 +565,10 @@ class OrsCatalog:
             if not poi:
                 continue
             norm_name = normalize(poi.name)
-            if norm_name in seen:
+            identity = (norm_name, *(round(x, 3) for x in poi.coordinates))
+            if identity in seen:
                 continue
-            seen.add(norm_name)
+            seen.add(identity)
             fallback.append(poi)
             if not poi.dining and _is_low_quality_poi_name(poi.name):
                 continue

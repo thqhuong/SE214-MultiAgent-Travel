@@ -225,3 +225,16 @@ Optional Gemini lỗi/quota không tự làm toàn lượt 503: dùng lời gi�
 Kiểm đích: tham chiếu IDs/clock/day anchors; POI dwell0/dưới lower/trên upper/tự đổi range bị reject, fixture range{n,n} và fallback30..120 có timing assumption; upper-bound timing; manifest đủ/missing/free/not_applicable; quantities 4 người/2 phòng/4 đêm; sửa không nới hard/minimum dwell; model bịa source/citation; cap tính retries/model/token-count HTTP; admission/deadline; thiếu RAG/model vẫn có nghiệp vụ. [12 ca](../evaluation/cases-v1.md) và [traceability](../srs/traceability-v1.md) là checklist, không phải test v1 đã chạy.
 
 Migration theo domain và API đã thống nhất: triển khai schema/validator v2 song song v1 → test contracts/provider fakes → frontend chuyển endpoint có cấu hình → live smoke có nguồn. V0 không được đổi response shape ngầm; xóa/deprecate chỉ bằng quyết định riêng sau khi không còn consumer. [Thiết kế hệ thống](system-design-v1.md) và [chính sách nguồn](../data/provider-policy-v1.md) dùng các type/counters trên.
+
+
+## Bổ sung tùy chọn ở bản xem thử SCRUM-52
+
+`GET /api/v2/capabilities` trả thêm `supports_pace`. Chỉ gửi `pace` khi giá trị này là `true`. Máy chủ cũ và fixture tiếp tục nhận payload cũ. POST `/api/v2/plans` nhận `pace` thuộc `relaxed | balanced | intensive`, mặc định `balanced`. Phản hồi live trả lại nhịp độ đã dùng để xuất JSON và đối chiếu khi sửa.
+
+| Trường tùy chọn | Ý nghĩa |
+| --- | --- |
+| `days[].stops[].purpose` | `visit` tham quan, `meal` bữa chính, `cafe` ăn nhẹ, `evening` tham quan tối. Đều dùng `kind=poi` cùng ID, tọa độ và nguồn trong danh mục. |
+| `days[].stops[].meal_slot` | `breakfast`, `lunch` hoặc `dinner` dành cho bữa chính có quán. |
+| `days[].free_time_reason` | Lý do còn thời gian tự do cuối ngày. Không suy ra thêm lượt tham quan từ trường này. |
+
+Dữ liệu cũ thiếu các trường này vẫn dùng `kind`. Không đổi hình dạng lỗi, cách tính `status` và `feasibility`. Giờ mở cửa của quán là thông tin tham khảo. Client hiển thị dự toán nhóm, không coi giá là báo giá của từng quán.

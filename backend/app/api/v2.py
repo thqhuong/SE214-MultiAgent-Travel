@@ -51,6 +51,7 @@ def capabilities(request: Request) -> CapabilitiesResponse:
     catalog = request.app.state.catalog_v2
     intercity, local = catalog.capabilities()
     return CapabilitiesResponse(
+        supports_pace=catalog.data_mode == "live",
         data_mode=catalog.data_mode,
         checked_at=datetime.now(UTC),
         intercity_modes=intercity,

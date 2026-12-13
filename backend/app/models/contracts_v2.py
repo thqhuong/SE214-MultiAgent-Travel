@@ -220,7 +220,7 @@ class ProviderStatus(ApiModel):
 
 
 class CapabilitiesResponse(ApiModel):
-    supports_pace: bool = True
+    supports_pace: bool = False
     status: Literal["ok"] = "ok"
     data_mode: DataMode
     checked_at: datetime
@@ -424,6 +424,7 @@ class ResourceUsage(ApiModel):
 
 
 class PlanResponseV2(ApiModel):
+    pace: Literal["relaxed", "balanced", "intensive"] | None = Field(default=None, exclude_if=lambda x: x is None)
     request_id: str
     generated_at: datetime
     timezone: Literal["Asia/Ho_Chi_Minh"] = "Asia/Ho_Chi_Minh"
