@@ -135,6 +135,7 @@ class PriceAssumptions(ApiModel):
 
 
 class PlanRequestV2(ApiModel):
+    pace: Literal["relaxed", "balanced", "intensive"] = "balanced"
     origin: PlaceQueryV2
     destination: PlaceQueryV2
     trip_type: Literal["round_trip", "one_way"] = "round_trip"
@@ -219,6 +220,7 @@ class ProviderStatus(ApiModel):
 
 
 class CapabilitiesResponse(ApiModel):
+    supports_pace: bool = True
     status: Literal["ok"] = "ok"
     data_mode: DataMode
     checked_at: datetime
@@ -251,6 +253,12 @@ class TransportSelection(ApiModel):
 
 
 class Stop(ApiModel):
+    purpose: Literal["visit", "meal", "cafe", "evening"] | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    meal_slot: Literal["breakfast", "lunch", "dinner"] | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
     stop_id: str
     kind: Literal["origin_anchor", "destination_anchor", "stay_area_anchor", "poi", "break"]
     place_id: str | None = None
@@ -293,6 +301,7 @@ class Leg(ApiModel):
 
 
 class ItineraryDayV2(ApiModel):
+    free_time_reason: str | None = Field(default=None, exclude_if=lambda x: x is None)
     day_number: Annotated[int, Field(strict=True, ge=1, le=5)]
     date: Date | None = None
     stops: list[Stop]

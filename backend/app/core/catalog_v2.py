@@ -43,6 +43,7 @@ class CatalogPoi:
     # Public timing assumption when the range is a policy estimate, not provider evidence.
     visit_minutes_note: str | None = None
     opening_hours: str | None = None
+    dining: str | None = None
 
 
 @dataclass(frozen=True)

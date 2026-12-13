@@ -517,6 +517,28 @@ class OrsCatalog:
         center = self._coordinates(place_id)
         if center is None:
             return []
+        pois = self._nearby(center)
+        if not self.enable_regional_highlights:
+            return pois
+        merged = self._merge_with_regional_highlights(place_id, pois)
+        budget = current_budget()
+        if (
+            sum(p.dining == "meal" and bool(p.opening_hours) for p in merged) < 2
+            and budget.search_calls < budget.limits.search_calls
+            and budget.remaining_seconds() > 40
+        ):
+            cluster = next((p for p in merged if not p.dining and p.coordinates != center), None)
+            if cluster:
+                from app.core.errors import ApiError
+
+                try:
+                    more = self._nearby(cluster.coordinates)
+                except ApiError:
+                    return merged
+                merged = self._merge_with_regional_highlights(place_id, [*pois, *more])
+        return merged
+
+    def _nearby(self, center: tuple[float, float]) -> list[CatalogPoi]:
         response = self.http.request(
             "search",
             "POST",
@@ -547,7 +569,7 @@ class OrsCatalog:
                 continue
             seen.add(norm_name)
             fallback.append(poi)
-            if _is_low_quality_poi_name(poi.name):
+            if not poi.dining and _is_low_quality_poi_name(poi.name):
                 continue
             props = feature.get("properties", {})
             cat_names = {
@@ -565,9 +587,7 @@ class OrsCatalog:
             has_hours = 0 if poi.opening_hours else 1
             filtered.append(((is_sustenance_only, is_priority, diacritic_rank, has_hours, idx), poi))
         ors_pois = [poi for _, poi in sorted(filtered, key=lambda item: item[0])] if filtered else fallback
-        if not self.enable_regional_highlights:
-            return ors_pois
-        return self._merge_with_regional_highlights(place_id, ors_pois)
+        return ors_pois
 
     def _merge_with_regional_highlights(
         self, place_id: str, ors_pois: list[CatalogPoi]
@@ -576,8 +596,8 @@ class OrsCatalog:
         if place is None:
             return ors_pois
         regional = regional_highlights_for(place.name, place.province)
-        sightseeing_ors = [p for p in ors_pois if p.categories != ("food",)]
-        base_ors = sightseeing_ors if len(sightseeing_ors) + len(regional) >= 4 else ors_pois
+        dining = [p for p in ors_pois if p.dining or p.categories == ("food",)]
+        base_ors = [p for p in ors_pois if p not in dining]
         if len(regional) >= 4:
             base_ors = [
                 p
@@ -586,17 +606,19 @@ class OrsCatalog:
                 and not normalize(p.name).startswith(("tuong ", "tuong dai ", "cong vien "))
                 and normalize(p.name) != "to quoc ghi cong"
             ]
-        if not regional:
-            return base_ors
         merged: list[CatalogPoi] = []
-        seen_names: set[str] = set()
+        seen_ids: set[str] = set()
         # Prioritize curated iconic regional highlights ahead of supplementary live ORS POIs
-        for pool in (regional, base_ors):
+        for pool in (regional, base_ors, dining):
             for poi in pool:
                 key = normalize(poi.name)
-                if key in seen_names:
+                if poi.poi_id in seen_ids or any(
+                    normalize(p.name) == key
+                    and max(abs(a-b) for a,b in zip(p.coordinates, poi.coordinates)) < 0.002
+                    for p in merged
+                ):
                     continue
-                seen_names.add(key)
+                seen_ids.add(poi.poi_id)
                 merged.append(poi)
         return merged
 
@@ -616,6 +638,23 @@ class OrsCatalog:
         }
         if cat_names & {"park", "garden", "viewpoint"}:
             cat_set.add("nature")
+        dining = None
+        raw_hours = tags.get("opening_hours")
+        if "food" in cat_set:
+            norm = normalize(name)
+            if norm.isdigit() or "karaoke" in norm or len(norm) < 3:
+                return None
+            if "cafe" in cat_names or norm.startswith(("cafe ", "coffee ", "ca phe ")):
+                dining = "cafe"
+            elif cat_names & {"restaurant", "fast_food", "food_court"}:
+                dining = "meal"
+            elif cat_names:
+                return None
+            # A partial weekly schedule is not evidence of daily availability.
+            if raw_hours and not re.fullmatch(
+                r"(?:Mo-Su +)?[0-9]{1,2}:[0-9]{2} *- *[0-9]{1,2}:[0-9]{2}|24/7", raw_hours.strip()
+            ):
+                raw_hours = None
         categories = tuple(sorted(cat_set))
         return CatalogPoi(
             poi_id=f"ORS-POI:{props.get('osm_type', 'n')}{props.get('osm_id', name)}",
@@ -625,7 +664,8 @@ class OrsCatalog:
             visit_minutes_range=POLICY_VISIT_RANGE,
             source_ids=(SOURCE_POI,),
             visit_minutes_note=POLICY_VISIT_NOTE,
-            opening_hours=_parse_osm_opening_hours(tags.get("opening_hours")),
+            opening_hours=_parse_osm_opening_hours(raw_hours),
+            dining=dining,
         )
 
     def _route(self, start: tuple[float, float], end: tuple[float, float], mode: str):

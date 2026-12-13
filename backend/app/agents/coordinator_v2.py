@@ -268,6 +268,7 @@ class POISelectionBundle:
     catalog: PlaceCatalog | None = None
     eval_mode: EvalMode | None = None
     rag_advisories: tuple[ChunkRef, ...] = ()
+    dining: tuple[CatalogPoi, ...] = ()
 
 
 class POIAgentV2:
@@ -292,7 +293,11 @@ class POIAgentV2:
         )
         raw_pois = self.catalog.list_pois(destination.place_id)
         ranked_pois, poi_registry = rank_and_lock_pois(raw_pois, list(request.interests))
+        dining = tuple(p for p in ranked_pois if p.dining)
+        if self.catalog.data_mode == "live":
+            ranked_pois = [p for p in ranked_pois if not p.dining and p.categories != ("food",)]
         return POISelectionBundle(
+            dining=dining,
             origin=origin,
             destination=destination,
             resolved_locations=resolved_locations,
