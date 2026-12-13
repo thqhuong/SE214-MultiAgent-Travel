@@ -1,3 +1,4 @@
+import { PlaceInput } from './PlaceInput';
 import React, { useState } from 'react';
 import {
   PlanRequest,
@@ -312,15 +313,11 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
           {/* Origin */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label htmlFor={prefix + '-origin'} className="form-label">Điểm xuất phát *</label>
-            <input id={prefix + '-origin'} aria-invalid={!!mergedErrors.origin}
-              type="text"
-              className={`form-input ${mergedErrors.origin ? 'has-error' : ''}`}
-              placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh..."
-              value={origin}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value.trim() !== origin.trim()) setOriginProvince('');
-                setOrigin(value);
+            <PlaceInput id={prefix + '-origin'} invalid={!!mergedErrors.origin}
+              value={origin} placeholder="Ví dụ Hà Nội, Đà Nẵng"
+              onChange={(name, province) => {
+                if (province || name.trim() !== origin.trim()) setOriginProvince(province ?? '');
+                setOrigin(name);
               }}
             />
             {mergedErrors.origin && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.origin}</span>}
@@ -329,15 +326,11 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
           {/* Destination */}
           <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
             <label htmlFor={prefix + '-destination'} className="form-label">Điểm đến du lịch *</label>
-            <input id={prefix + '-destination'} aria-invalid={!!mergedErrors.destination}
-              type="text"
-              className={`form-input ${mergedErrors.destination ? 'has-error' : ''}`}
-              placeholder="Ví dụ: Ninh Bình, Cần Thơ, Sa Pa..."
-              value={destination}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value.trim() !== destination.trim()) setDestProvince('');
-                setDestination(value);
+            <PlaceInput id={prefix + '-destination'} invalid={!!mergedErrors.destination}
+              value={destination} placeholder="Ví dụ Ninh Bình, Cần Thơ"
+              onChange={(name, province) => {
+                if (province || name.trim() !== destination.trim()) setDestProvince(province ?? '');
+                setDestination(name);
               }}
             />
             {mergedErrors.destination && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.destination}</span>}

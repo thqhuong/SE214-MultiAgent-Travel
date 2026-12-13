@@ -5,7 +5,8 @@ const apiOrigin = process.env.E2E_SMOKE_API_ORIGIN;
 const mode = process.env.E2E_SMOKE_DATA_MODE || 'fixture';
 
 test('deployed build can reach API v2 @smoke', async ({ page }) => {
-  test.setTimeout(70_000);
+  const submitLivePlan = mode === 'live' && process.env.E2E_LIVE_PLAN === '1';
+  test.setTimeout(submitLivePlan ? 180_000 : 70_000);
   expect(['fixture', 'live']).toContain(mode);
   const origin = new URL(apiOrigin || url).origin;
   const capabilities = page.waitForResponse((response) =>
@@ -18,8 +19,43 @@ test('deployed build can reach API v2 @smoke', async ({ page }) => {
   await expect(page.locator('.backend-status-container'))
     .toContainText(`Backend: Sẵn sàng (${mode})`);
 
-  // Deployed live smoke confirms browser connectivity without consuming plan quota.
-  if (mode !== 'fixture') return;
+  // Only a deliberate opt-in may spend ORS/Gemini quota on a real itinerary.
+  if (mode === 'live') {
+    const { providers } = await response.json();
+    for (const name of ['openrouteservice', 'gemini']) {
+      expect(providers).toContainEqual(expect.objectContaining({ name, status: 'configured' }));
+    }
+    if (!submitLivePlan) return;
+    await page.goto(new URL('/?view=planner', url).href);
+    await expect(page.locator('.connection')).toContainText('Dữ liệu trực tiếp', { timeout: 45_000 });
+    await page.getByRole('button', { name: '3 ngày' }).click();
+    const minus = page.getByRole('button', { name: 'Giảm số người' });
+    await minus.click();
+    await minus.click();
+    await page.getByLabel(/Tổng ngân sách toàn nhóm/).fill('7000000');
+    await page.getByRole('button', { name: /Ẩm thực địa phương/ }).click();
+    const result = page.waitForResponse(reply => reply.url() === origin + '/api/v2/plans'
+      && reply.request().method() === 'POST', { timeout: 97_000 });
+    await page.locator('button[type=submit]').last().click();
+    const reply = await result;
+    expect(reply.status()).toBe(200);
+    const body = await reply.json();
+    expect(body).toMatchObject({ data_mode: 'live', feasibility: 'feasible' });
+    expect(body.validation.violations).toEqual([]);
+    expect(body.warnings.map((w: { code: string }) => w.code)).not.toContain('MODEL_UNAVAILABLE');
+    expect(body.sources).toContainEqual(expect.objectContaining({
+      provider: 'openrouteservice', kind: 'route', provenance_mode: 'live',
+    }));
+    const usage = body.resource_usage;
+    expect(usage.model_calls).toBeGreaterThan(0);
+    expect(usage.model_calls).toBeLessThanOrEqual(5);
+    expect(usage.total_tokens).toBeLessThanOrEqual(16_000);
+    expect(usage.external_http_calls).toBeLessThanOrEqual(32);
+    expect(usage.elapsed_ms).toBeLessThanOrEqual(90_000);
+    await expect(page.locator('.map2d-card')).toHaveAttribute('data-routed-legs', /^[1-9]/);
+    console.log('Live plan usage', usage);
+    return;
+  }
   const plan = page.waitForResponse((reply) =>
     reply.url() === `${origin}/api/v2/plans` && reply.request().method() === 'POST');
   await page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' }).click();

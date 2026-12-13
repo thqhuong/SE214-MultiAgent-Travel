@@ -436,6 +436,8 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   );
   const sameProvince = plan.resolved_locations?.relation === 'same_province';
   const isLiveMode = plan.data_mode === 'live';
+  const usedFallback = isLiveMode && plan.warnings?.some(warning =>
+    ['MODEL_UNAVAILABLE', 'LLM_OUTPUT_INVALID_FALLBACK', 'LLM_FALLBACK_BEST_SAFE'].includes(warning.code));
   const projectedDay = computeProjectedDayTimeline(activeDay, plan, request);
 
   const qa = new URLSearchParams(location.search).get('devtools') === '1';
@@ -682,6 +684,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           <h1>{originName} → {destName}</h1>
           <div className="hero__badges">
             <span>{isLiveMode ? 'Dữ liệu trực tiếp' : 'Dữ liệu mẫu'}</span>
+            {usedFallback && <span role="status">Lịch dự phòng · Kiểm tra cảnh báo</span>}
             <span>{feasibilityBadgeLabel}{qaLabel(plan.feasibility)}</span>
             <span>{statusBadgeLabel}{qaLabel(plan.status)}</span>
             {isRetainedPreviousPlan && <strong>Kết quả lượt tính trước đó</strong>}

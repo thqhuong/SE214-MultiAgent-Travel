@@ -72,3 +72,13 @@ body:has(.trip-dialog[open]) { overflow: hidden; }
 .replan-alert h2 { color: inherit; font-size: 18px; margin-bottom: 8px; }
 .replan-alert p { margin-block: 8px; }
 .replan-alert div { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.place-input { position: relative; min-width: 0; }
+.place-input input { width: 100%; }
+.place-input ul { list-style: none; position: absolute; inset: calc(100% + 4px) 0 auto; z-index: 12;
+  margin: 0; padding: 4px; max-height: 230px; overflow-y: auto; background: white; color: var(--ink);
+  border: 1px solid #bccfc9; border-radius: 10px; box-shadow: 0 8px 24px #093c3214; }
+.place-input li { cursor: pointer; padding: 12px; min-height: 44px; border-radius: 6px; line-height: 1.45; }
+.place-input li:hover, .place-input [aria-selected=true] { background: #e1f4ef; color: #084d40; }
+.place-input li span, .place-input small { color: #47655e; }
+.place-input small { display: block; margin-top: 6px; }

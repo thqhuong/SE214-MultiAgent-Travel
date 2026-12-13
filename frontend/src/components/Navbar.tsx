@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {!home && !devTools && <div className="connection" role="status">
             {backendStatus.isChecking ? 'Đang kết nối · Máy chủ có thể đang khởi động'
               : backendStatus.state === 'offline' ? 'Chưa kết nối máy chủ'
-              : backendStatus.state === 'limited' ? 'Dữ liệu tuyến hạn chế'
+              : backendStatus.state === 'limited' ? backendStatus.providerHint || 'Dữ liệu tuyến hạn chế'
               : backendStatus.dataMode === 'fixture' ? 'Dữ liệu mẫu' : 'Dữ liệu trực tiếp'}
             <button onClick={onRefreshBackendStatus} aria-label="Kiểm tra lại kết nối" disabled={backendStatus.isChecking}><RefreshCw size={15}/></button>
           </div>}

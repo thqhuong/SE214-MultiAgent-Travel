@@ -28,6 +28,7 @@ export interface CapabilitiesResponse {
   status: 'ok';
   data_mode: DataMode;
   checked_at: string;
+  providers?: Array<{ name: string; status: 'configured' | 'unavailable' }>;
   intercity_modes: Array<{ mode: string; capability: string }>;
   local_modes: Array<{ mode: string; capability: string }>;
   limits: {
@@ -43,6 +44,7 @@ export interface BackendConnection {
   state: 'ready' | 'limited' | 'offline';
   message: string;
   dataMode?: DataMode;
+  providerHint?: string;
 }
 
 const BACKEND_HEALTH_TIMEOUT_MS = 40_000;
@@ -127,8 +129,14 @@ class PlanService {
       }
       const hasRoutes = [...data.intercity_modes, ...data.local_modes]
         .some(({ capability }) => capability === 'supported');
+      const configured = (name: string) =>
+        data.providers?.some(provider => provider.name === name && provider.status === 'configured');
+      const providerHint = data.data_mode !== 'live' || !data.providers ? undefined
+        : !configured('openrouteservice') ? 'Chưa kết nối nguồn địa danh ORS'
+        : !configured('gemini') ? 'Gemini chưa sẵn sàng · Dùng lịch dự phòng' : undefined;
       return {
-        state: hasRoutes ? 'ready' : 'limited',
+        providerHint,
+        state: hasRoutes && !providerHint ? 'ready' : 'limited',
         message: hasRoutes ? 'Backend sẵn sàng' : 'Backend đã kết nối nhưng chưa báo phương tiện nào có dữ liệu tuyến.',
         dataMode: data.data_mode,
       };
@@ -208,7 +216,7 @@ class PlanService {
   /**
    * Search places for autocompletion
    */
-  public async searchPlaces(query: string): Promise<Array<{ place_id: string; name: string; province: string }>> {
+  public async searchPlaces(query: string, signal?: AbortSignal): Promise<Array<{ place_id: string; name: string; province: string }>> {
     const q = query.trim().toLowerCase();
     if (this.useMock) {
       const mockPlaces = [
@@ -228,7 +236,10 @@ class PlanService {
 
     let res: Response;
     try {
-      res = await fetch(this.apiUrl(`/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`));
+      const timeout = AbortSignal.timeout(10_000);
+      res = await fetch(this.apiUrl(`/api/v2/places/search?q=${encodeURIComponent(query.trim())}&limit=5`), {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
     } catch (networkErr: any) {
       throw new Error(`Không thể kết nối tìm kiếm địa danh: ${networkErr?.message || 'Lỗi mạng'}`);
     }
