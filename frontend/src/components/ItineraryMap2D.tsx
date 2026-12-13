@@ -148,6 +148,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
   const [userMapKey, setUserMapKey] = useState('');
   const devTools = new URLSearchParams(location.search).get('devtools') === '1';
   const [draftKey, setDraftKey] = useState<string>(userMapKey);
+  const [viewportRevision, setViewportRevision] = useState(0);
   const [mapZoom, setMapZoom] = useState<number>(12);
   const [isOfflineSchematic, setIsOfflineSchematic] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
@@ -342,6 +343,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       zoom: 12,
       zoomControl: false,
       attributionControl: true,
+      // A single resize owner keeps the camera and Leaflet viewport in sync.
+      trackResize: typeof ResizeObserver === 'undefined',
       fadeAnimation: false,
     });
     L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -369,9 +372,16 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
+      let width = container.clientWidth;
+      let height = container.clientHeight;
       observer = new ResizeObserver(() => {
         if (mapRef.current === map && container.isConnected) {
-          map.invalidateSize();
+          if (width === container.clientWidth && height === container.clientHeight) return;
+          width = container.clientWidth;
+          height = container.clientHeight;
+          map.invalidateSize({ animate: false });
+          prevDayRef.current = null;
+          setViewportRevision(revision => revision + 1);
         }
       });
       observer.observe(container);
@@ -468,6 +478,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     prevSegmentKeyRef.current = compositeKey;
 
     map.stop();
+    const topPadding = map.getSize().x < 480 ? 130 : 92;
     if (target.boundsPoints.length === 1) {
       if (isNewDayOrFirst || matchMedia('(prefers-reduced-motion: reduce)').matches) {
         map.setView(target.boundsPoints[0], target.maxZoom, { animate: false });
@@ -478,22 +489,22 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       const bounds = L.latLngBounds(target.boundsPoints);
       if (isNewDayOrFirst || matchMedia('(prefers-reduced-motion: reduce)').matches) {
         map.fitBounds(bounds, {
-          paddingTopLeft: [48, 92],
-          paddingBottomRight: [48, 86],
+          paddingTopLeft: [48, topPadding],
+          paddingBottomRight: [48, 105],
           maxZoom: target.maxZoom,
           animate: false,
         });
       } else {
         map.flyToBounds(bounds, {
-          paddingTopLeft: [48, 92],
-          paddingBottomRight: [48, 86],
+          paddingTopLeft: [48, topPadding],
+          paddingBottomRight: [48, 105],
           maxZoom: target.maxZoom,
           duration: 0.25,
         });
       }
     }
     setMapZoom(Math.round(map.getZoom()));
-  }, [hasStops, autoZoomSegment, dayTimeline, clockState, hoveredStopId, hoveredLegId]);
+  }, [hasStops, autoZoomSegment, dayTimeline, clockState, hoveredStopId, hoveredLegId, viewportRevision]);
 
   // Render routes, directional arrows & stop markers
   useEffect(() => {

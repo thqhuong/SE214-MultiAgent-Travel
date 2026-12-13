@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
 import { ItineraryMap2D } from './ItineraryMap2D';
 import {
@@ -438,7 +438,10 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   const isLiveMode = plan.data_mode === 'live';
   const usedFallback = isLiveMode && plan.warnings?.some(warning =>
     ['MODEL_UNAVAILABLE', 'LLM_OUTPUT_INVALID_FALLBACK', 'LLM_FALLBACK_BEST_SAFE'].includes(warning.code));
-  const projectedDay = computeProjectedDayTimeline(activeDay, plan, request);
+  const projectedDay = useMemo(
+    () => computeProjectedDayTimeline(activeDay, plan, request),
+    [activeDay, plan, request]
+  );
 
   const qa = new URLSearchParams(location.search).get('devtools') === '1';
   const feasibilityBadgeLabel = {
@@ -1143,6 +1146,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         {hasMap ? (
           <aside className="visual-map-pane" style={{ minWidth: 0 }}>
             <ItineraryMap2D
+              key={plan.request_id}
               day={activeDay}
               plan={plan}
               request={request}

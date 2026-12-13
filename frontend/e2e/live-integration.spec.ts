@@ -114,3 +114,24 @@ test('live model fallback, routed and simulated legs stay distinct without map t
   await page.getByTestId('view-mode-list').click();
   await expect(page.locator('.btn-export')).toBeVisible();
 });
+
+test('resizing a routed leg to phone width keeps the vehicle inside the map', async ({ page }) => {
+  const response = fixture();
+  response.days[0].legs[0].route_polyline = curve;
+  await page.route(/https?:\/\/[^/]*(openstreetmap|cartocdn|arcgisonline|maptiler)\./, r => r.abort());
+  await page.route('**/api/v2/plans', r => r.fulfill({ json: response }));
+  await page.goto(planner);
+  await page.locator('button[type=submit]').last().click();
+  await expect(page.locator('path.ors-route')).toHaveCount(1);
+  // At 07:50 the first route is already active, before the resize occurs.
+  await page.getByTestId('map2d-time-slider').fill('470');
+  await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect.poll(async () => {
+    const area = await page.locator('.map2d-viewport').boundingBox();
+    const vehicle = await page.getByTestId('map2d-vehicle').boundingBox({ timeout: 1200 });
+    return !!area && !!vehicle && vehicle.x > area.x && vehicle.y > area.y
+      && vehicle.x + vehicle.width < area.x + area.width
+      && vehicle.y + vehicle.height < area.y + area.height;
+  }).toBe(true);
+});
