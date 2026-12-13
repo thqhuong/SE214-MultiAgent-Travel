@@ -14,6 +14,7 @@ import {
   evaluatePlaybackStep,
   findInitialPlaybackStepIndex,
   MapStopEntry,
+  positionOnPath,
 } from '../utils/itineraryClock';
 
 interface ItineraryMap2DProps {
@@ -63,7 +64,7 @@ function getTileConfig(
   }
   return {
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
   };
 }
 
@@ -154,6 +155,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
   const activeApiKey = userMapKey.trim();
   const hasStops = dayTimeline.stops.length > 0;
+  const hasSimulation = dayTimeline.legs.some(leg => !leg.path.routed && !leg.isSameLocationZeroMove);
+  const routedCount = dayTimeline.legs.filter(leg => leg.path.routed).length;
 
   const playbackSteps = useMemo(
     () =>
@@ -311,7 +314,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     const map = mapRef.current;
     if (!map || dayTimeline.stops.length === 0) return;
     map.stop();
-    const coords = dayTimeline.stops.map((s) => s.latLng);
+    const coords = dayTimeline.stops.map((s) => s.latLng)
+      .concat(dayTimeline.legs.flatMap(entry => entry.path.points));
     if (coords.length === 1) {
       map.setView(coords[0], 13, { animate: false });
       setMapZoom(Math.round(map.getZoom()));
@@ -509,17 +513,17 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       const isActive = activeLegId === mapLeg.leg.leg_id;
       const isPassed = clockState.currentMin >= mapLeg.endMin;
 
-      L.polyline([mapLeg.fromLatLng, mapLeg.toLatLng], {
+      L.polyline(mapLeg.path.points, {
+        className: mapLeg.path.routed ? 'ors-route' : 'simulated-leg',
         color: mapLeg.scope === 'intercity' ? '#1E3A8A' : '#1D4ED8',
         weight: isActive ? 4.5 : 3,
         opacity: isActive ? 0.95 : isPassed ? 0.55 : 0.48,
-        dashArray: mapLeg.scope === 'intercity' ? '8 6' : undefined,
+        dashArray: mapLeg.path.routed ? undefined : '6 5',
       }).addTo(routeGroup);
 
-      const midLat = (mapLeg.fromLatLng[0] + mapLeg.toLatLng[0]) / 2;
-      const midLon = (mapLeg.fromLatLng[1] + mapLeg.toLatLng[1]) / 2;
-      const arrowDeg = Math.round(mapLeg.bearingDeg);
-      L.marker([midLat, midLon], {
+      const { point, bearing } = positionOnPath(mapLeg.path, 0.5);
+      const arrowDeg = Math.round(bearing);
+      L.marker(point, {
         interactive: false,
         keyboard: false,
         zIndexOffset: isActive ? 450 : 120,
@@ -530,14 +534,6 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           iconAnchor: [9, 9],
         }),
       }).addTo(routeGroup);
-
-      if (isActive && clockState.phase === 'moving' && clockState.vehicleLatLng) {
-        L.polyline([mapLeg.fromLatLng, clockState.vehicleLatLng], {
-          color: '#1D4ED8',
-          weight: 5,
-          opacity: 1,
-        }).addTo(routeGroup);
-      }
     }
 
     // 2. Draw stop markers
@@ -586,7 +582,6 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     clockState.activeLegId,
     clockState.phase,
     clockState.currentMin,
-    clockState.vehicleLatLng,
     hoveredStopId,
     hoveredLegId,
     onActiveStopChange,
@@ -601,6 +596,15 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     if (!clockState.vehicleLatLng) return;
     if (clockState.phase !== 'moving' && !isPlaying) return;
 
+    const moving = dayTimeline.legs.find(entry => entry.leg.leg_id === clockState.activeLegId);
+    if (moving && clockState.phase === 'moving') {
+      const { next, point } = positionOnPath(moving.path, clockState.legProgress);
+      L.polyline([...moving.path.points.slice(0, next), point], {
+        color: '#007765', weight: 5, opacity: 1,
+        dashArray: moving.path.routed ? undefined : '6 5',
+      }).addTo(vehicleGroup);
+    }
+
     const vehicleIcon = L.divIcon({
       className: 'map2d-marker-root',
       html: `<div class="map2d-vehicle-pin" data-testid="map2d-vehicle">${vehicleSvgForMode(clockState.vehicleMode)}</div>`,
@@ -614,7 +618,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       keyboard: false,
       zIndexOffset: 900,
     }).addTo(vehicleGroup);
-  }, [clockState.vehicleLatLng, clockState.phase, clockState.vehicleMode, isPlaying]);
+  }, [dayTimeline, clockState, isPlaying]);
 
   const handleTogglePlay = () => {
     if (isPlaying) {
@@ -663,6 +667,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       aria-label="Bản đồ hành trình 2D"
       data-offline={isOfflineSchematic ? 'true' : 'false'}
       data-zoom={String(mapZoom)}
+      data-routed-legs={routedCount}
     >
       <header className="map2d-head">
         <h2 className="map2d-head__title">
@@ -879,14 +884,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           <span className="map2d-legend__dot" style={{ background: '#15803d' }} />
           Lưu trú
         </span>
-        <span className="map2d-legend__item">
+        {hasSimulation && <span className="map2d-legend__item">
           <span className="map2d-legend__line map2d-legend__line--dashed" />
-          Liên tỉnh
-        </span>
-        <span className="map2d-legend__item">
+          Mô phỏng
+        </span>}
+        {routedCount > 0 && <span className="map2d-legend__item">
           <span className="map2d-legend__line" />
-          Nội vùng
-        </span>
+          Đường ORS
+        </span>}
       </footer>
     </section>
   );

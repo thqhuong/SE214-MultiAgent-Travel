@@ -39,7 +39,7 @@ export interface MapLegEntry {
   scope: 'intercity' | 'local';
   isSameLocationZeroMove: boolean;
   distanceKm: number;
-  bearingDeg: number;
+  path: TravelPath;
 }
 
 export interface SegmentCameraTarget {
@@ -58,6 +58,7 @@ export interface PlaybackStep {
   endMin: number;
   stopId: string | null;
   legId: string | null;
+  path?: TravelPath;
   mode: string;
   fromLatLng: [number, number];
   toLatLng: [number, number];
@@ -156,6 +157,76 @@ export function computeBearingDeg(from: [number, number], to: [number, number]):
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
+type LatLng = [number, number];
+
+export interface TravelPath {
+  points: LatLng[];
+  cumulative: number[];
+  routed: boolean;
+}
+
+// ORS JSON uses delta-encoded latitude/longitude pairs at 1e-5 degree precision.
+// Reject truncated, oversized or geographically impossible geometry as a whole.
+function decodePath(encoded: string): LatLng[] {
+  if (encoded.length > 500_000) return [];
+  let cursor = 0;
+  function delta(): number {
+    let value = 0;
+    for (let shift = 0; shift <= 25 && cursor < encoded.length; shift += 5) {
+      const digit = encoded.charCodeAt(cursor++) - 63;
+      if (digit < 0 || digit > 63) return NaN;
+      value += (digit & 31) * 2 ** shift;
+      if (digit < 32) return value & 1 ? -(value + 1) / 2 : value / 2;
+    }
+    return NaN;
+  }
+  const points: LatLng[] = [];
+  let lat = 0;
+  let lon = 0;
+  while (cursor < encoded.length) {
+    lat += delta();
+    lon += delta();
+    if (!(Math.abs(lat) <= 9e6 && Math.abs(lon) <= 18e6)) return [];
+    points.push([lat / 1e5, lon / 1e5]);
+  }
+  return points;
+}
+
+export function travelPath(leg: Leg, start: LatLng, end: LatLng): TravelPath {
+  const decoded = leg.route_support === 'supported' && typeof leg.route_polyline === 'string'
+    ? decodePath(leg.route_polyline) : [];
+  // ORS may snap a POI to a nearby road. Ignore reversed or unrelated paths.
+  const routed = decoded.length >= 2 && approxDistanceKm(start, decoded[0]) <= 2 &&
+    approxDistanceKm(end, decoded[decoded.length - 1]) <= 2;
+  const points = routed ? decoded : [start, end];
+  const cumulative = [0];
+  for (let i = 1; i < points.length; i++) {
+    cumulative.push(cumulative[i - 1] + approxDistanceKm(points[i - 1], points[i]));
+  }
+  if (routed && cumulative[cumulative.length - 1] === 0) {
+    return { points: [start, end], cumulative: [0, approxDistanceKm(start, end)], routed: false };
+  }
+  return { points, cumulative, routed };
+}
+
+// Scrubbing and animated playback share the same distance-based clock.
+export function positionOnPath(path: TravelPath, progress: number) {
+  const { points, cumulative } = path;
+  let lo = 0;
+  let hi = points.length - 1;
+  const target = Math.min(1, Math.max(0, progress)) * cumulative[hi];
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >>> 1;
+    if (cumulative[mid] < target) lo = mid;
+    else hi = mid;
+  }
+  const fraction = (target - cumulative[lo]) / (cumulative[hi] - cumulative[lo] || 1);
+  const a = points[lo];
+  const b = points[hi];
+  const point: LatLng = [a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction];
+  return { point, next: hi, bearing: computeBearingDeg(a, b) };
+}
+
 function isValidCoordinates(coords: [number, number] | null | undefined): coords is [number, number] {
   return (
     Array.isArray(coords) &&
@@ -190,9 +261,6 @@ export function resolveStopCoordinates(
     (stop.kind === 'destination_anchor' || stop.kind === 'stay_area_anchor') &&
     isValidCoordinates(destCoords)
   ) {
-    return lonLatToLatLng(destCoords);
-  }
-  if (isValidCoordinates(destCoords)) {
     return lonLatToLatLng(destCoords);
   }
   return null;
@@ -333,7 +401,7 @@ export function buildDayMapTimeline(
       leg.distance_meters != null
         ? leg.distance_meters / 1000
         : approxDistanceKm(fromStop.latLng, toStop.latLng);
-    const bearingDeg = computeBearingDeg(fromStop.latLng, toStop.latLng);
+
 
     mapLegs.push({
       leg,
@@ -349,7 +417,7 @@ export function buildDayMapTimeline(
       scope: leg.scope,
       isSameLocationZeroMove,
       distanceKm,
-      bearingDeg,
+      path: travelPath(leg, fromStop.latLng, toStop.latLng),
     });
   }
 
@@ -455,10 +523,7 @@ export function evaluateClockAtMinute(
           0,
           Math.min(1, (clamped - mapLeg.startMin) / (mapLeg.endMin - mapLeg.startMin))
         );
-        const vehicleLat =
-          mapLeg.fromLatLng[0] + (mapLeg.toLatLng[0] - mapLeg.fromLatLng[0]) * progress;
-        const vehicleLon =
-          mapLeg.fromLatLng[1] + (mapLeg.toLatLng[1] - mapLeg.fromLatLng[1]) * progress;
+        const { point } = positionOnPath(mapLeg.path, progress);
         const modeText = modeLabelVi(
           mapLeg.mode,
           mapLeg.scope === 'intercity' ? customIntercityLabel : customLocalLabel
@@ -473,7 +538,7 @@ export function evaluateClockAtMinute(
           subline: `${scopeText} · ${mapLeg.startLabel} → ${mapLeg.endLabel}`,
           activeStopId: null,
           activeLegId: mapLeg.leg.leg_id,
-          vehicleLatLng: [vehicleLat, vehicleLon],
+          vehicleLatLng: point,
           vehicleMode: mapLeg.mode,
           legProgress: progress,
         };
@@ -577,7 +642,7 @@ export function computeSegmentCameraTarget(
       }
       return {
         segmentKey: `leg:${leg.leg.leg_id}`,
-        boundsPoints: [leg.fromLatLng, leg.toLatLng],
+        boundsPoints: leg.path.points,
         maxZoom: zoomForDistanceKm(leg.distanceKm),
       };
     }
@@ -598,7 +663,7 @@ export function computeSegmentCameraTarget(
   if (outgoingLocal) {
     return {
       segmentKey: `stop:${stop.stop.stop_id}`,
-      boundsPoints: [stop.latLng, outgoingLocal.toLatLng],
+      boundsPoints: outgoingLocal.path.points,
       maxZoom: 15,
     };
   }
@@ -612,7 +677,7 @@ export function computeSegmentCameraTarget(
   if (incomingLocal) {
     return {
       segmentKey: `stop:${stop.stop.stop_id}`,
-      boundsPoints: [incomingLocal.fromLatLng, stop.latLng],
+      boundsPoints: incomingLocal.path.points,
       maxZoom: 15,
     };
   }
@@ -707,6 +772,7 @@ export function buildDayPlaybackSteps(
       steps.push({
         id: `move-${mapLeg.leg.leg_id}`,
         kind: 'moving',
+        path: mapLeg.path,
         durationMs: moveDurationMsForLeg(mapLeg.endMin - mapLeg.startMin),
         startMin: mapLeg.startMin,
         endMin: mapLeg.endMin,
@@ -770,7 +836,7 @@ export function evaluatePlaybackStep(
       subline: step.subline,
       activeStopId: null,
       activeLegId: step.legId,
-      vehicleLatLng: [vLat, vLon],
+      vehicleLatLng: step.path ? positionOnPath(step.path, t).point : [vLat, vLon],
       vehicleMode: step.mode,
       legProgress: t,
     };

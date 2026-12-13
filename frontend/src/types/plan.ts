@@ -86,7 +86,6 @@ export interface ModeSelection {
   requested_mode: string;
   selected_mode: string;
   route_support: RouteSupport;
-  route_polyline?: string | null;
   reason: string;
 }
 
@@ -110,6 +109,7 @@ export interface Stop {
 }
 
 export interface Leg {
+  route_polyline?: string | null;
   leg_id: string;
   from_stop_id: string;
   to_stop_id: string;
