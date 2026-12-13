@@ -874,8 +874,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
                 />
               </div>
               <div className="map2d-scrubber__bounds">
-                <span>{dayTimeline.stops[0]?.arrivalLabel ?? '08:00'}</span>
-                <span>{dayTimeline.stops[dayTimeline.stops.length - 1]?.departureLabel ?? '18:00'}</span>
+                <span>{dayTimeline.stops[0]?.arrivalLabel ?? request.constraints.day_start}</span>
+                <span>{dayTimeline.stops[dayTimeline.stops.length - 1]?.departureLabel ?? request.constraints.day_end}</span>
               </div>
             </div>
           </div>

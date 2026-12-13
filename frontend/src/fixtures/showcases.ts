@@ -1,4 +1,5 @@
 import type { PlanRequest } from '../types/plan';
+import { constraints as defaults } from './request_round_trip.json';
 
 interface SampleStop {
   time: string;
@@ -81,8 +82,8 @@ export const showcases: SampleShowcase[] = [
         local: { preference: 'car', label: null },
       },
       constraints: {
-        day_start: '07:30',
-        day_end: '18:30',
+        day_start: defaults.day_start,
+        day_end: defaults.day_end,
         max_daily_travel_minutes: 240,
         transfer_buffer_minutes: 15,
         min_break_minutes_per_day: 60,
@@ -153,8 +154,8 @@ export const showcases: SampleShowcase[] = [
         local: { preference: 'motorbike', label: null },
       },
       constraints: {
-        day_start: '07:30',
-        day_end: '18:00',
+        day_start: defaults.day_start,
+        day_end: defaults.day_end,
         max_daily_travel_minutes: 180,
         transfer_buffer_minutes: 15,
         min_break_minutes_per_day: 60,
@@ -235,8 +236,8 @@ export const showcases: SampleShowcase[] = [
         local: { preference: 'car', label: null },
       },
       constraints: {
-        day_start: '07:30',
-        day_end: '18:30',
+        day_start: defaults.day_start,
+        day_end: defaults.day_end,
         max_daily_travel_minutes: 300,
         transfer_buffer_minutes: 15,
         min_break_minutes_per_day: 60,

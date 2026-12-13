@@ -10,6 +10,7 @@ from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
 from app.config import Settings
 from app.core.catalog_v2 import FixtureCatalog
 from app.main import create_app
+from app.models.contracts_v2 import PlanRequestV2
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "v2"
 
@@ -37,6 +38,17 @@ def all_ids(plan: dict) -> tuple[set[str], set[str], set[str]]:
     assumptions = {item["assumption_id"] for item in plan["assumptions"]}
     stops = {stop["stop_id"] for day in plan["days"] for stop in day["stops"]}
     return sources, assumptions, stops
+
+
+def test_day_window_defaults_only_fill_missing_times():
+    request = plan_body()
+    del request["constraints"]
+    window = PlanRequestV2.model_validate(request).constraints
+    assert (window.day_start, window.day_end) == ("07:00", "21:00")
+    window = PlanRequestV2.model_validate(plan_body(constraints={"day_start": "08:30"})).constraints
+    assert (window.day_start, window.day_end) == ("08:30", "21:00")
+    window = PlanRequestV2.model_validate(plan_body(constraints={"day_end": "17:30"})).constraints
+    assert (window.day_start, window.day_end) == ("07:00", "17:30")
 
 
 def test_capabilities_are_labelled_and_never_claim_missing_modes(client):

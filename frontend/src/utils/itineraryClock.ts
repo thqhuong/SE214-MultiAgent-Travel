@@ -310,7 +310,7 @@ export function buildDayMapTimeline(
 ): DayMapTimeline {
   const dayNumber = day?.day_number ?? 1;
   if (!day || !day.stops?.length) {
-    const fallbackStart = clockToMinutes(defaultDayStart) ?? 8 * 60;
+    const fallbackStart = clockToMinutes(defaultDayStart) ?? 7 * 60;
     return {
       dayNumber,
       stops: [],
@@ -329,7 +329,7 @@ export function buildDayMapTimeline(
   }
 
   if (withCoords.length === 0) {
-    const fallbackStart = clockToMinutes(defaultDayStart) ?? 8 * 60;
+    const fallbackStart = clockToMinutes(defaultDayStart) ?? 7 * 60;
     return {
       dayNumber,
       stops: [],
@@ -340,7 +340,7 @@ export function buildDayMapTimeline(
   }
 
   const spreadLatLngs = spreadDuplicateLatLng(withCoords);
-  const fallbackClock = clockToMinutes(defaultDayStart) ?? 8 * 60;
+  const fallbackClock = clockToMinutes(defaultDayStart) ?? 7 * 60;
   let runningCursor = fallbackClock;
   let poiCounter = 0;
 

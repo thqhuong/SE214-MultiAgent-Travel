@@ -39,7 +39,7 @@ PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, kh�
 
 | constraints field | Ràng buộc | Mặc định |
 | --- | --- | --- |
-| day_start, day_end | HH:mm; start<end, cùng ngày | 08:00, 18:00 |
+| day_start, day_end | HH:mm; start<end, cùng ngày | 07:00, 21:00 |
 | max_daily_travel_minutes | integer 30–720; kiểm upper+buffer | 240 |
 | transfer_buffer_minutes | integer 0–60; mỗi leg có di chuyển, same_location dùng 0 | 15 |
 | min_break_minutes_per_day | integer 0–180 | 60 |

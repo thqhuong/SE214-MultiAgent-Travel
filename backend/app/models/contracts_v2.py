@@ -86,8 +86,8 @@ class TransportInputV2(ApiModel):
 
 
 class TripConstraintsV2(ApiModel):
-    day_start: TimeText = "08:00"
-    day_end: TimeText = "18:00"
+    day_start: TimeText = "07:00"
+    day_end: TimeText = "21:00"
     max_daily_travel_minutes: Annotated[int, Field(strict=True, ge=30, le=720)] = 240
     transfer_buffer_minutes: Annotated[int, Field(strict=True, ge=0, le=60)] = 15
     min_break_minutes_per_day: Annotated[int, Field(strict=True, ge=0, le=180)] = 60

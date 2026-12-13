@@ -38,6 +38,7 @@ test('TC-00: public landing, interactive sample presets, navigation and JSON exp
   await page.getByRole('button', {name:'Dùng lịch mẫu này'}).click();
   await expect(page).toHaveURL(planner);
   await expect(budget(page)).toHaveValue('8500000');
+  await expect(page.locator('.trip-summary')).toContainText('07:00 – 21:00');
   await expect(page.getByRole('button', {name:'3 ngày'})).toHaveAttribute('aria-pressed','true');
   await page.goBack();
   await expect(page.getByRole('button', {name:'Lên lịch trình ngay'})).toBeVisible();
@@ -179,4 +180,33 @@ test('traveler and day limits, one-way and server failure keep the submitted for
   await expect(budget(page)).toHaveValue('11000000');
   await expect(page.getByRole('button',{name:'Một chiều'})).toHaveAttribute('aria-pressed','true');
   await expect(exportPlan(page)).toHaveCount(0);
+});
+
+test('new trips use 07:00–21:00 and custom hours survive editing', async ({ page }) => {
+  await page.goto(planner);
+  const summary = page.locator('.trip-summary');
+  await expect(summary).toContainText('07:00 – 21:00');
+  for (const preset of await page.locator('.form-preset-btn').all()) {
+    await preset.click();
+    await expect(summary).toContainText('07:00 – 21:00');
+  }
+  await page.locator('.form-preset-btn').first().click();
+  await page.getByRole('button', { name: /Tùy chọn nâng cao/ }).click();
+  const start = page.getByLabel(/Giờ bắt đầu ngày/);
+  const end = page.getByLabel(/Giờ kết thúc ngày/);
+  await expect(start).toHaveValue('07:00');
+  await expect(end).toHaveValue('21:00');
+  await start.fill('08:15');
+  await end.fill('19:30');
+  const request = page.waitForRequest(route);
+  await submit(page).click();
+  expect((await request).postDataJSON().constraints).toMatchObject({
+    day_start: '08:15', day_end: '19:30',
+  });
+  await page.getByRole('button', { name: /Sửa toàn bộ/ }).click();
+  if (!await start.isVisible()) {
+    await page.getByRole('button', { name: /Tùy chọn nâng cao/ }).click();
+  }
+  await expect(start).toHaveValue('08:15');
+  await expect(end).toHaveValue('19:30');
 });
