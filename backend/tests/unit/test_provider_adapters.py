@@ -647,3 +647,35 @@ def test_ors_point_route_routes_coordinate_pairs_and_uses_cache():
     assert first.distance_meters == 1850
     assert (first.duration_minutes.lower, first.duration_minutes.upper) == (11, 11)
     assert budget.external_http_calls == 1
+
+
+def test_qualified_location_can_retry_plain_name_without_losing_province():
+    def handler(request):
+        if request.url.params["text"] == "hai chau":
+            return geo(
+                feature("Hai Chau", "Thanh Hoa", 105.8, 19.8),
+                feature("Hai Chau", "Da Nang", 108.2, 16.0),
+            )
+        return geo(feature("Da Nang", "Da Nang", 108.3, 16.1))
+
+    catalog = ors(handler)
+    with request_scope() as budget:
+        resolved = catalog.resolve(
+            PlaceQueryV2(query="Hải Châu", province="Đà Nẵng"), field="origin"
+        )
+        assert resolved.name == "Hai Chau" and resolved.province == "Da Nang"
+        assert budget.search_calls == 2
+    with request_scope(), pytest.raises(LocationNeedsClarification):
+        catalog.resolve(PlaceQueryV2(query="Hải Châu", province="Đồng Nai"), field="origin")
+    with request_scope() as budget:
+        assert len(catalog.search("Hải Châu", limit=1)) == 1
+        assert budget.search_calls == 2
+
+
+def test_resolve_keeps_last_search_slot_for_pois():
+    catalog = ors(Recorder(geo(feature("Quảng Ngãi", "Quang Ngai", 108.8, 15.1))))
+    with request_scope() as budget:
+        budget.search_calls = budget.limits.search_calls - 2
+        with pytest.raises(LocationNeedsClarification):
+            catalog.resolve(PlaceQueryV2(query="Ba Tơ", province="Quảng Ngãi"), field="destination")
+        assert budget.search_calls == budget.limits.search_calls - 1

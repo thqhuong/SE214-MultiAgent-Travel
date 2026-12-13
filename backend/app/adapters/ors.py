@@ -451,7 +451,20 @@ class OrsCatalog:
         return ordered
 
     def search(self, query: str, *, limit: int) -> list[ResolvedPlaceV2]:
-        return self._geocode(query, limit)
+        places = self._geocode(query, limit)
+        plain = normalize(query)
+        budget = current_budget()
+        if (
+            places
+            and plain != query.casefold()
+            and budget.search_calls < budget.limits.search_calls
+            and not any(_loose(p.name) == _loose(query) for p in places)
+        ):
+            # Some Pelias localities are indexed only under accent-free spellings.
+            extra = self._geocode(plain, GEO_SIZE)
+            matches = [p for p in extra if _loose(p.name) == _loose(query)]
+            return (matches + places)[:limit]
+        return places
 
     def resolve(self, query: PlaceQueryV2, *, field: str) -> ResolvedPlaceV2:
         text = f"{query.query}, {query.province}" if query.province else query.query
@@ -461,6 +474,23 @@ class OrsCatalog:
         if query.province:
             province = _loose(query.province)
             exact = [p for p in exact if _loose(p.province) == province]
+        budget = current_budget()
+        plain = normalize(query.query)
+        # Pelias can return only the province for a qualified locality query.
+        # Reserve a search for POIs and never accept a fuzzy result from the retry.
+        if (
+            not exact
+            and plain != text.casefold()
+            and budget.search_calls + 1 < budget.limits.search_calls
+        ):
+            alternate = self._geocode(plain, GEO_SIZE)
+            matches = [p for p in alternate if _loose(p.name) == needle]
+            if matches:
+                places = matches
+                exact = [
+                    p for p in matches
+                    if not query.province or _loose(p.province) == _loose(query.province)
+                ]
         if len(exact) == 1:
             return exact[0]
         if self.enable_regional_highlights and not query.province and len(exact) > 1:
