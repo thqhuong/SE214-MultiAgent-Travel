@@ -28,8 +28,9 @@ test('TC-00: public landing, interactive sample presets, navigation and JSON exp
   await page.goto(home);
   await expect(page.locator('.qa-controls, .scenario-select, .backend-status-container')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/Aeonex|Qutenza|98%|\+32%/i);
+  await expect(page.getByText('Dạo Phố cổ Hoa Lư bên hồ Kỳ Lân')).toBeVisible();
   await page.getByRole('button', {name:'Ngày 2'}).click();
-  await expect(page.getByText('Đỉnh Ngọa Long – Hang Múa')).toBeVisible();
+  await expect(page.getByText('Khu di tích lịch sử Cố đô Hoa Lư')).toBeVisible();
   await page.getByLabel('Chọn tuyến mẫu').selectOption('1');
   await expect(page.getByText('Chùa Linh Ứng – Bãi Bụt Sơn Trà')).toBeVisible();
   await page.getByLabel('Chọn tuyến mẫu').selectOption('2');
@@ -209,4 +210,54 @@ test('new trips use 07:00–21:00 and custom hours survive editing', async ({ pa
   }
   await expect(start).toHaveValue('08:15');
   await expect(end).toHaveValue('19:30');
+});
+
+test('pace survives the preset, edit and export, activities drive markers and totals', async ({ page }) => {
+  const result = fixture('response_complete_feasible');
+  result.data_mode = 'live';
+  result.pace = 'intensive';
+  const day = result.days[0];
+  Object.assign(day.stops[1], { name: 'Quán ăn kiểm thử', purpose: 'meal', meal_slot: 'lunch' });
+  Object.assign(day.stops[4], { name: 'Dạo phố kiểm thử', purpose: 'evening' });
+  await page.route(route, r => r.fulfill({ json: result }));
+  await page.route('**/api/v2/capabilities', r=>r.fulfill({ json: {
+    status: 'ok', data_mode: 'live', supports_pace: true,
+    intercity_modes: [{ mode: 'car', capability: 'supported' }], local_modes: [],
+  }}));
+  await page.goto(planner);
+  await expect(page.getByRole('radio', { name: /Cân bằng/ })).toBeChecked();
+  await page.getByRole('radio', { name: /Khám phá tối đa/ }).check();
+  await page.locator('.form-preset-btn').first().click();
+  const posted = page.waitForRequest(route);
+  await submit(page).click();
+  expect((await posted).postDataJSON()).toMatchObject({
+    pace: 'intensive', travelers: 4, days: 2, constraints: { day_start: '07:00', day_end: '21:00' },
+  });
+  await expect(page.locator('.day-totals')).toContainText('Ăn uống');
+  await expect(page.locator('.meal-ledger').first()).toContainText('24 suất ăn');
+  await expect(page.locator('.map2d-pin--evening')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Toàn tuyến trong ngày' }).click();
+  await page.locator('.map2d-pin--meal').click();
+  await expect(page.locator('.map2d-card')).toContainText('Ăn trưa · Quán ăn kiểm thử');
+  await page.getByRole('button', { name: /Sửa toàn bộ/ }).click();
+  await expect(page.getByRole('dialog').getByRole('radio', { name: /Khám phá tối đa/ })).toBeChecked();
+  await page.keyboard.press('Escape');
+  const download = page.waitForEvent('download');
+  await exportPlan(page).click();
+  expect(JSON.parse(readFileSync(await (await download).path(), 'utf8'))).toEqual(result);
+});
+
+test('an older API receives exactly the legacy request shape', async ({ page }) => {
+  await page.route('**/api/v2/capabilities', r=>r.fulfill({ json: {
+    status: 'ok', data_mode: 'live', intercity_modes: [{ mode: 'car', capability: 'supported' }],
+    local_modes: [],
+  }}));
+  await page.route(route, r=>r.fulfill({json: fixture('response_complete_feasible')}));
+  await page.goto(planner);
+  await expect(page.locator('.connection')).toContainText('trực tiếp');
+  await expect(page.locator('.pace-field')).toHaveCount(0);
+  const posted = page.waitForRequest(route);
+  await submit(page).click();
+  expect((await posted).postDataJSON()).not.toHaveProperty('pace');
+  await expect(exportPlan(page)).toBeVisible();
 });

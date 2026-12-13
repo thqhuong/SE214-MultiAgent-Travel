@@ -124,7 +124,7 @@ test('the backend suggests multiple places and the chosen province is sent back'
   await page.getByRole('button', { name: submitLabel }).click();
   const failure = await (await ambiguous).json();
   expect(failure.error.code).toBe('LOCATION_AMBIGUOUS');
-  await expect(page.getByRole('radio')).toHaveCount(2);
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(2);
   const confirm = page.getByRole('button', { name: 'Xác nhận chọn' });
   await expect(confirm).toBeDisabled();
   await page.getByRole('radio', { name: /Thành phố Hòa Bình/ }).check();
