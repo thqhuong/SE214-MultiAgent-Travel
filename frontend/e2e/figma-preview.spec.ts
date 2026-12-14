@@ -408,3 +408,84 @@ test('a private note survives preset, editing and recalculation, with no raw tex
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).not.toHaveProperty('preference_note');
 });
+
+
+test('Gemini consent, wish disclosure and an unsuccessful optional edit on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.route('**/api/v2/capabilities', async handler => {
+    const original = await handler.fetch();
+    const caps = await original.json();
+    await handler.fulfill({ json: { ...caps, supports_gemini_preferences: true, supports_extra_activity: true } });
+  });
+  const result = fixture('response_complete_feasible');
+  result.explanations.push({explanation_id:'E-PREFERENCES', text:'Điểm phù hợp trong lịch gồm Tràng An.'},
+    {explanation_id:'E-WISH-0', text:'Gemini đã phân tích mong muốn của bạn.'},
+    {explanation_id:'E-WISH-1', text:'Mong muốn dành buổi chiều thư thả.'});
+  result.days[0].free_time_reason = 'Bạn còn thời gian tự do.';
+  result.days[0].available_extras = ['visit', 'cafe', 'evening'];
+  const requests: any[] = [];
+  await page.route(route, handler => {
+    requests.push(handler.request().postDataJSON());
+    return handler.fulfill({ json: result });
+  });
+  await page.goto(planner);
+  const consent = page.getByRole('checkbox', { name: /Cho phép Gemini/ });
+  await expect(consent).not.toBeChecked();
+  await page.getByRole('textbox', { name: /Bạn muốn bổ sung/ }).fill('Muốn đi thuyền, chiều thư thả.');
+  await consent.check();
+  await accessible(page);
+  await submit(page).click();
+  const note = page.getByText('Mong muốn dành buổi chiều thư thả.');
+  await expect(page.locator('.wish-result')).toBeVisible();
+  expect(requests[0].interpret_with_gemini).toBe(true);
+  await expect(note).toBeHidden();
+  await page.getByText('Theo ghi chú của bạn').click();
+  await expect(note).toBeVisible();
+  await expect(page.locator('.trip-brief')).not.toContainText('Gemini');
+  await page.getByRole('button', { name: 'Giữ thời gian tự do' }).click();
+  await expect(page.getByRole('button', { name: 'Thêm cà phê' })).toHaveCount(0);
+  expect(requests.length).toBe(1);
+  await page.getByRole('button', { name: 'Xem lại gợi ý' }).click();
+  await page.getByRole('button', { name: 'Thêm cà phê' }).click();
+  await expect(page.getByText(/Chưa thể thêm hoạt động phù hợp/)).toBeVisible();
+  expect(requests[1].extra_activity).toMatchObject({ day: 1, kind: 'cafe' });
+  expect(requests[1].extra_activity.baseline.length).toBe(result.days.length);
+  await expect(note).toBeVisible();
+  await page.getByRole('button', { name: 'Sửa mong muốn' }).click();
+  await expect(consent).toBeChecked();
+  await consent.uncheck();
+  await page.getByRole('button', {name:'Tính toán lại', exact:true}).click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).not.toHaveProperty('interpret_with_gemini');
+  expect(requests[2]).not.toHaveProperty('extra_activity');
+});
+
+
+test('adding an activity keeps the selected day and sends only visit facts', async ({ page }) => {
+  await page.route('**/api/v2/capabilities', async handler => {
+    const caps = await (await handler.fetch()).json();
+    await handler.fulfill({ json: { ...caps, supports_extra_activity: true } });
+  });
+  const result = fixture('response_complete_feasible');
+  const day = result.days[1];
+  day.free_time_reason = 'Bạn còn thời gian tự do.';
+  day.available_extras = ['visit'];
+  let extra;
+  await page.route(route, handler => {
+    extra = handler.request().postDataJSON().extra_activity;
+    if (extra) {
+      result.request_id = 'revised-extra';
+      const original = day.stops.find((s: any) => s.poi_id);
+      day.stops.splice(-1, 0, { ...original, poi_id: 'unique-extra', stop_id: 'extra', purpose: 'visit', name: 'Công viên ven hồ' });
+    }
+    return handler.fulfill({ json: result });
+  });
+  await page.goto(planner);
+  await submit(page).click();
+  await page.getByRole('button', { name: 'Ngày 2', exact: true }).click();
+  await page.getByRole('button', {name:'Thêm điểm tham quan'}).click();
+  await expect(page.getByText(/Đã thêm hoạt động vào ngày 2/)).toBeVisible();
+  expect(extra).toMatchObject({day:2,kind:'visit'});
+  expect(JSON.stringify(extra)).not.toMatch(/coordinates|price|preference_note|arrival_time/);
+  await expect(page.getByRole('button', { name: 'Ngày 2', exact: true })).toHaveAttribute('aria-pressed','true');
+});

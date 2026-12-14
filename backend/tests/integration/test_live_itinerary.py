@@ -403,3 +403,91 @@ def test_a_valid_model_repair_still_shares_stops_with_sparse_days(monkeypatch):
     assert result["resource_usage"]["external_http_calls"] <= 32
     assert result["feasibility"] == "feasible"
     assert sum(s["kind"] == "poi" for s in result["days"][1]["stops"]) >= 2
+
+
+def test_opt_in_interprets_once_before_planning_and_preserves_old_stops_on_edit():
+    class DualModel(Proposal):
+        def __init__(self, length):
+            super().__init__(length=length)
+            self.notes = []
+
+        def generate(self, prompt, **kwargs):
+            if "json_schema" in kwargs:
+                self.notes.append(prompt)
+                return ModelResult(json.dumps({
+                    "prefer": ["boats"], "avoid": [], "morning": "active", "afternoon": "slow",
+                    "wanted": [0], "excluded": [], "on_day": 0, "period": "any",
+                    "activity": "boats", "uncertain": True,
+                }), 100, 60)
+            return super().generate(prompt, **kwargs)
+
+    model = DualModel(length=3)
+    note = "Thích đi thuyền và ngắm cảnh buổi sáng."
+    opts = REQUEST | {"days": 3, "budget_vnd": 20_000_000, "preference_note": note,
+                      "interpret_with_gemini": True}
+
+    def handle(req):
+        if "/matrix/" in req.url.path:
+            points = json.loads(req.content)["locations"]
+            table = [[600 for _ in points] for _ in points]
+            return httpx.Response(200, json={"durations": table, "distances": table})
+        if "/geojson" in req.url.path:
+            path = json.loads(req.content)["coordinates"]
+            return httpx.Response(200, json={"features": [{
+                "geometry": {"coordinates": path}, "properties": {"way_points": list(range(len(path)))},
+            }]})
+        return provider()(req)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        catalog = OrsCatalog(ProviderHttp("openrouteservice", client),
+                             enable_regional_highlights=True, enable_trip_matrix=True)
+        settings = Settings(environment="test", data_mode="live", enable_preference_interpreter=True)
+        with TestClient(create_app(settings=settings, catalog_v2=catalog, text_model=model)) as api:
+            assert api.get("/api/v2/capabilities").json()["supports_gemini_preferences"]
+            response = api.post("/api/v2/plans", json=opts)
+            assert response.status_code == 200
+            result = response.json()
+            assert result["feasibility"] == "feasible"
+            assert len(model.notes) == 1 and note.lower() in model.notes[0]
+            assert len(model.prompts) == 1 and '"afternoon":"slow"' in model.prompts[0]
+            assert note.lower() not in (model.prompts[0] + response.text).lower()
+            assert result["resource_usage"]["model_calls"] == 2
+            assert result["resource_usage"]["external_http_calls"] <= 32
+            assert all(leg["route_polyline"] for day in result["days"] for leg in day["legs"]
+                       if leg["scope"] == "local" and leg["distance_meters"])
+            saved = [[{k: s.get(k) for k in ("poi_id", "visit_minutes", "purpose", "meal_slot")}
+                      for s in day["stops"] if s.get("poi_id")] for day in result["days"]]
+            opts["extra_activity"] = {"kind": "visit", "day": 3, "baseline": saved}
+            updated = api.post("/api/v2/plans", json=opts).json()
+            assert updated["feasibility"] == "feasible"
+            assert len(model.prompts) == 1
+            for i, day in enumerate(updated["days"]):
+                ids = [s["poi_id"] for s in day["stops"] if s.get("poi_id")]
+                assert [s["poi_id"] for s in saved[i]] == [
+                    x for x in ids if x in {p["poi_id"] for p in saved[i]}
+                ]
+                assert len(ids) == len(saved[i]) + int(i == 2)
+            saved[0][0]["poi_id"] = "NOT-A-REAL-PLACE"
+            assert api.post("/api/v2/plans", json=opts).status_code == 422
+            assert "NOT-A-REAL-PLACE" not in "".join(model.notes + model.prompts)
+
+
+def test_model_quota_during_opt_in_does_not_trigger_another_provider_call():
+    from app.core.errors import ProviderQuotaExhausted
+
+    class Exhausted(Proposal):
+        def generate(self, prompt, **kwargs):
+            self.prompts.append(prompt)
+            raise ProviderQuotaExhausted(retryable=False)
+
+    model = Exhausted()
+    with httpx.Client(transport=httpx.MockTransport(provider())) as client:
+        catalog = OrsCatalog(ProviderHttp("openrouteservice", client), enable_regional_highlights=True)
+        settings = Settings(environment="test", data_mode="live", enable_preference_interpreter=True)
+        with TestClient(create_app(settings=settings, catalog_v2=catalog, text_model=model)) as api:
+            payload = REQUEST | {"preference_note": "Thích đi thuyền.", "interpret_with_gemini": True}
+            result = api.post("/api/v2/plans", json=payload).json()
+            assert len(model.prompts) == 1
+            assert result["days"] and any(w["code"] == "MODEL_UNAVAILABLE" for w in result["warnings"])
+            assert any("đối chiếu" in e["text"] for e in result["explanations"])
+            assert "thích đi thuyền." not in json.dumps(result, ensure_ascii=False).lower()
