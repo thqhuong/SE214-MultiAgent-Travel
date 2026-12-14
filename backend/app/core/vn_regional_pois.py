@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.core.catalog_v2 import CatalogPoi, normalize
+from app.core.regional_catalog import DINING, SIGHTS
 from app.core.vn_transport_hubs import vi_place_display_name
 from app.models.contracts_v2 import MinuteRange, SourceRefV2
 
@@ -18,7 +19,7 @@ SOURCE_VN_GUIDE_POI = "S-VN-GUIDE-POI"
 _POLICY_VISIT_RANGE = MinuteRange(lower=30, upper=120)
 _CATALOG_NOTE = (
     "Điểm tham quan nổi bật địa phương kèm tọa độ tham chiếu để OpenRouteService tính quãng đường; "
-    "khoảng thời lượng tham quan ước tính 30–120 phút."
+    "thời lượng tham khảo 30–120 phút. Giờ hoạt động cần xác nhận trước khi đi."
 )
 
 # Tuple fields: (slug, name, (lon, lat), categories, opening_hours)
@@ -127,13 +128,14 @@ def vn_guide_poi_source_ref(*, retrieved_at: datetime | None = None) -> SourceRe
         retrieved_at=retrieved_at or datetime.now(UTC),
         attribution=(
             "Danh mục địa danh du lịch tiêu biểu Việt Nam (tọa độ tham chiếu kết hợp định tuyến "
-            "OpenRouteService); giờ mở cửa mang tính tham khảo."
+            "OpenRouteService). © OpenStreetMap contributors (ODbL), Wikivoyage "
+            "(CC BY-SA), Cổng du lịch Cần Thơ. Giờ hoạt động mang tính tham khảo."
         ),
         provenance_mode="catalog",
     )
 
 
-def regional_highlights_for(place_name: str, province: str) -> list[CatalogPoi]:
+def regional_highlights_for(place_name: str, province: str, *, extended: bool = False) -> list[CatalogPoi]:
     """Return curated regional landmark CatalogPoi entries for matching VN destinations."""
     candidates = (
         normalize(vi_place_display_name(place_name)),
@@ -149,7 +151,10 @@ def regional_highlights_for(place_name: str, province: str) -> list[CatalogPoi]:
             break
     if key is None:
         return []
-    return [
+    records = list(_REGIONAL_POIS[key])
+    if extended:
+        records.extend(row[:5] for row in SIGHTS.get(key, ()))
+    sights = [
         CatalogPoi(
             poi_id=f"VN-GUIDE:{slug}",
             name=name,
@@ -160,5 +165,15 @@ def regional_highlights_for(place_name: str, province: str) -> list[CatalogPoi]:
             visit_minutes_note=_CATALOG_NOTE,
             opening_hours=opening_hours,
         )
-        for slug, name, coords, categories, opening_hours in _REGIONAL_POIS[key]
+        for slug, name, coords, categories, opening_hours in records
     ]
+    if extended:
+        sights.extend(
+            CatalogPoi(
+                poi_id=f"VN-MEAL:{osm_id}", name=name, coordinates=coords, categories=("food",),
+                visit_minutes_range=_POLICY_VISIT_RANGE, source_ids=(SOURCE_VN_GUIDE_POI,),
+                visit_minutes_note=_CATALOG_NOTE, opening_hours=hours, dining=kind,
+            )
+            for osm_id, name, coords, kind, hours in DINING.get(key, ())
+        )
+    return sights
