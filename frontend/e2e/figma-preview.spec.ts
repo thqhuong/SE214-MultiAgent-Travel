@@ -34,13 +34,14 @@ test('TC-00: public landing, interactive sample presets, navigation and JSON exp
   await page.getByLabel('Chọn tuyến mẫu').selectOption('1');
   await expect(page.getByText('Chùa Linh Ứng – Bãi Bụt Sơn Trà')).toBeVisible();
   await page.getByLabel('Chọn tuyến mẫu').selectOption('2');
-  await page.getByRole('button', {name:'Ngày 3'}).click();
+  await page.getByRole('button', {name:'Ngày 5'}).click();
+  await expect(page.getByText('Thăm nhà cổ Bình Thủy')).toBeVisible();
   expect(requests).toEqual([]);
   await page.getByRole('button', {name:'Dùng lịch mẫu này'}).click();
   await expect(page).toHaveURL(planner);
-  await expect(budget(page)).toHaveValue('8500000');
+  await expect(budget(page)).toHaveValue('19000000');
   await expect(page.locator('.trip-summary')).toContainText('07:00 – 21:00');
-  await expect(page.getByRole('button', {name:'3 ngày'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button', {name:'5 ngày',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.goBack();
   await expect(page.getByRole('button', {name:'Lên lịch trình ngay'})).toBeVisible();
   await page.goForward();
@@ -97,7 +98,7 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     }
     await page.getByRole('button',{name:'Lên lịch trình ngay'}).click();
     await fits();
-    const day = await page.getByRole('button',{name:'5 ngày'}).boundingBox();
+    const day = await page.getByRole('button',{name:'5 ngày',exact:true}).boundingBox();
     expect(day?.width).toBeGreaterThanOrEqual(44);
     await page.getByRole('button',{name:/Tùy chọn nâng cao/}).click();
     await page.getByRole('checkbox',{name:/Tự ước tính đơn giá/}).check();
@@ -171,7 +172,7 @@ test('traveler and day limits, one-way and server failure keep the submitted for
   await expect(fewer).toBeDisabled();
   for (let i=0; i<9; i++) await more.click();
   await expect(more).toBeDisabled();
-  await page.getByRole('button',{name:'5 ngày'}).click();
+  await page.getByRole('button',{name:'5 ngày',exact:true}).click();
   await page.getByRole('button',{name:'Một chiều'}).click();
   await budget(page).fill('11000000');
   await page.route(route, r => r.fulfill({status:500,json:fixture('error_500_internal')}));
@@ -232,7 +233,7 @@ test('pace survives the preset, edit and export, activities drive markers and to
   const posted = page.waitForRequest(route);
   await submit(page).click();
   expect((await posted).postDataJSON()).toMatchObject({
-    pace: 'intensive', travelers: 4, days: 2, constraints: { day_start: '07:00', day_end: '21:00' },
+    pace: 'intensive', travelers: 4, days: 3, constraints: { day_start: '07:00', day_end: '21:00' },
   });
   await expect(page.locator('.day-totals')).toContainText('Ăn uống');
   await expect(page.locator('.meal-ledger')).toBeHidden();
@@ -259,10 +260,12 @@ test('an older API receives exactly the legacy request shape', async ({ page }) 
   await page.route(route, r=>r.fulfill({json: fixture('response_complete_feasible')}));
   await page.goto(planner);
   await expect(page.locator('.connection')).toContainText('trực tiếp');
-  await expect(page.locator('.pace-field')).toHaveCount(0);
+  await expect(page.locator('.pace-field, .trip-note')).toHaveCount(0);
   const posted = page.waitForRequest(route);
   await submit(page).click();
-  expect((await posted).postDataJSON()).not.toHaveProperty('pace');
+  const body = (await posted).postDataJSON();
+  expect(body).not.toHaveProperty('pace');
+  expect(body).not.toHaveProperty('preference_note');
   await expect(exportPlan(page)).toBeVisible();
 });
 
@@ -341,4 +344,67 @@ test.describe('Mobile itinerary', () => {
     await expect(page.locator('.timeline-map-target[aria-pressed=true]')).toHaveCount(0);
     await expect.poll(() => map.locator('path.simulated-leg, path.ors-route').count()).toBeGreaterThan(1);
   });
+});
+
+test('each multi-day example pre-fills the same trip from both entry points', async ({page}) => {
+  const presets = [
+    ['Hà Nội', 'Ninh Bình', '11000000', 3, 4],
+    ['Hội An', 'Đà Nẵng', '9000000', 4, 2],
+    ['Thành phố Hồ Chí Minh', 'Cần Thơ', '19000000', 5, 4],
+  ] as const;
+  for (const [index, [origin, destination, limit, days, travelers]] of presets.entries()) {
+    await page.goto(home);
+    await page.getByLabel('Chọn tuyến mẫu').selectOption(String(index));
+    const tabs = page.getByRole('group', { name: 'Ngày trong lịch mẫu' }).getByRole('button');
+    await expect(tabs).toHaveCount(days);
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      await expect(page.locator('.sample-stops li').nth(4)).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Dùng lịch mẫu này' }).click();
+    for (const fromForm of [false, true]) {
+      if (fromForm) {
+        await page.locator('.form-preset-btn').nth((index + 1) % presets.length).click();
+        await page.locator('.form-preset-btn').nth(index).click();
+      }
+      await expect(page.getByLabel(/Điểm xuất phát/).first()).toHaveValue(origin);
+      await expect(page.getByLabel(/Điểm đến du lịch/).first()).toHaveValue(destination);
+      await expect(budget(page)).toHaveValue(limit);
+      await expect(page.locator('.trip-summary')).toContainText(`${days} ngày · ${travelers} người`);
+    }
+  }
+});
+
+test('a private note survives preset, editing and recalculation, with no raw text in exports', async ({page}) => {
+  const noteText = 'Mình muốn ngắm cảnh sông nước, tránh leo núi.';
+  const result = fixture('response_complete_feasible');
+  const summary = 'Điểm phù hợp trong lịch gồm Tràng An.';
+  result.explanations.push({explanation_id: 'E-PREFERENCES', text: summary});
+  const requests: Record<string, unknown>[] = [];
+  await page.route(route, r => {
+    requests.push(r.request().postDataJSON());
+    return r.fulfill({json:result});
+  });
+  await page.goto(planner);
+  const note = page.getByRole('textbox', {name:/Bạn muốn bổ sung/});
+  await expect(note).toHaveAttribute('maxlength', '300');
+  await note.fill('Liên hệ 090.123.4567');
+  await submit(page).click();
+  await expect(note).toHaveAttribute('aria-invalid','true');
+  expect(requests).toHaveLength(0);
+  await note.fill('  ' + noteText + '  ');
+  await page.locator('.form-preset-btn').first().click();
+  await submit(page).click();
+  await expect(page.locator('.preference-summary')).toContainText(summary);
+  await expect(page.locator('.trip-brief')).not.toContainText(summary);
+  expect(requests[0]).toMatchObject({preference_note: noteText, days: 3, budget_vnd: 11000000});
+  const download = page.waitForEvent('download');
+  await exportPlan(page).click();
+  expect(readFileSync(await (await download).path(), 'utf8')).not.toContain(noteText);
+  await page.getByRole('button', { name: /Sửa toàn bộ/ }).click();
+  await expect(note).toHaveValue(noteText);
+  await note.fill('   ');
+  await page.getByRole('button', {name:'Tính toán lại', exact:true}).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).not.toHaveProperty('preference_note');
 });

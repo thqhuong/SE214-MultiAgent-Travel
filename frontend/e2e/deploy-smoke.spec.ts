@@ -28,7 +28,7 @@ test('deployed build can reach API v2 @smoke', async ({ page }) => {
     if (!submitLivePlan) return;
     await page.goto(new URL('/?view=planner', url).href);
     await expect(page.locator('.connection')).toContainText('Dữ liệu trực tiếp', { timeout: 45_000 });
-    await page.getByRole('button', { name: '3 ngày' }).click();
+    await page.getByRole('button', { name: '3 ngày', exact: true }).click();
     const minus = page.getByRole('button', { name: 'Giảm số người' });
     await minus.click();
     await minus.click();
