@@ -72,6 +72,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     initialValues?.transport?.local?.label || ''
   );
 
+  const [useGemini, setUseGemini] = useState(initialValues?.interpret_with_gemini === true);
   const [preferenceNote, setPreferenceNote] = useState(initialValues?.preference_note ?? '');
 
   // Interests
@@ -164,6 +165,8 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       budget_vnd: budgetVnd,
       interests: selectedInterests,
       ...(preferenceNote.trim() && { preference_note: preferenceNote.trim() }),
+      ...(preferenceNote.trim() && useGemini && planService.supportsGeminiPreferences
+        && { interpret_with_gemini: true }),
       transport: {
         intercity: { preference: intercityMode, label: intercityMode === 'other' ? intercityLabel.trim() || null : null },
         local: { preference: localMode, label: localMode === 'other' ? localLabel.trim() || null : null },
@@ -530,6 +533,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 value={preferenceNote}
                 onChange={e => {
                   setPreferenceNote(e.currentTarget.value);
+                  if (!e.currentTarget.value.trim()) setUseGemini(false);
                   if (clientErrors.preference_note) setClientErrors({ ...clientErrors, preference_note: undefined });
                 }}
                 rows={3}
@@ -543,6 +547,19 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 <span>Nêu điểm muốn ghé hoặc hoạt động muốn hạn chế. Tránh ghi thông tin cá nhân.</span>
                 <span>{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</span>
               </div>
+              {planService.supportsGeminiPreferences && (
+                <label className="wish-optin">
+                  <input type="checkbox" checked={useGemini} onChange={e => setUseGemini(e.target.checked)}
+                    aria-describedby={prefix + '-gemini-hint'} />
+                  <span>
+                    <strong>Cho phép Gemini phân tích ghi chú</strong>
+                    <small id={prefix + '-gemini-hint'}>
+                      Ghi chú qua kiểm tra sẽ được gửi cho Google khi lập hoặc sửa lịch.
+                      Không nhập thông tin riêng tư. Bỏ chọn để xử lý trong VietRoute.
+                    </small>
+                  </span>
+                </label>
+              )}
               {mergedErrors.preference_note && (
                 <span id={prefix + '-note-error'} role="alert" className="form-error-msg">
                   {mergedErrors.preference_note}

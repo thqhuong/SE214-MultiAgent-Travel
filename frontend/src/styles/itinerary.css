@@ -91,7 +91,7 @@
 .plan-result .tl-card__head h3 { font-size: 16px; font-weight: 600; }
 .plan-result .tl-card__head > * { min-width: 0; }
 .plan-result .total { background: #eff9f5; border-color: #c9e1d9; }
-.plan-result .total__value { line-height: 1.4; color: var(--primary-ink); font-size: 21px; }
+.plan-result .total__value { white-space: normal; text-wrap: balance; line-height: 1.4; color: var(--primary-ink); font-size: 21px; }
 .plan-result .cost-row__price { white-space: normal; max-width: 48%; text-align: right; text-wrap: balance; }
 .plan-result .cost-row__sub { color: var(--ink-muted); }
 .plan-result .citations a { color: var(--primary-ink); }

@@ -379,6 +379,7 @@ const findingGuidance: Record<string, string | undefined> = {
 };
 
 interface PlanResultViewProps {
+  initialDay?: number;
   plan: PlanResponse;
   request: PlanRequest;
   controls: React.ReactNode;
@@ -432,6 +433,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   onEditCriteria,
   onExport,
   onQuickReplan,
+  initialDay,
   isRecalculating = false,
   isRetainedPreviousPlan = false,
 }) => {
@@ -439,7 +441,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
     ...(plan.validation?.violations ?? []),
     ...(plan.validation?.unknowns ?? []),
   ];
-  const defaultDay = plan.days?.[0]?.day_number ?? 1;
+  const defaultDay = initialDay ?? plan.days?.[0]?.day_number ?? 1;
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
   const [viewMode, setViewMode] = useState<'visual2d' | 'list'>('visual2d');
   const [showSourcesDetails, setShowSourcesDetails] = useState<boolean>(false);
@@ -512,7 +514,9 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   const isNinhBinh = /ninh bình/i.test(destName);
 
   const preferenceResult = plan.explanations?.find(note => note.explanation_id === 'E-PREFERENCES');
-  const tripNotes = (plan.explanations ?? []).filter(note => note !== preferenceResult && (
+  const wishDetails = (plan.explanations ?? []).filter(note => note.explanation_id.startsWith('E-WISH-'));
+  const [freeDays, setFreeDays] = useState<number[]>([]);
+  const tripNotes = (plan.explanations ?? []).filter(note => note !== preferenceResult && !wishDetails.includes(note) && (
     !note.explanation_id.startsWith('E-RAG-') ||
     !note.citation_ids?.some(id => plan.rag_citations?.some(c => c.citation_id === id))
   ));
@@ -757,9 +761,20 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         </a>
       </section>
       {controls}
-      {preferenceResult && (
+      {preferenceResult && (wishDetails.length ? (
+        <details className="preference-summary wish-result">
+          <summary>
+            <span><strong>Theo ghi chú của bạn</strong>{preferenceResult.text}</span>
+            <ChevronDown aria-hidden="true" size={20} />
+          </summary>
+          <ul>{wishDetails.map(line => <li key={line.explanation_id}>{line.text}</li>)}</ul>
+          <button type="button" className="wish-edit" onClick={onEditCriteria} disabled={isRecalculating}>
+            Sửa mong muốn
+          </button>
+        </details>
+      ) : (
         <p className="preference-summary"><strong>Theo ghi chú của bạn</strong> {preferenceResult.text}</p>
-      )}
+      ))}
       {activeDay && <div className="result-navigation">
         <div className="days-switch" role="group" aria-label="Chọn ngày trong lịch trình">
           {plan.days.map(day => (
@@ -879,7 +894,33 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                   })}
                 </dl>
               </section>
-              {activeDay.free_time_reason && <p className="free-time">{activeDay.free_time_reason}</p>}
+              {activeDay.free_time_reason && (
+                <div className="free-time">
+                  {freeDays.includes(activeDay.day_number) ? 'Bạn đã chọn giữ thời gian tự do.' : activeDay.free_time_reason}
+                  {!!activeDay.available_extras?.length && onQuickReplan && (
+                    <div className="wish-options" aria-label="Điều chỉnh thời gian tự do" role="group">
+                      {!freeDays.includes(activeDay.day_number) && activeDay.available_extras.map(kind => (
+                        <button key={kind} type="button" disabled={isRecalculating} onClick={() => onQuickReplan({
+                          ...request, extra_activity: {
+                            day: activeDay.day_number, kind,
+                            baseline: plan.days.map(day => day.stops.flatMap(stop => stop.poi_id ? [{
+                              poi_id: stop.poi_id, visit_minutes: stop.visit_minutes,
+                              purpose: stop.purpose ?? 'visit', meal_slot: stop.meal_slot,
+                            }] : [])),
+                          },
+                        })}>
+                          {{ visit: 'Thêm điểm tham quan', cafe: 'Thêm cà phê', evening: 'Thêm hoạt động tối' }[kind]}
+                        </button>
+                      ))}
+                      <button type="button" className="wish-edit" disabled={isRecalculating} onClick={() =>
+                        setFreeDays(prev => prev.includes(activeDay.day_number)
+                          ? prev.filter(n => n !== activeDay.day_number) : [...prev, activeDay.day_number])}>
+                        {freeDays.includes(activeDay.day_number) ? 'Xem lại gợi ý' : 'Giữ thời gian tự do'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {mapTimeline && (
                 <aside ref={mapPane} className="visual-map-pane" style={{ minWidth: 0 }}>

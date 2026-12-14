@@ -131,3 +131,28 @@ body:has(.trip-dialog[open]) { overflow: hidden; }
   .trip-form .form-presets-bar { grid-template-columns: 1fr; gap: 8px; }
   .trip-form .form-preset-btn { padding: 10px 12px; }
 }
+
+.wish-optin, .wish-result summary {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+  color: var(--primary-ink);
+}
+.wish-optin { margin-top: 12px; border-top: 1px solid var(--line); padding: 14px 0 0; font-size: 14px; }
+.wish-optin input { flex: none; width: 18px; height: 18px; margin: 2px 0; accent-color: var(--primary); }
+.wish-optin small { display: block; font-size: 13px; line-height: 1.6; margin-top: 4px; color: var(--ink-muted); }
+.wish-result summary { list-style: none; justify-content: space-between; align-items: center; min-height: 44px; }
+.wish-result summary::-webkit-details-marker { display: none; }
+.wish-result summary svg { flex: none; }
+.wish-result[open] summary svg { transform: rotate(180deg); }
+.wish-result ul { margin: 12px 0 0; padding: 12px 0 0 20px; border-top: 1px solid var(--line); }
+.wish-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.wish-options button, .wish-edit {
+  font: inherit; font-weight: 600; color: var(--primary-ink); border: 1px solid var(--line);
+  border-radius: 8px; min-height: 44px; background: white; padding: 8px 12px; cursor: pointer;
+}
+.wish-options button:hover { background: var(--primary-soft); border-color: var(--primary); }
+.wish-result .wish-edit, .wish-options .wish-edit { text-decoration: underline; background: transparent; border: 0; }
+.wish-result .wish-edit { padding-left: 0; }
+.wish-options button:disabled, .wish-edit:disabled { opacity: .65; cursor: wait; }

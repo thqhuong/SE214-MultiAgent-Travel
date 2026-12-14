@@ -61,7 +61,15 @@ export type Pace = 'relaxed' | 'balanced' | 'intensive';
 
 export const PREFERENCE_NOTE_LIMIT = 300;
 
+export type ExtraKind = 'visit' | 'cafe' | 'evening';
+
 export interface PlanRequest {
+  interpret_with_gemini?: boolean;
+  extra_activity?: {
+    day: number;
+    kind: ExtraKind;
+    baseline: { poi_id: string; visit_minutes: number; purpose: NonNullable<Stop['purpose']>; meal_slot?: Stop['meal_slot'] }[][];
+  };
   preference_note?: string;
   pace?: Pace;
   origin: PlaceQuery;
@@ -134,6 +142,7 @@ export interface Leg {
 }
 
 export interface ItineraryDay {
+  available_extras?: ExtraKind[];
   free_time_reason?: string;
   day_number: number;
   date: string | null;

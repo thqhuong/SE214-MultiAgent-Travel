@@ -37,6 +37,8 @@ export const App: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>(route);
   const [currentRequest, setCurrentRequest] = useState<PlanRequest>(mockFixtures.requests.roundTrip);
   const [formVersion, setFormVersion] = useState(0);
+  const [editNotice, setEditNotice] = useState('');
+  const [editedDay, setEditedDay] = useState<number>();
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
 
   // Recalculation & In-Context Error states (Banner on Result View)
@@ -255,6 +257,8 @@ export const App: React.FC = () => {
     setDisambiguation(null);
     setServerBannerError(null);
     setServerFieldErrors(undefined);
+    setEditedDay(undefined);
+    setEditNotice('');
     setReplanErrorEnvelope(null);
     retryRequestRef.current = null;
 
@@ -319,6 +323,7 @@ export const App: React.FC = () => {
     setDisambiguation(null);
     setIsRecalculating(true);
     setReplanErrorEnvelope(null);
+    setEditNotice('');
     window.scrollTo(0, 0);
     retryRequestRef.current = updatedRequest;
 
@@ -332,8 +337,25 @@ export const App: React.FC = () => {
     try {
       const res = await planService.generatePlan(updatedRequest, scenario, controller.signal);
       if (seq !== requestSeqRef.current) return;
+      const { extra_activity: extra, ...criteria } = updatedRequest;
+      if (extra) {
+        const before = extra.baseline[extra.day - 1];
+        const after = res.days.find(d => d.day_number === extra.day)?.stops ?? [];
+        const added = after.some(stop => stop.poi_id && stop.purpose === extra.kind
+          && !before.some(item => item.poi_id === stop.poi_id));
+        const retained = extra.baseline.every((day, i) =>
+          day.every(visit => res.days[i]?.stops.some(stop => stop.poi_id === visit.poi_id)));
+        if (!added || !retained || res.status !== 'complete' || res.feasibility !== 'feasible') {
+          setIsRecalculating(false);
+          retryRequestRef.current = null;
+          setEditNotice("Chưa thể thêm hoạt động phù hợp. Lịch trình trước đó vẫn được giữ nguyên.");
+          return;
+        }
+      }
+      setEditedDay(extra?.day);
+      if (extra) setEditNotice(`Đã thêm hoạt động vào ngày ${extra.day} và tính lại chi phí cả nhóm.`);
       setCurrentPlan(res);
-      setCurrentRequest(updatedRequest);
+      setCurrentRequest(criteria);
       retryRequestRef.current = null;
       setIsRecalculating(false);
     } catch (err: any) {
@@ -521,7 +543,9 @@ export const App: React.FC = () => {
             )}
 
             {/* Main Result Presentation */}
+            {editNotice && <p role="status" className="preference-summary">{editNotice}</p>}
             <PlanResultView
+              initialDay={editedDay}
               key={currentPlan.request_id}
               controls={
                 <ReplanControlBar

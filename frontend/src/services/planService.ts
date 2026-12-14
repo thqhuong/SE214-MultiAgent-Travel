@@ -27,6 +27,8 @@ export type MockScenario =
 export interface CapabilitiesResponse {
   supports_pace?: boolean;
   supports_preference_note?: boolean;
+  supports_gemini_preferences?: boolean;
+  supports_extra_activity?: boolean;
   status: 'ok';
   data_mode: DataMode;
   checked_at: string;
@@ -55,6 +57,8 @@ class PlanService {
   private apiBaseUrl = '';
   public supportsPace = false;
   public supportsPreferenceNote = false;
+  public supportsGeminiPreferences = false;
+  public supportsExtraActivity = false;
   private invalidApiBaseUrl = false;
   private useMock: boolean = false;
   private currentScenario: MockScenario = 'complete_feasible';
@@ -82,6 +86,8 @@ class PlanService {
   public setApiBaseUrl(url: string): void {
     this.supportsPace = false;
     this.supportsPreferenceNote = false;
+    this.supportsGeminiPreferences = false;
+    this.supportsExtraActivity = false;
     this.apiBaseUrl = '';
     this.invalidApiBaseUrl = false;
     if (!url.trim()) return;
@@ -135,6 +141,8 @@ class PlanService {
       }
       this.supportsPace = data.supports_pace === true;
       this.supportsPreferenceNote = data.supports_preference_note === true;
+      this.supportsGeminiPreferences = data.supports_gemini_preferences === true && this.supportsPreferenceNote;
+      this.supportsExtraActivity = data.supports_extra_activity === true;
       const hasRoutes = [...data.intercity_modes, ...data.local_modes]
         .some(({ capability }) => capability === 'supported');
       const configured = (name: string) =>
@@ -394,6 +402,9 @@ class PlanService {
         body: JSON.stringify({
           ...request,
           pace: this.supportsPace ? request.pace : undefined,
+          interpret_with_gemini: this.supportsGeminiPreferences && request.preference_note?.trim()
+            && request.interpret_with_gemini ? true : undefined,
+          extra_activity: this.supportsExtraActivity ? request.extra_activity : undefined,
           preference_note: this.supportsPreferenceNote ? request.preference_note?.trim() || undefined : undefined,
         }),
         signal: requestSignal,

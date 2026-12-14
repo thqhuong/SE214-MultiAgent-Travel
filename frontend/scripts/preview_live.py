@@ -27,6 +27,9 @@ def serve(mode: str, env_file: Path | None = None) -> None:
             for name in (*KEYS, "SE214_GEMINI_MODEL", "SE214_PROVIDER_TIMEOUT_SECONDS"):
                 if values.get(name):
                     os.environ[name] = str(values[name])
+        # These capabilities are opt-in on deployments, enabled for the loopback preview.
+        os.environ.setdefault("SE214_PREFERENCE_INTERPRETER", "1")
+        os.environ.setdefault("SE214_TRIP_MATRIX", "1")
         missing = [name for name in KEYS if not os.getenv(name, "").strip()]
         if missing:
             raise SystemExit("Missing backend configuration: " + ", ".join(missing))
