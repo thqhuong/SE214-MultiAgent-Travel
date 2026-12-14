@@ -252,7 +252,7 @@ _PRIMARY_VN_TOURIST_PROVINCE = {
     "quynhon": "binhdinh",
     "haiphong": "haiphong",
 }
-_JUNK_TOKENS = frozenset({"club", "lounge", "karaoke", "plaza", "pub", "bar"})
+_JUNK_TOKENS = frozenset({"club", "lounge", "karaoke", "plaza", "pub", "bar", "gym", "fitness"})
 _FAMOUS_BRIDGES = frozenset(
     {
         "cau rong",

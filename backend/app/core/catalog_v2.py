@@ -44,6 +44,7 @@ class CatalogPoi:
     visit_minutes_note: str | None = None
     opening_hours: str | None = None
     dining: str | None = None
+    preference_score: int = 0  # Only set on request-local copies after discovery.
 
 
 @dataclass(frozen=True)

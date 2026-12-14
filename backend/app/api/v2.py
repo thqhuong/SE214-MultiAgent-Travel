@@ -25,6 +25,7 @@ FIELD_HINTS = {
     "days": "Số ngày phải là số nguyên từ 1 đến 5.",
     "travelers": "Số người phải là số nguyên từ 1 đến 10.",
     "budget_vnd": "Ngân sách phải là số nguyên VND lớn hơn 0.",
+    "preference_note": "Ghi chú tối đa 300 ký tự. Bỏ thông tin liên hệ, địa chỉ riêng và liên kết.",
     "interests": "Sở thích tối đa 5 mục, không trùng, thuộc danh sách hỗ trợ.",
     "transport": "Phương tiện không hợp lệ; 'other' cần nhãn 2–40 ký tự, không chứa liên hệ.",
     "constraints": "Khung giờ HH:mm (bắt đầu trước kết thúc), giới hạn di chuyển 30–720 phút, "
@@ -52,6 +53,7 @@ def capabilities(request: Request) -> CapabilitiesResponse:
     intercity, local = catalog.capabilities()
     return CapabilitiesResponse(
         supports_pace=catalog.data_mode == "live",
+        supports_preference_note=True,
         data_mode=catalog.data_mode,
         checked_at=datetime.now(UTC),
         intercity_modes=intercity,

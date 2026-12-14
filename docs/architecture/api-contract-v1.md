@@ -27,6 +27,7 @@ Capabilities có `checked_at`, `intercity_modes`/`local_modes` là danh sách `{
 | trip_type | `round_trip|one_way` | round_trip; days tính cả đi/về. |
 | days, travelers | integer 1–5, 1–10 | Bắt buộc. |
 | budget_vnd | integer >0 | Tổng cả nhóm, hard constraint theo cận trên. |
+| preference_note | Chuỗi tùy chọn, tối đa 300 ký tự sau khi bỏ khoảng trắng ở hai đầu | Mong muốn bổ sung bằng tiếng Việt. Chỉ gửi khi `supports_preference_note=true`. Chuỗi trống tương đương bỏ qua. |
 | interests | 0–5 tag duy nhất | `nature/culture/food/family/relaxation/adventure`; mặc định []. |
 | transport.intercity | PreferenceInput | Bắt buộc; `suggest/car/motorbike/coach/train/flight/walk/other`. |
 | transport.local | PreferenceInput | Bắt buộc; `suggest/car/motorbike/walk/other`. |
@@ -238,3 +239,11 @@ Migration theo domain và API đã thống nhất: triển khai schema/validator
 | `days[].free_time_reason` | Lý do còn thời gian tự do cuối ngày. Không suy ra thêm lượt tham quan từ trường này. |
 
 Dữ liệu cũ thiếu các trường này vẫn dùng `kind`. Không đổi hình dạng lỗi, cách tính `status` và `feasibility`. Giờ mở cửa của quán là thông tin tham khảo. Client hiển thị dự toán nhóm, không coi giá là báo giá của từng quán.
+
+### Ghi chú riêng cho chuyến đi · SCRUM-52
+
+`GET /api/v2/capabilities` có thêm cờ `supports_preference_note`. Máy chủ cũ không có cờ này vẫn nhận đúng cấu trúc cũ. Biểu mẫu gửi `preference_note` trong thân POST khi có nội dung và máy chủ hỗ trợ. Đổi ngày hoặc sửa nhanh giữ ghi chú. Xóa hết chữ rồi tính lại sẽ bỏ trường này. Không nhập thông tin cá nhân. Máy chủ từ chối chuỗi quá dài, email, mẫu số điện thoại, liên kết và một số mẫu địa chỉ riêng bằng lỗi 422.
+
+POI Agent so khớp tên điểm công cộng, chủ đề và hoạt động với các từ thể hiện ưu tiên hoặc hạn chế, có hỗ trợ tiếng Việt không dấu. Điểm khớp tên cụ thể được ưu tiên hơn chủ đề chung. Khi vẫn còn đủ điểm cho số ngày yêu cầu, hệ thống loại các điểm khách muốn hạn chế khỏi danh sách đề xuất. Khi ít dữ liệu, hệ thống giảm ưu tiên các điểm đó. Các giới hạn về giờ, ngân sách, thời lượng và phương tiện vẫn áp dụng.
+
+Chỉ mã địa điểm đã có trong danh mục cung cấp cho mô hình và mức ưu tiên được chuyển thành `poi_preferences`. Không gửi nguyên văn ghi chú cho Gemini, dịch vụ bản đồ hoặc đưa vào JSON kết quả. Khi có lịch, `explanations[]` có thể chứa `E-PREFERENCES` để báo điểm được xếp, điểm đã tránh hoặc trường hợp chưa tìm được điểm phù hợp. So khớp theo từ và cụm từ có giới hạn, không bảo đảm hiểu mọi diễn đạt hoặc xác nhận các điều kiện như thành phần món ăn và khả năng tiếp cận.

@@ -135,6 +135,22 @@ class PriceAssumptions(ApiModel):
 
 
 class PlanRequestV2(ApiModel):
+    preference_note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = Field(
+        default=None, repr=False, exclude=True
+    )
+
+    @field_validator("preference_note")
+    @classmethod
+    def validate_preference_note(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        _reject_contact_details(value, "preference_note")
+        if _PHONE_NUMBER.search(value) or re.search(
+            r"(?:https?://|www\.|\b(?:số nhà|địa chỉ|dia chi|so nha)\s*:?\s*\d)", value, re.IGNORECASE
+        ):
+            raise ValueError("use public places and travel preferences only")
+        return value
+
     pace: Literal["relaxed", "balanced", "intensive"] = "balanced"
     origin: PlaceQueryV2
     destination: PlaceQueryV2
@@ -221,6 +237,7 @@ class ProviderStatus(ApiModel):
 
 class CapabilitiesResponse(ApiModel):
     supports_pace: bool = False
+    supports_preference_note: bool = False
     status: Literal["ok"] = "ok"
     data_mode: DataMode
     checked_at: datetime
