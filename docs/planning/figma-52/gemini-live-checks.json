@@ -511,6 +511,7 @@
     {
       "sample": 1,
       "mode": "live",
+      "interpret_with_gemini_sent": true,
       "status": "complete",
       "feasible": "feasible",
       "finish": [
@@ -525,8 +526,8 @@
       "usage": {
         "external_http_calls": 13,
         "model_calls": 2,
-        "total_tokens": 3365,
-        "elapsed_ms": 12896,
+        "total_tokens": 3353,
+        "elapsed_ms": 13216,
         "repair_rounds": 0,
         "termination_reason": "accepted"
       },
@@ -578,154 +579,68 @@
     {
       "sample": 2,
       "mode": "live",
+      "interpret_with_gemini_sent": true,
       "status": "complete",
       "feasible": "feasible",
       "finish": [
-        "18:52",
-        "20:08",
-        "18:52",
-        "14:26"
+        "20:09",
+        "20:07",
+        "20:10",
+        "14:46"
       ],
       "total": {
-        "lower": 4400000,
-        "upper": 8340000
+        "lower": 4450000,
+        "upper": 8660000
       },
       "usage": {
         "external_http_calls": 14,
         "model_calls": 2,
-        "total_tokens": 3874,
-        "elapsed_ms": 13338,
+        "total_tokens": 3714,
+        "elapsed_ms": 13403,
         "repair_rounds": 0,
         "termination_reason": "accepted"
       },
       "warnings": [],
       "checks": [],
       "matches": [
-        "Điểm phù hợp trong lịch gồm Bãi biển Mỹ Khê, Bãi Biển Sơn Trà, Buffet Hải Sản Đà Nẵng Mr Mộc.",
+        "Điểm phù hợp trong lịch gồm Bãi biển Mỹ Khê, Bãi Biển Sơn Trà, Bãi tắm Non Nước.",
         "Gemini đã phân tích mong muốn của bạn.",
-        "Ưu tiên biển, hải sản, ẩm thực địa phương.",
+        "Ưu tiên biển, hải sản, nơi yên tĩnh.",
         "Mong muốn dành buổi sáng nhiều hoạt động.",
         "Mong muốn dành buổi chiều thư thả.",
-        "Đã xếp biển tại Bãi biển Mỹ Khê."
+        "Đã xếp biển tại Bãi biển Mỹ Khê.",
+        "Một số điều kiện như mức độ đông đúc hoặc thành phần món ăn cần xác nhận tại chỗ."
       ],
       "stops": [
         [
           "Bãi biển Mỹ Khê",
-          "Cầu Rồng",
-          "Buffet Hải Sản Đà Nẵng Mr Mộc",
+          "Công viên Biển Đông",
+          "NEM Restaurant",
           "Son Tra Ocean View Cafe",
-          "Ông Minh"
-        ],
-        [
-          "Danh thắng Ngũ Hành Sơn",
-          "Bãi Biển Sơn Trà",
-          "Mì Quảng 1A",
-          "Trúc Lâm Viên",
-          "Mỳ Quảng Dung",
+          "Ông Minh",
           "Chợ đêm Sơn Trà"
         ],
         [
-          "Chùa Linh Ứng – Bán đảo Sơn Trà",
-          "Cầu Tình Yêu & Cá Chép Hóa Rồng",
+          "Danh thắng Ngũ Hành Sơn",
+          "Bãi tắm Non Nước",
           "Nhà hàng hải sản Bé Anh",
+          "Trúc Lâm Viên",
+          "Mỳ Quảng Dung",
+          "Chợ Hàn"
+        ],
+        [
+          "Chùa Linh Ứng – Bán đảo Sơn Trà",
+          "Bãi Biển Sơn Trà",
+          "Buffet Hải Sản Đà Nẵng Mr Mộc",
           "Maison du Café",
-          "NEM Restaurant"
+          "Nhà Bếp Xưa",
+          "Đặc sản làm quà Đà Nẵng"
         ],
         [
           "Sofia Restaurant",
-          "Chợ Hàn",
-          "Đặc sản làm quà Đà Nẵng",
-          "Cơm niêu Nhà Đỏ"
-        ]
-      ],
-      "paths": [
-        [
-          7,
-          7
-        ],
-        [
-          7,
-          7
-        ],
-        [
-          6,
-          6
-        ],
-        [
-          6,
-          6
-        ]
-      ]
-    },
-    {
-      "sample": 3,
-      "mode": "live",
-      "status": "complete",
-      "feasible": "feasible",
-      "finish": [
-        "20:10",
-        "18:47",
-        "18:53",
-        "19:20",
-        "15:30"
-      ],
-      "total": {
-        "lower": 8900000,
-        "upper": 18220000
-      },
-      "usage": {
-        "external_http_calls": 15,
-        "model_calls": 2,
-        "total_tokens": 4501,
-        "elapsed_ms": 13318,
-        "repair_rounds": 0,
-        "termination_reason": "accepted"
-      },
-      "warnings": [],
-      "checks": [],
-      "matches": [
-        "Điểm phù hợp trong lịch gồm Chợ Xuân Khánh, Chợ cổ Cần Thơ, Bến tàu đi Chợ nổi Cái Răng.",
-        "Gemini đã phân tích mong muốn của bạn.",
-        "Ưu tiên đi thuyền, ẩm thực địa phương, chợ địa phương.",
-        "Đã xếp mua quà ngày 5 tại Chợ Xuân Khánh."
-      ],
-      "stops": [
-        [
-          "Bến Ninh Kiều",
-          "Lẩu Nướng 51",
-          "Chùa Ông (Quảng Triệu Hội Quán)",
-          "Chùa Munirensay",
-          "Bánh khọt rau sạch Minh Hòa",
-          "Chợ đêm Tây Đô – đường Hai Bà Trưng"
-        ],
-        [
-          "Bến tàu đi Chợ nổi Cái Răng",
-          "Lò hủ tiếu Cái Răng",
-          "Tiệm cơm Nam Đô",
-          "Chùa Phật Học",
-          "Công viên Lưu Hữu Phước",
-          "Sao Hôm"
-        ],
-        [
-          "Nhà cổ Bình Thủy",
-          "Đình Bình Thủy",
-          "Bánh xèo Cà Mau",
-          "Đình thần Tân An",
-          "Công viên Hùng Vương",
-          "Bún Cá Bảo Hân"
-        ],
-        [
-          "Thiền viện Trúc Lâm Phương Nam",
-          "Làng du lịch sinh thái Mỹ Khánh",
-          "Bánh xèo Tân Định",
-          "Bảo tàng Hồ Chí Minh",
-          "Nhà thờ Chánh toà Cần Thơ",
-          "Mì cay 186"
-        ],
-        [
-          "Chợ cổ Cần Thơ",
-          "Chợ Xuân Khánh",
-          "Phở 586"
+          "Cầu Rồng",
+          "Đường đi bộ bên sông Hàn",
+          "Mì Quảng 1A"
         ]
       ],
       "paths": [
@@ -742,12 +657,102 @@
           7
         ],
         [
+          6,
+          6
+        ]
+      ]
+    },
+    {
+      "sample": 3,
+      "mode": "live",
+      "interpret_with_gemini_sent": true,
+      "status": "complete",
+      "feasible": "feasible",
+      "finish": [
+        "20:08",
+        "18:51",
+        "16:54",
+        "17:19",
+        "16:17"
+      ],
+      "total": {
+        "lower": 8875000,
+        "upper": 18160000
+      },
+      "usage": {
+        "external_http_calls": 15,
+        "model_calls": 2,
+        "total_tokens": 4527,
+        "elapsed_ms": 12948,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "warnings": [],
+      "checks": [],
+      "matches": [
+        "Điểm phù hợp trong lịch gồm Bánh xèo Cà Mau, Tiệm cơm Nam Đô, Bến tàu đi Chợ nổi Cái Răng.",
+        "Gemini đã phân tích mong muốn của bạn.",
+        "Ưu tiên đi thuyền, ẩm thực địa phương, mua quà.",
+        "Đã xếp ẩm thực địa phương ngày 5 tại Bánh xèo Cà Mau."
+      ],
+      "stops": [
+        [
+          "Bến Ninh Kiều",
+          "Bamboo buffet",
+          "Chùa Ông (Quảng Triệu Hội Quán)",
+          "Đình thần Tân An",
+          "Quán Đất Nung",
+          "Chợ đêm Tây Đô – đường Hai Bà Trưng"
+        ],
+        [
+          "Bến tàu đi Chợ nổi Cái Răng",
+          "Lò hủ tiếu Cái Răng",
+          "Sao Hôm",
+          "Chùa Phật Học",
+          "Công viên Lưu Hữu Phước",
+          "Quán Ăn Vịt Xiêm Hương Lúa"
+        ],
+        [
+          "Nhà cổ Bình Thủy",
+          "Thiền viện Trúc Lâm Phương Nam",
+          "Mì cay 186",
+          "Chùa Munirensay",
+          "Công viên Hùng Vương"
+        ],
+        [
+          "Làng du lịch sinh thái Mỹ Khánh",
+          "Vườn trái cây Cái Răng",
+          "Quán ăn Vườn Nhãn",
+          "Bảo tàng Hồ Chí Minh",
+          "Nhà thờ Chánh toà Cần Thơ"
+        ],
+        [
+          "Bánh xèo Cà Mau",
+          "Chợ cổ Cần Thơ",
+          "Chợ Xuân Khánh",
+          "Tiệm cơm Nam Đô"
+        ]
+      ],
+      "paths": [
+        [
+          8,
+          8
+        ],
+        [
           7,
           7
         ],
         [
-          5,
-          5
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
         ]
       ]
     }
