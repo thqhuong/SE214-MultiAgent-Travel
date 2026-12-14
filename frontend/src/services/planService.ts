@@ -393,6 +393,11 @@ class PlanService {
     let res: Response;
     const timeoutSignal = AbortSignal.timeout(95_000);
     const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    const trimmedNote = this.supportsPreferenceNote ? request.preference_note?.trim() || undefined : undefined;
+    const interpretWithGemini =
+      this.supportsGeminiPreferences && trimmedNote && request.interpret_with_gemini !== false
+        ? true
+        : undefined;
     try {
       res = await fetch(this.apiUrl('/api/v2/plans'), {
         method: 'POST',
@@ -402,10 +407,9 @@ class PlanService {
         body: JSON.stringify({
           ...request,
           pace: this.supportsPace ? request.pace : undefined,
-          interpret_with_gemini: this.supportsGeminiPreferences && request.preference_note?.trim()
-            && request.interpret_with_gemini ? true : undefined,
+          interpret_with_gemini: interpretWithGemini,
           extra_activity: this.supportsExtraActivity ? request.extra_activity : undefined,
-          preference_note: this.supportsPreferenceNote ? request.preference_note?.trim() || undefined : undefined,
+          preference_note: trimmedNote,
         }),
         signal: requestSignal,
       });

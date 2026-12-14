@@ -25,6 +25,8 @@ import {
   TriangleAlert,
   Map as MapIcon,
   List,
+  Check,
+  Sparkles,
 } from 'lucide-react';
 
 const COST_LABELS: Record<string, string> = {
@@ -424,6 +426,15 @@ function ResultDetails({ label, heading, summary, children }: {
   );
 }
 
+function wishLineKind(text: string): 'confirmed' | 'gemini' | 'caveat' | 'preference' {
+  if (/^Đã (?:xếp|bỏ qua)\b/i.test(text)) return 'confirmed';
+  if (/^Gemini đã phân tích\b/i.test(text)) return 'gemini';
+  if (/^(?:Chưa |Lịch vẫn có |Một số điều kiện|Gemini chưa |Ghi chú có nội dung)/i.test(text)) {
+    return 'caveat';
+  }
+  return 'preference';
+}
+
 const timeIcons = { travel: Car, visits: Landmark, food: Utensils, rest: Armchair };
 
 export const PlanResultView: React.FC<PlanResultViewProps> = ({
@@ -515,6 +526,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
   const preferenceResult = plan.explanations?.find(note => note.explanation_id === 'E-PREFERENCES');
   const wishDetails = (plan.explanations ?? []).filter(note => note.explanation_id.startsWith('E-WISH-'));
+  const usedGeminiWish = wishDetails.some(line => line.text.startsWith('Gemini đã phân tích'));
   const [freeDays, setFreeDays] = useState<number[]>([]);
   const tripNotes = (plan.explanations ?? []).filter(note => note !== preferenceResult && !wishDetails.includes(note) && (
     !note.explanation_id.startsWith('E-RAG-') ||
@@ -764,10 +776,34 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
       {preferenceResult && (wishDetails.length ? (
         <details className="preference-summary wish-result">
           <summary>
-            <span><strong>Theo ghi chú của bạn</strong>{preferenceResult.text}</span>
+            <span>
+              <strong className="wish-result__title">
+                {usedGeminiWish && <Sparkles size={15} className="wish-result__sparkle" aria-hidden="true" />}
+                Theo ghi chú của bạn
+              </strong>
+              {preferenceResult.text}
+            </span>
             <ChevronDown aria-hidden="true" size={20} />
           </summary>
-          <ul>{wishDetails.map(line => <li key={line.explanation_id}>{line.text}</li>)}</ul>
+          <ul className="wish-result__list">
+            {wishDetails.map(line => {
+              const kind = wishLineKind(line.text);
+              return (
+                <li key={line.explanation_id} className={`wish-result__item wish-result__item--${kind}`}>
+                  {kind === 'confirmed' ? (
+                    <Check size={15} className="wish-result__icon wish-result__icon--ok" aria-hidden="true" />
+                  ) : kind === 'gemini' ? (
+                    <Sparkles size={14} className="wish-result__icon wish-result__icon--gemini" aria-hidden="true" />
+                  ) : kind === 'caveat' ? (
+                    <TriangleAlert size={14} className="wish-result__icon wish-result__icon--note" aria-hidden="true" />
+                  ) : (
+                    <span className="wish-result__dot" aria-hidden="true" />
+                  )}
+                  <span>{line.text}</span>
+                </li>
+              );
+            })}
+          </ul>
           <button type="button" className="wish-edit" onClick={onEditCriteria} disabled={isRecalculating}>
             Sửa mong muốn
           </button>

@@ -137,7 +137,7 @@ Việc thống nhất thiết kế không thay thế bằng chứng triển khai
 
 ## Bổ sung SCRUM-52 · bản xem thử nội bộ ngày 14/12/2026
 
-Quy tắc ở mục 5 tiếp tục áp dụng cho mô hình lập lịch, geocoder, RAG và benchmark. Bản xem thử PR #41 bổ sung một ngoại lệ hẹp cho bước diễn giải sở thích trước khi xếp hạng điểm. Ngoại lệ chỉ áp dụng cho máy chủ live được bật riêng và từng yêu cầu có sự đồng ý rõ ràng. Nhóm cần review V-04 trước khi bật ở môi trường phát hành.
+Quy tắc ở mục 5 tiếp tục áp dụng cho mô hình lập lịch, geocoder, RAG và benchmark. Bản xem thử PR #41 bổ sung một ngoại lệ hẹp cho bước diễn giải sở thích trước khi xếp hạng điểm. Ngoại lệ chỉ áp dụng cho máy chủ live được bật riêng (`SE214_PREFERENCE_INTERPRETER=1`). Trên giao diện xem thử, khi nhập ghi chú hợp lệ và máy chủ hỗ trợ, client tự động bật `interpret_with_gemini=true` kèm thông báo công khai ngay dưới ô nhập và nút chuyển sang chế độ **Chỉ xử lý trong VietRoute**; schema backend vẫn giữ mặc định `interpret_with_gemini=false` cho client cũ và mọi ghi chú chỉ xử lý cục bộ không tự động gửi lại cho Gemini khi sửa lịch. Nhóm cần review V-04 trước khi bật ở môi trường phát hành.
 
 - Input của bước diễn giải gồm số ngày, tên công cộng từ danh mục biên soạn và một câu mong muốn du lịch đã qua [kiểm tra dữ liệu](../data/provider-policy-v1.md). Giữ ngữ cảnh, phủ định, thứ tự câu. Bước này không có công cụ, khóa, giá hoặc quyền ghi đè kế hoạch.
 - Gemini trả JSON giới hạn chủ đề, thời điểm, số ngày, phong cách, chỉ số trong danh sách địa điểm và cờ chưa chắc chắn. Pydantic từ chối trường thừa, chỉ số lạ, ngày ngoài chuyến và yêu cầu mâu thuẫn. Câu ban đầu không lặp lại trong prompt lập lịch hoặc vòng sửa.

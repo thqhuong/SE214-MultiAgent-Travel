@@ -248,12 +248,26 @@ export const App: React.FC = () => {
     }
   };
 
+  const normalizeRequestPreferences = (req: PlanRequest): PlanRequest => {
+    const trimmedNote = req.preference_note?.trim();
+    const next: PlanRequest = { ...req };
+    if (!trimmedNote) {
+      delete next.preference_note;
+      delete next.interpret_with_gemini;
+      return next;
+    }
+    next.preference_note = trimmedNote;
+    next.interpret_with_gemini = req.interpret_with_gemini === true;
+    return next;
+  };
+
   /**
    * Handle initial form submission (from Page Form)
    */
   const handleFormSubmit = async (req: PlanRequest, scenario = currentScenario) => {
     if (dataSourceMode === 'backend' && Date.now() < retryUntil) return;
-    setCurrentRequest(req);
+    const normalizedReq = normalizeRequestPreferences(req);
+    setCurrentRequest(normalizedReq);
     setDisambiguation(null);
     setServerBannerError(null);
     setServerFieldErrors(undefined);
@@ -272,7 +286,7 @@ export const App: React.FC = () => {
     setViewMode('LOADING');
 
     try {
-      const res = await planService.generatePlan(req, scenario, controller.signal);
+      const res = await planService.generatePlan(normalizedReq, scenario, controller.signal);
       if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setViewMode('RESULT');
@@ -319,13 +333,14 @@ export const App: React.FC = () => {
    */
   const handleReplan = async (updatedRequest: PlanRequest, scenario = currentScenario) => {
     if (dataSourceMode === 'backend' && Date.now() < retryUntil) return;
+    const normalizedReq = normalizeRequestPreferences(updatedRequest);
     setIsEditDrawerOpen(false);
     setDisambiguation(null);
     setIsRecalculating(true);
     setReplanErrorEnvelope(null);
     setEditNotice('');
     window.scrollTo(0, 0);
-    retryRequestRef.current = updatedRequest;
+    retryRequestRef.current = normalizedReq;
 
     const seq = ++requestSeqRef.current;
     if (abortControllerRef.current) {
@@ -335,9 +350,9 @@ export const App: React.FC = () => {
     abortControllerRef.current = controller;
 
     try {
-      const res = await planService.generatePlan(updatedRequest, scenario, controller.signal);
+      const res = await planService.generatePlan(normalizedReq, scenario, controller.signal);
       if (seq !== requestSeqRef.current) return;
-      const { extra_activity: extra, ...criteria } = updatedRequest;
+      const { extra_activity: extra, ...criteria } = normalizedReq;
       if (extra) {
         const before = extra.baseline[extra.day - 1];
         const after = res.days.find(d => d.day_number === extra.day)?.stops ?? [];
@@ -355,7 +370,7 @@ export const App: React.FC = () => {
       setEditedDay(extra?.day);
       if (extra) setEditNotice(`Đã thêm hoạt động vào ngày ${extra.day} và tính lại chi phí cả nhóm.`);
       setCurrentPlan(res);
-      setCurrentRequest(criteria);
+      setCurrentRequest(normalizeRequestPreferences(criteria));
       retryRequestRef.current = null;
       setIsRecalculating(false);
     } catch (err: any) {
@@ -523,6 +538,12 @@ export const App: React.FC = () => {
             destination={currentRequest.destination.query}
             days={currentRequest.days}
             dataSourceMode={dataSourceMode}
+            analyzingPreferences={
+              dataSourceMode === 'backend'
+              && planService.supportsGeminiPreferences
+              && Boolean(currentRequest.preference_note?.trim())
+              && currentRequest.interpret_with_gemini === true
+            }
             onCancel={handleCancelLoading}
           />
         )}

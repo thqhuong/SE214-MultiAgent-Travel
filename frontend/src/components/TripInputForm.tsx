@@ -1,4 +1,4 @@
-import { ArrowDown, Check } from 'lucide-react';
+import { ArrowDown, Check, Sparkles } from 'lucide-react';
 import { showcases } from '../fixtures/showcases';
 import { paceOptions } from '../utils/activities';
 import { planService } from '../services/planService';
@@ -72,7 +72,10 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     initialValues?.transport?.local?.label || ''
   );
 
-  const [useGemini, setUseGemini] = useState(initialValues?.interpret_with_gemini === true);
+  const canUseGemini = planService.supportsGeminiPreferences && !planService.isUsingMock();
+  const [localOnly, setLocalOnly] = useState<boolean>(
+    () => Boolean(initialValues?.preference_note?.trim()) && initialValues?.interpret_with_gemini !== true
+  );
   const [preferenceNote, setPreferenceNote] = useState(initialValues?.preference_note ?? '');
 
   // Interests
@@ -155,6 +158,8 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       };
     }
 
+    const trimmedNote = preferenceNote.trim();
+
     return {
       origin: { query: origin.trim(), province: originProvince.trim() || null },
       destination: { query: destination.trim(), province: destProvince.trim() || null },
@@ -164,9 +169,12 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       travelers,
       budget_vnd: budgetVnd,
       interests: selectedInterests,
-      ...(preferenceNote.trim() && { preference_note: preferenceNote.trim() }),
-      ...(preferenceNote.trim() && useGemini && planService.supportsGeminiPreferences
-        && { interpret_with_gemini: true }),
+      ...(trimmedNote
+        ? {
+            preference_note: trimmedNote,
+            interpret_with_gemini: canUseGemini && !localOnly,
+          }
+        : {}),
       transport: {
         intercity: { preference: intercityMode, label: intercityMode === 'other' ? intercityLabel.trim() || null : null },
         local: { preference: localMode, label: localMode === 'other' ? localLabel.trim() || null : null },
@@ -533,7 +541,6 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 value={preferenceNote}
                 onChange={e => {
                   setPreferenceNote(e.currentTarget.value);
-                  if (!e.currentTarget.value.trim()) setUseGemini(false);
                   if (clientErrors.preference_note) setClientErrors({ ...clientErrors, preference_note: undefined });
                 }}
                 rows={3}
@@ -543,23 +550,47 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                 aria-describedby={prefix + '-note-hint' + (mergedErrors.preference_note ? ' ' + prefix + '-note-error' : '')}
                 placeholder="Ví dụ: Nhóm mình thích đi thuyền, muốn ghé Tràng An và hạn chế leo núi."
               />
-              <div className="trip-note__hint" id={prefix + '-note-hint'}>
-                <span>Nêu điểm muốn ghé hoặc hoạt động muốn hạn chế. Tránh ghi thông tin cá nhân.</span>
-                <span>{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</span>
-              </div>
-              {planService.supportsGeminiPreferences && (
-                <label className="wish-optin">
-                  <input type="checkbox" checked={useGemini} onChange={e => setUseGemini(e.target.checked)}
-                    aria-describedby={prefix + '-gemini-hint'} />
-                  <span>
-                    <strong>Cho phép Gemini phân tích ghi chú</strong>
-                    <small id={prefix + '-gemini-hint'}>
-                      Ghi chú qua kiểm tra sẽ được gửi cho Google khi lập hoặc sửa lịch.
-                      Không nhập thông tin riêng tư. Bỏ chọn để xử lý trong VietRoute.
-                    </small>
+              <div className="trip-note__hint">
+                {canUseGemini && !localOnly ? (
+                  <span className="trip-note__hint-body trip-note__hint-body--gemini">
+                    <Sparkles size={14} className="trip-note__sparkle" aria-hidden="true" />
+                    <span>
+                      <span id={prefix + '-note-hint'}>
+                        Gemini (Google) sẽ phân tích ghi chú khi bạn lập kế hoạch. Tránh nhập thông tin cá nhân.
+                      </span>{' '}
+                      <button
+                        type="button"
+                        className="trip-note__mode-toggle"
+                        onClick={() => setLocalOnly(true)}
+                      >
+                        Chỉ xử lý trong VietRoute
+                      </button>
+                    </span>
                   </span>
-                </label>
-              )}
+                ) : canUseGemini && localOnly ? (
+                  <span className="trip-note__hint-body">
+                    <span>
+                      <span id={prefix + '-note-hint'}>
+                        Chỉ xử lý ghi chú trong VietRoute (không gửi tới Gemini). Tránh nhập thông tin cá nhân.
+                      </span>{' '}
+                      <button
+                        type="button"
+                        className="trip-note__mode-toggle"
+                        onClick={() => setLocalOnly(false)}
+                      >
+                        Dùng Gemini phân tích
+                      </button>
+                    </span>
+                  </span>
+                ) : (
+                  <span className="trip-note__hint-body">
+                    <span id={prefix + '-note-hint'}>
+                      Nêu điểm muốn ghé hoặc hoạt động muốn hạn chế. Tránh nhập thông tin cá nhân.
+                    </span>
+                  </span>
+                )}
+                <span className="trip-note__counter">{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</span>
+              </div>
               {mergedErrors.preference_note && (
                 <span id={prefix + '-note-error'} role="alert" className="form-error-msg">
                   {mergedErrors.preference_note}
