@@ -31,7 +31,31 @@ Trình chạy yêu cầu `SE214_ORS_API_KEY` và `SE214_GEMINI_API_KEY`. Khi thi
 backend/.venv/Scripts/python.exe frontend/scripts/preview_fixture.py
 ```
 
-## Lịch dài ngày và mong muốn riêng · 14/12/2026
+## Gemini hiểu ghi chú và phân bổ lại lịch dài ngày · 14/12/2026
+
+[Ghi chú ở 375 px](gemini-note-375.png) · [Mở giải thích ở 768 px](gemini-wish-768.png) · [Ngày 4 Cần Thơ ở 1440 px](gemini-can-tho-day4.png) · [Kết quả kiểm tra](gemini-live-checks.json) · [Nguồn địa điểm](../../data/regional-catalog.md)
+
+Mở [biểu mẫu live](http://127.0.0.1:4152/?view=planner), chọn một tuyến, nhập mong muốn du lịch và bật **Cho phép Gemini phân tích ghi chú**. Lần lượt thử ưu tiên đi thuyền và Tràng An, tránh leo núi tại Ninh Bình. Với Đà Nẵng, chọn biển buổi sáng, chiều thư thả và hải sản. Với Cần Thơ, ưu tiên sông nước, ẩm thực địa phương và mua quà ngày cuối. Chỉ dùng dữ liệu thử công khai. Mở **Theo ghi chú của bạn**, kiểm tra tên điểm và ngày trong lịch. Thử thêm một hoạt động vào ngày còn trống hoặc giữ thời gian tự do. Có thể bỏ chọn để xử lý ghi chú trong VietRoute.
+
+### Kết quả từ bản build local ở cổng 4152
+
+| Tuyến | Giờ kết thúc từng ngày | Dự toán cả nhóm | Lượt HTTP | Trong đó Gemini | Đường vẽ / chặng di chuyển |
+| --- | --- | --- | ---: | ---: | ---: |
+| Hà Nội → Ninh Bình | 20:24 · 19:14 · 15:36 | 5.085.000–10.160.000 đ | 13 | 2 | 19/19 |
+| Hội An → Đà Nẵng | 18:52 · 20:08 · 18:52 · 14:26 | 4.400.000–8.340.000 đ | 14 | 2 | 26/26 |
+| TP.HCM → Cần Thơ | 20:10 · 18:47 · 18:53 · 19:20 · 15:30 | 8.900.000–18.220.000 đ | 15 | 2 | 34/34 |
+
+Ba lượt cuối dùng Chrome thật ở chế độ headless, giao diện đã build và hai nhà cung cấp thật. Cả ba đều trả về `complete`, `feasible`, không cảnh báo, không cần sửa. Ngày 4 ở Cần Thơ có bốn điểm tham quan và hai bữa chính, ngày 5 có hai chợ và một bữa trước khi về. Đối chiếu với lần thử trước tại `4bdf073` kết thúc ngày 4 lúc 11:18 và ngày 5 lúc 12:04. Các lượt có thể khác nhau về ghi chú, dữ liệu và đề xuất mô hình nên đây là đối chiếu minh họa.
+
+Ngoài ba lượt trên, trong quá trình phát triển đã đối chiếu chín lượt qua FastAPI TestClient nối nhà cung cấp thật, gồm hai lượt có ghi chú và một lượt không có ghi chú mỗi tuyến. Đối chiếu HTTP 200, kết thúc STOP, nội dung JSON đã phân tích từ Gemini và lịch cuối sau validator. Không nhập ghi chú chỉ cần một lượt mô hình trong ba ca đối chứng. Có ngày kết thúc sớm khi chọn chiều thư thả. Tách riêng các lượt này khỏi 120 lượt đánh giá đã khóa. Tệp bằng chứng chỉ giữ các trường cần đối chiếu và không chứa prompt, khóa hoặc dữ liệu liên hệ.
+
+### Phạm vi nghiệm thu
+
+- Backend đạt Ruff và 294 kiểm thử. Giao diện đạt 53 ca Playwright, gồm axe, nhập và thu hồi đồng ý, mở giải thích, thêm hoạt động và giữ lịch khi chỉnh thất bại. Cả hai bản build đều đạt. Rà màn hình 320, 375, 768, 1024 và 1440 px bằng Chrome. Chưa thử trên điện thoại vật lý.
+- `SE214_PREFERENCE_INTERPRETER` và `SE214_TRIP_MATRIX` bật mặc định trong trình chạy live nội bộ. Đặt từng biến bằng `0` rồi khởi động lại để tắt riêng từng tính năng. Máy chủ triển khai mặc định tắt cả hai. Xem [giới hạn V-04](../../data/provider-policy-v1.md) trước khi bật ngoài máy cá nhân.
+- Bộ lọc riêng tư có thể giữ lại câu dùng từ mới để xử lý cục bộ. Giờ tham khảo, giá và tên địa điểm cần xác nhận lại trước khi đi. Thử thêm hoạt động luôn kiểm tra lại thời gian và ngân sách. Hệ thống có thể giữ khoảng trống nếu điều kiện không cho phép.
+
+## Lịch dài ngày và mong muốn riêng tại 4bdf073 · 14/12/2026
 
 [Ba tuyến mẫu trên điện thoại](long-preset-m.png) · [Nhập ghi chú](long-note-m.png) · [Đối chiếu ghi chú trên lịch Ninh Bình](long-personalised.png)
 
@@ -44,7 +68,7 @@ Chọn **Dùng lịch mẫu này** ở trang chủ hoặc chọn một tuyến n
 | TP.HCM → Cần Thơ | 5 ngày | 4 người | 19 triệu | 8,45–14,94 triệu đồng |
 
 1. Với tuyến 3 ngày, nhập “Nhóm mình thích đi thuyền, muốn ghé Tràng An và hạn chế leo núi.” vào **Bạn muốn bổ sung thông tin gì?**. Lần thử có Tràng An, Tam Cốc và bỏ qua Hang Múa, Núi Kỳ Lân. Khung **Theo ghi chú của bạn** đối chiếu mong muốn với các điểm đã xếp.
-2. Sửa chuyến, kiểm tra ghi chú vẫn còn. Xóa ghi chú rồi tính lại để bỏ ưu tiên. Máy chủ đối chiếu cụm từ tiếng Việt và tên địa điểm trong danh mục. Đây là ưu tiên mềm, phụ thuộc dữ liệu, giờ mở cửa và ngân sách. Không nhập thông tin cá nhân. Ứng dụng giới hạn 300 ký tự và không chuyển nguyên văn ghi chú cho Gemini, dịch vụ bản đồ hay tệp JSON xuất ra.
+2. Sửa chuyến, kiểm tra ghi chú vẫn còn. Xóa ghi chú rồi tính lại để bỏ ưu tiên. Máy chủ đối chiếu cụm từ tiếng Việt và tên địa điểm trong danh mục. Đây là ưu tiên mềm, phụ thuộc dữ liệu, giờ mở cửa và ngân sách. Không nhập thông tin cá nhân. Tại mốc này ghi chú tối đa 300 ký tự chỉ được so khớp cục bộ. Cách bật phân tích trực tiếp ở bản mới được mô tả ở trên.
 3. Với tuyến 5 ngày, kiểm tra từng ngày có điểm tham quan, không xếp trước giờ mở cửa và không lặp địa điểm. Lần thử cuối có chợ nổi Cái Răng và Mỹ Khánh vào ngày 2, ăn sáng và ghé Nhà cổ Bình Thủy lúc 08:23 ngày 3. Ngày 4 và 5 vẫn chỉ có một điểm tham quan mỗi ngày. Giờ kết thúc là giới hạn trên. Số điểm và mật độ hoạt động thực tế có thể thấp hơn lịch minh họa.
 
 Các số liệu trên là ba lần thử trực tiếp trong quá trình phát triển, tách khỏi benchmark. Cả ba trả về `complete` và `feasible`. Hai tuyến đầu được thử trước khi điều chỉnh phân bổ điểm vào các ngày trống. Lần thử cuối của Cần Thơ dùng 23 lượt HTTP, trong đó 1 lượt Gemini, mất 11,9 giây. Có lần thử trước đó gặp giới hạn nhà cung cấp (HTTP 503). Khi gặp lỗi này, đợi trước khi thử lại hoặc dùng bản dự phòng ở cổng 4153 để kiểm tra giao diện với dữ liệu mẫu.
