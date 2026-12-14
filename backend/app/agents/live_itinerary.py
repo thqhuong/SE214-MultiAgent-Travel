@@ -22,7 +22,7 @@ from app.core.timeline_v2 import (
 from app.models.contracts_v2 import PlanRequestV2
 
 if TYPE_CHECKING:
-    from app.agents.coordinator_v2 import EvaluatedCandidate, POISelectionBundle
+    from app.agents.coordinator_v2 import EvaluatedCandidate, POISelectionBundle, ResourceLedgerV2
 
 
 def _window(poi: CatalogPoi, slot: str) -> bool:
@@ -67,6 +67,7 @@ def improve_live(
     bundle: POISelectionBundle,
     initial: EvaluatedCandidate,
     evaluate: Callable[[TimelineScheduleResult], EvaluatedCandidate],
+    ledger: ResourceLedgerV2,
 ) -> EvaluatedCandidate:
     """Try insertions in priority order, always reverting to the last validated itinerary."""
     if initial.outcome.rejected_from_candidates or not bundle.catalog:
@@ -89,6 +90,7 @@ def improve_live(
     low, high = PACE_TARGETS[request.pace]
     scheduler = DayScheduler(bundle.catalog, max_pois_per_day=high, adaptive_trim=False)
     budget = current_budget()
+    http_cap = min(ledger.limits.external_http_calls, budget.limits.external_http_calls)
     attempts = 0
     seen: set[tuple] = set()
     best = initial
@@ -100,7 +102,7 @@ def improve_live(
         if (
             attempts >= 24
             or budget.remaining_seconds() < 6
-            or budget.external_http_calls + 3 > budget.limits.external_http_calls
+            or ledger.total_http_calls() + 3 > http_cap
         ):
             return False
         key = tuple(tuple((s.poi_id, s.purpose, s.meal_slot) for s in d) for d in proposed)
@@ -151,6 +153,7 @@ def improve_live(
             return False
         specs = days[i]
         used = {s.poi_id for day in days for s in day}
+        used.update(s.poi_id for j, s in pending.items() if j != i or slot != "evening")
         before = specs[at - 1].catalog_poi.coordinates if at else center
         after = specs[at].catalog_poi.coordinates if at < len(specs) else center
         pool = bundle.dining if slot not in ("visit", "evening") else bundle.ranked_pois
@@ -159,6 +162,7 @@ def improve_live(
             for p in pool
             if p.poi_id not in used
             and (not p.dining or p.dining == ("cafe" if slot == "cafe" else "meal"))
+            and p.preference_score >= 0
             and (slot == "visit" or _window(p, slot))
         ]
         if not options or not before or not after:
@@ -167,6 +171,7 @@ def improve_live(
         def priority(p):
             return (
                 slot == "evening" and i in pending and p.poi_id != pending[i].poi_id,
+                -p.preference_score,
                 int(_distance(p, before, after) * 100),
                 -len(set(p.categories).intersection(request.interests)),
                 p.poi_id not in base.preferred_extras,
@@ -223,6 +228,24 @@ def improve_live(
             # Keep a sight on every day and rerun all checks for a tighter budget.
             if not trial(core_days) and (not errors or not trial([day[:1] for day in days])):
                 return initial
+
+        # A single busy arrival day can exhaust the shared routing allowance.
+        # Give the shortest full days a second stop first, without moving anchors.
+        if request.days >= 3:
+            def finish(index: int) -> str:
+                return best.schedule_result.days[index].stops[-1].arrival_time or "23:59"
+
+            for i in sorted(range(1, request.days - 1), key=finish):
+                if len(days[i]) != 1 or i in pending or finish(i) >= "12:00":
+                    continue
+                if insert(i, "visit", 1, 90):
+                    continue
+                if (
+                    request.cost_preferences.meals_per_person_per_day > 0
+                    and to_minutes(request.constraints.day_start) <= 480
+                ):
+                    insert(i, "breakfast", 0, 40)
+
         for i in range(request.days):
             returning = i == request.days - 1 and request.trip_type == "round_trip"
             arrival = i == 0 and not base.same_place
@@ -285,7 +308,10 @@ def improve_live(
                 s.kind == "break" and s.visit_minutes > 90
                 for s in best.schedule_result.days[i].stops
             )
-            if (available() > 90 or long_wait) and "food" in request.interests:
+            wants_cafe = "food" in request.interests or any(
+                p.dining == "cafe" and p.preference_score > 0 for p in bundle.dining
+            )
+            if (available() > 90 or long_wait) and wants_cafe:
                 at = next(
                     (
                         j
@@ -297,6 +323,7 @@ def improve_live(
                 insert(i, "cafe", at, 40)
             if (
                 meal_room()
+                and not any(s.meal_slot == "breakfast" for s in days[i])
                 and available() > 90
                 and to_minutes(request.constraints.day_start) <= 480
             ):

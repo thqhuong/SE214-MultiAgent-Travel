@@ -299,7 +299,9 @@ def rank_and_lock_pois(
 ) -> tuple[list[CatalogPoi], dict[str, MinuteRange]]:
     """Rank POIs by user interest match and lock each POI's visit_minutes_range."""
     interest_set = set(interests)
-    ranked = sorted(pois, key=lambda poi: -len(interest_set & set(poi.categories)))
+    ranked = sorted(
+        pois, key=lambda poi: (-poi.preference_score, -len(interest_set & set(poi.categories)))
+    )
     if max_candidates is not None:
         ranked = ranked[:max_candidates]
     registry: dict[str, MinuteRange] = {}
@@ -835,7 +837,9 @@ class _ScheduleContext:
         else:
             break_after_index = 0
 
-        if is_live and any(spec.purpose for spec in day_specs):
+        # Initial model proposals have no purpose yet. They still need the same
+        # bounded opening wait as enriched visits, before independent validation.
+        if is_live and day_specs:
             self._time_activities(day, stops, day_specs, break_after_index)
         else:
             for index, spec in enumerate(day_specs):
@@ -1111,7 +1115,9 @@ class _ScheduleContext:
         # Reorder candidates: keep highest interest match first, tie-break by shorter visit duration
         ordered = sorted(
             initial_pois,
-            key=lambda p: (-len(interests & set(p.categories)), p.visit_minutes_range.lower),
+            key=lambda p: (
+                -p.preference_score, -len(interests & set(p.categories)), p.visit_minutes_range.lower
+            ),
         )
 
         # Try progressively smaller subsets from ordered list down to 1 POI
@@ -1386,7 +1392,8 @@ class _ScheduleContext:
                 regular.append(poi)
 
         # Cross-province Day 1 arrives mid-morning: cap to 2 POIs (never early-closing morning sights).
-        day1_cap = 2
+        # Reserve one sight per later day when a repair keeps only one per day.
+        day1_cap = min(2, self.max_pois_per_day, max(1, len(self.ranked_pois) - days + 1))
         day1_pois = regular[:day1_cap]
         remaining = morning_only + regular[day1_cap:]
         if not day1_pois and remaining:

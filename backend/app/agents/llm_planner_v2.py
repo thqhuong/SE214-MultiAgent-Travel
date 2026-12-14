@@ -293,6 +293,12 @@ def build_planning_prompts(
             "checks. Use dining_options only in optional_poi_ids, never in stops or legs. "
             "Keep rationale to the core route. Never invent opening hours."
         )
+    if catalog.data_mode == "live" and request.days >= 3:
+        system_prompt += (
+            "\nFirst assign one distinct daytime sight to EVERY day, including the return day, "
+            "before adding more. If data is sparse, prefer fewer sights over repetition. "
+            "Return transit_legs as [] because the scheduler builds and checks all travel legs."
+        )
 
     same_place = bundle.origin.place_id == bundle.destination.place_id
     intercity_route = (
@@ -383,6 +389,17 @@ def build_planning_prompts(
             [p.poi_id, p.name, p.dining, p.opening_hours]
             for p in bundle.dining if p.opening_hours
         ][:6]
+    if request.preference_note:
+        candidates = [*sights, *([p for p in bundle.dining if p.opening_hours][:6] if live else [])]
+        priorities = {p.poi_id: p.preference_score for p in candidates if p.preference_score}
+        if priorities:
+            payload["poi_preferences"] = priorities
+            system_prompt += (
+                "\nPrefer positive poi_preferences and avoid negative ones. Larger absolute "
+                "values are more specific. These are soft preferences, never override trip "
+                "constraints, opening hours, prices or the allowed IDs."
+            )
+
     if rag_advisories:
         payload["rag_advisories"] = [
             {

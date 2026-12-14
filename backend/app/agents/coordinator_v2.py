@@ -41,6 +41,7 @@ from app.core.timeline_v2 import (
     select_local_mode,
     to_minutes,
 )
+from app.core.trip_preferences import personalize, preference_summary
 from app.core.validator_v2 import PlanValidationOutcome, PlanValidatorV2
 from app.core.vn_regional_pois import SOURCE_VN_GUIDE_POI, vn_guide_poi_source_ref
 from app.core.vn_transport_hubs import (
@@ -182,6 +183,12 @@ class ResourceLedgerV2:
         if simulated:
             self.simulated_http_calls += count
 
+    def total_http_calls(self) -> int:
+        """Count model attempts once, including adapters that only report to the ledger."""
+        budget = current_budget()
+        shared = min(self.model_calls, budget.model_calls)
+        return self.external_http_calls + budget.external_http_calls - shared
+
     def record_poi_query(self, count: int = 1, *, simulated: bool = False) -> None:
         if count < 0:
             raise ValueError("POI query count increment must be non-negative")
@@ -271,6 +278,7 @@ class POISelectionBundle:
     eval_mode: EvalMode | None = None
     rag_advisories: tuple[ChunkRef, ...] = ()
     dining: tuple[CatalogPoi, ...] = ()
+    preference_matches: tuple[CatalogPoi, ...] = ()
 
 
 class POIAgentV2:
@@ -293,13 +301,22 @@ class POIAgentV2:
             intercity=select_intercity_mode(self.catalog, request, origin, destination),
             local=select_local_mode(self.catalog, request, destination),
         )
-        raw_pois = self.catalog.list_pois(destination.place_id)
+        raw_pois = personalize(self.catalog.list_pois(destination.place_id), request.preference_note)
         ranked_pois, poi_registry = rank_and_lock_pois(raw_pois, list(request.interests))
         dining = tuple(p for p in ranked_pois if p.dining)
         if self.catalog.data_mode == "live":
             ranked_pois = [p for p in ranked_pois if not p.dining and p.categories != ("food",)]
+        matches = tuple(p for p in raw_pois if p.preference_score)
+        if matches:
+            # Keep a usable pool for sparse destinations. A negative preference
+            # can never force an empty day or invalidate a required meal.
+            alternatives = [p for p in ranked_pois if p.preference_score >= 0]
+            if len(alternatives) >= request.days:
+                ranked_pois = alternatives
+            dining = tuple(p for p in dining if p.preference_score >= 0)
         return POISelectionBundle(
             dining=dining,
+            preference_matches=matches,
             origin=origin,
             destination=destination,
             resolved_locations=resolved_locations,
@@ -758,8 +775,13 @@ class CoordinatorPlanServiceV2:
             return self._evaluate(request, bundle, schedule, cost, candidate_id, attempt)
 
         evaluated = evaluate(schedule_res)
-        if self.catalog.data_mode == "live" and self.eval_mode == "M1" and attempt == 0:
-            evaluated = improve_live(request, bundle, evaluated, evaluate)
+        # A valid repair can still use the remaining allowance for optional stops.
+        if (
+            self.catalog.data_mode == "live"
+            and self.eval_mode == "M1"
+            and (attempt == 0 or evaluated.outcome.report.feasibility == "feasible")
+        ):
+            evaluated = improve_live(request, bundle, evaluated, evaluate, ledger)
         schedule_res = evaluated.schedule_result
         budget_res = evaluated.budget_result
         outcome = evaluated.outcome
@@ -1072,6 +1094,15 @@ class CoordinatorPlanServiceV2:
             else []
         )
         explanations = [summary_exp, *chosen.explanations, *rag_explanations]
+        if request.preference_note:
+            scheduled = {
+                stop.poi_id for day in chosen.schedule_result.days for stop in day.stops
+                if stop.poi_id
+            }
+            explanations.append(Explanation(
+                explanation_id="E-PREFERENCES",
+                text=preference_summary(bundle.preference_matches, scheduled),
+            ))
         usage = self._merged_resource_usage(
             ledger, repair_rounds=ledger.repair_rounds, termination_reason=termination_reason
         )
@@ -1186,10 +1217,8 @@ class CoordinatorPlanServiceV2:
         ledger: ResourceLedgerV2, *, repair_rounds: int, termination_reason: str
     ) -> ResourceUsage:
         req_budget = current_budget()
-        non_model_ledger_http = max(0, ledger.external_http_calls - ledger.model_calls)
-        non_model_budget_http = max(0, req_budget.external_http_calls - req_budget.model_calls)
         merged_model_calls = max(ledger.model_calls, req_budget.model_calls)
-        merged_http_calls = non_model_ledger_http + non_model_budget_http + merged_model_calls
+        merged_http_calls = ledger.total_http_calls()
         merged_tokens = max(ledger.total_tokens, req_budget.total_tokens)
         return ResourceUsage(
             external_http_calls=merged_http_calls,
