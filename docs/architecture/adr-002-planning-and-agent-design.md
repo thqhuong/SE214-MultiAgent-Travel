@@ -134,3 +134,13 @@ Nếu giảng viên yêu cầu autonomy/lịch sử khác scope, đề xuất AD
 Quota/giấy phép/provider đổi hoặc model Free không phù hợp phải đi qua policy và được trưởng nhóm duyệt.
 Việc thống nhất thiết kế không thay thế bằng chứng triển khai; trạng thái task và merge mã phải dựa trên kiểm tra tương ứng.
 
+
+## Bổ sung SCRUM-52 · bản xem thử nội bộ ngày 14/12/2026
+
+Quy tắc ở mục 5 tiếp tục áp dụng cho mô hình lập lịch, geocoder, RAG và benchmark. Bản xem thử PR #41 bổ sung một ngoại lệ hẹp cho bước diễn giải sở thích trước khi xếp hạng điểm. Ngoại lệ chỉ áp dụng cho máy chủ live được bật riêng và từng yêu cầu có sự đồng ý rõ ràng. Nhóm cần review V-04 trước khi bật ở môi trường phát hành.
+
+- Input của bước diễn giải gồm số ngày, tên công cộng từ danh mục biên soạn và một câu mong muốn du lịch đã qua [kiểm tra dữ liệu](../data/provider-policy-v1.md). Giữ ngữ cảnh, phủ định, thứ tự câu. Bước này không có công cụ, khóa, giá hoặc quyền ghi đè kế hoạch.
+- Gemini trả JSON giới hạn chủ đề, thời điểm, số ngày, phong cách, chỉ số trong danh sách địa điểm và cờ chưa chắc chắn. Pydantic từ chối trường thừa, chỉ số lạ, ngày ngoài chuyến và yêu cầu mâu thuẫn. Câu ban đầu không lặp lại trong prompt lập lịch hoặc vòng sửa.
+- Lựa chọn này tốn thêm một lượt mô hình khi có ghi chú đủ điều kiện. Lỗi hoặc thiếu hạn mức sẽ chuyển sang đối chiếu tại máy chủ. Khi provider thất bại ở bước diễn giải, dùng bộ lập lịch cục bộ trong cùng request. Không gọi thêm Gemini để giải thích.
+- Với lịch dài, dùng Matrix theo chiều cho các ứng viên rồi thử thêm điểm theo vòng trên những ngày kết thúc sớm. Xét bữa trưa, tham quan, cà phê, bữa tối và hoạt động muộn theo giờ và nhịp độ. Mỗi thay đổi đi qua Budget Agent và Validator. Directions bổ sung đường vẽ cho lịch cuối. Không lấy số phút bị lấp đầy làm chứng cứ về tính khả thi.
+- Bật độc lập bằng `SE214_PREFERENCE_INTERPRETER=1` và `SE214_TRIP_MATRIX=1`. Cờ thứ hai bao gồm tìm kiếm theo cụm và danh mục mở rộng. Mặc định tắt ở môi trường triển khai, mặc định bật trong trình chạy live trên loopback. Đặt lại từng cờ bằng 0 rồi khởi động lại để quay về nhánh xử lý cũ.

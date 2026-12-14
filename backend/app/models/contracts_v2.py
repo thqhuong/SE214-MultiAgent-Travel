@@ -134,7 +134,24 @@ class PriceAssumptions(ApiModel):
     stay_per_room_night_vnd: UserPrice | None = None
 
 
+class SavedVisit(ApiModel):
+    poi_id: Annotated[str, StringConstraints(min_length=1, max_length=180)]
+    visit_minutes: Annotated[int, Field(strict=True, ge=1, le=720)]
+    purpose: Literal["visit", "meal", "cafe", "evening"]
+    meal_slot: Literal["breakfast", "lunch", "dinner"] | None = None
+
+
+class ExtraActivity(ApiModel):
+    baseline: list[Annotated[list[SavedVisit], Field(min_length=1, max_length=12)]] = Field(
+        min_length=1, max_length=5
+    )
+    day: Annotated[int, Field(strict=True, ge=1, le=5)]
+    kind: Literal["visit", "cafe", "evening"]
+
+
 class PlanRequestV2(ApiModel):
+    interpret_with_gemini: bool = Field(default=False, strict=True, exclude=True)
+    extra_activity: ExtraActivity | None = Field(default=None, exclude_if=lambda x: x is None)
     preference_note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = Field(
         default=None, repr=False, exclude=True
     )
@@ -180,6 +197,10 @@ class PlanRequestV2(ApiModel):
 
     @model_validator(mode="after")
     def validate_interests(self):
+        if self.extra_activity and (
+            self.extra_activity.day > self.days or len(self.extra_activity.baseline) != self.days
+        ):
+            raise ValueError("extra activity must fit the requested days")
         if len(self.interests) != len(set(self.interests)):
             raise ValueError("interests must not repeat")
         return self
@@ -236,6 +257,8 @@ class ProviderStatus(ApiModel):
 
 
 class CapabilitiesResponse(ApiModel):
+    supports_gemini_preferences: bool = False
+    supports_extra_activity: bool = False
     supports_pace: bool = False
     supports_preference_note: bool = False
     status: Literal["ok"] = "ok"
@@ -318,6 +341,9 @@ class Leg(ApiModel):
 
 
 class ItineraryDayV2(ApiModel):
+    available_extras: list[Literal["visit", "cafe", "evening"]] = Field(
+        default_factory=list, exclude_if=lambda x: not x
+    )
     free_time_reason: str | None = Field(default=None, exclude_if=lambda x: x is None)
     day_number: Annotated[int, Field(strict=True, ge=1, le=5)]
     date: Date | None = None

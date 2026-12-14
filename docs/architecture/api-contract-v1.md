@@ -27,6 +27,8 @@ Capabilities có `checked_at`, `intercity_modes`/`local_modes` là danh sách `{
 | trip_type | `round_trip|one_way` | round_trip; days tính cả đi/về. |
 | days, travelers | integer 1–5, 1–10 | Bắt buộc. |
 | budget_vnd | integer >0 | Tổng cả nhóm, hard constraint theo cận trên. |
+| interpret_with_gemini | Boolean nghiêm ngặt, mặc định false | Chỉ gửi khi người dùng chủ động chọn, có ghi chú và máy chủ bật tính năng. |
+| extra_activity | Object tùy chọn | Bổ sung một điểm vào lịch hiện tại. Chỉ dùng khi máy chủ hỗ trợ. |
 | preference_note | Chuỗi tùy chọn, tối đa 300 ký tự sau khi bỏ khoảng trắng ở hai đầu | Mong muốn bổ sung bằng tiếng Việt. Chỉ gửi khi `supports_preference_note=true`. Chuỗi trống tương đương bỏ qua. |
 | interests | 0–5 tag duy nhất | `nature/culture/food/family/relaxation/adventure`; mặc định []. |
 | transport.intercity | PreferenceInput | Bắt buộc; `suggest/car/motorbike/coach/train/flight/walk/other`. |
@@ -240,10 +242,10 @@ Migration theo domain và API đã thống nhất: triển khai schema/validator
 
 Dữ liệu cũ thiếu các trường này vẫn dùng `kind`. Không đổi hình dạng lỗi, cách tính `status` và `feasibility`. Giờ mở cửa của quán là thông tin tham khảo. Client hiển thị dự toán nhóm, không coi giá là báo giá của từng quán.
 
-### Ghi chú riêng cho chuyến đi · SCRUM-52
+### Ghi chú và chỉnh từng ngày · SCRUM-52
 
-`GET /api/v2/capabilities` có thêm cờ `supports_preference_note`. Máy chủ cũ không có cờ này vẫn nhận đúng cấu trúc cũ. Biểu mẫu gửi `preference_note` trong thân POST khi có nội dung và máy chủ hỗ trợ. Đổi ngày hoặc sửa nhanh giữ ghi chú. Xóa hết chữ rồi tính lại sẽ bỏ trường này. Không nhập thông tin cá nhân. Máy chủ từ chối chuỗi quá dài, email, mẫu số điện thoại, liên kết và một số mẫu địa chỉ riêng bằng lỗi 422.
+`GET /api/v2/capabilities` công bố `supports_preference_note`, `supports_gemini_preferences` và `supports_extra_activity`. Cờ thiếu được hiểu là tắt. Client bỏ các trường không được hỗ trợ. Ghi chú trống không kích hoạt Gemini. Sửa hoặc tính lại giữ lựa chọn, xóa ghi chú sẽ xóa sự đồng ý. Không nhập dữ liệu riêng. Chuỗi dài quá 300 ký tự, email, số điện thoại, URL hoặc một số mẫu địa chỉ riêng trả 422.
 
-POI Agent so khớp tên điểm công cộng, chủ đề và hoạt động với các từ thể hiện ưu tiên hoặc hạn chế, có hỗ trợ tiếng Việt không dấu. Điểm khớp tên cụ thể được ưu tiên hơn chủ đề chung. Khi vẫn còn đủ điểm cho số ngày yêu cầu, hệ thống loại các điểm khách muốn hạn chế khỏi danh sách đề xuất. Khi ít dữ liệu, hệ thống giảm ưu tiên các điểm đó. Các giới hạn về giờ, ngân sách, thời lượng và phương tiện vẫn áp dụng.
+Với `interpret_with_gemini=true`, khi bật cờ phía máy chủ, live M1 được phân tích phần ghi chú du lịch đã kiểm tra theo [ADR-002](adr-002-planning-and-agent-design.md). Xử lý mặc định hoàn toàn cục bộ đối với ghi chú. Trường hợp nghi ngờ về dữ liệu, lỗi mô hình hoặc JSON không đạt sẽ dùng đối chiếu trong danh mục. Mô hình lập lịch chỉ nhận ý định đã kiểm định và mã công cộng kèm điểm. Các ràng buộc người dùng đã chọn trên biểu mẫu giữ nguyên. Không đưa ghi chú vào tệp xuất. `E-PREFERENCES` đối chiếu điểm thực sự xuất hiện. `E-WISH-*` giải thích cách xử lý, điều đã hiểu và điều chưa thể xác nhận.
 
-Chỉ mã địa điểm đã có trong danh mục cung cấp cho mô hình và mức ưu tiên được chuyển thành `poi_preferences`. Không gửi nguyên văn ghi chú cho Gemini, dịch vụ bản đồ hoặc đưa vào JSON kết quả. Khi có lịch, `explanations[]` có thể chứa `E-PREFERENCES` để báo điểm được xếp, điểm đã tránh hoặc trường hợp chưa tìm được điểm phù hợp. So khớp theo từ và cụm từ có giới hạn, không bảo đảm hiểu mọi diễn đạt hoặc xác nhận các điều kiện như thành phần món ăn và khả năng tiếp cận.
+`days[].available_extras` có thể liệt kê `visit`, `cafe`, `evening` nếu ngày còn trống và có ứng viên. Đây là lựa chọn cần thử, chưa phải cam kết đặt được. Dùng lại POST lập lịch với `extra_activity.day` đánh số từ 1, `kind` thuộc ba giá trị trên và `baseline` là mảng theo ngày, mỗi ngày 1–12 mục gồm `poi_id`, `purpose`, `visit_minutes`, `meal_slot` nếu có. Máy chủ tra cứu lại ID, loại, khung giờ và thời lượng, tính lại đường đi và chi phí. Không nhận giá, giờ đến hoặc tọa độ từ lịch cũ. Mã lạ, trùng hoặc sai loại bị từ chối. Không chuyển baseline vào mô hình. Chỉ thay lịch trên client nếu vẫn đủ các điểm cũ, thêm đúng loại vào ngày đã chọn và kết quả đạt `complete` cùng `feasible`. Nếu không, giữ bản trước. Chọn giữ thời gian tự do chỉ thay đổi trạng thái giao diện.

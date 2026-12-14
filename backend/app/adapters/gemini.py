@@ -5,6 +5,8 @@ attempt is a model call and an HTTP call; tokens are reserved conservatively bef
 (UTF-8 bytes of the prompt + max output) and settled to the reported usage afterwards.
 """
 
+import json
+
 import httpx
 
 from app.adapters.http import ProviderHttp, json_body
@@ -74,11 +76,16 @@ class GeminiTextModel:
         max_output_tokens: int,
         temperature: float | None = None,
         top_p: float | None = None,
+        json_schema: dict | None = None,
     ) -> ModelResult:
         budget = current_budget()
         reserved = len(prompt.encode("utf-8")) + max_output_tokens
+        if json_schema:
+            reserved += len(json.dumps(json_schema).encode())
         budget.reserve_tokens(reserved)
-        generation_config: dict[str, int | float] = {"maxOutputTokens": max_output_tokens}
+        generation_config: dict = {"maxOutputTokens": max_output_tokens}
+        if json_schema:
+            generation_config.update(responseMimeType="application/json", responseJsonSchema=json_schema)
         if temperature is not None:
             generation_config["temperature"] = temperature
         if top_p is not None:

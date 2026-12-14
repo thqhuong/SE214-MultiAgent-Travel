@@ -167,3 +167,11 @@ Evidence đích: fake tests cho limits/403/429/timeout/mode/citation/injection v
 Benchmark giữ cùng data snapshot giữa configurations, tách live theo [protocol](../evaluation/protocol-v1.md).
 Xem [scope](../scope/mvp-v1.md), [ADR-002](../architecture/adr-002-planning-and-agent-design.md), [system design](../architecture/system-design-v1.md).
 
+
+## Phụ lục SCRUM-52 · phạm vi kiểm thử riêng tư V-04
+
+Trên PR #41, riêng bước PreferenceInterpreter có thể gửi câu mong muốn du lịch bằng tiếng Việt sau khi kiểm tra và khi có cả cờ máy chủ cùng lựa chọn của người dùng. Ô chọn tắt mặc định. Không gửi khi chạy fixture, không có ghi chú hoặc không đồng ý. Không dùng dữ liệu thật của người dùng trong kiểm thử. [Điều khoản Google](https://ai.google.dev/gemini-api/terms) nêu rõ gói miễn phí có thể dùng đầu vào, đầu ra để cải thiện sản phẩm và có người đánh giá. Không dùng nội dung cá nhân, nhạy cảm hoặc bí mật.
+
+Máy chủ giới hạn độ dài, kiểm tra liên hệ, mẫu thông tin riêng, chuẩn hóa Unicode, giới hạn chữ số và từ vựng du lịch cùng tên điểm công cộng. Nội dung ngoài phạm vi chỉ được xử lý cục bộ hoặc bị từ chối. Từ vựng là cổng kiểm tra dữ liệu. Diễn giải ý nghĩa do mô hình làm. Bộ lọc có thể bỏ sót ngữ cảnh nhạy cảm hoặc chặn nhầm cách diễn đạt mới. Không coi đây là bảo đảm ẩn danh. Chưa mở rộng quyền này ra bản release. Không ghi nguyên văn vào log, lỗi, bằng chứng, truy vấn tìm điểm hay kết quả xuất. Bổ sung kiểm thử với cụm từ riêng, số Unicode, prompt lạ, chỉ số không có thật và quota cạn.
+
+Matrix chỉ nhận tọa độ công cộng trong tối đa 48 vị trí theo profile đã hỗ trợ. Mỗi ô có hướng, thiếu dữ liệu quay về Directions và không thay bằng 0. Chỉ lưu cache trong một yêu cầu. Phân biệt thời gian đã được kiểm tra với đường vẽ bổ sung. Giới hạn cơ bản và quota xem [ORS](https://openrouteservice.org/restrictions/). Xem [danh mục và nguồn](regional-catalog.md).
