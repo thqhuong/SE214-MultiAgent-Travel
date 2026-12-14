@@ -491,3 +491,45 @@ def test_model_quota_during_opt_in_does_not_trigger_another_provider_call():
             assert result["days"] and any(w["code"] == "MODEL_UNAVAILABLE" for w in result["warnings"])
             assert any("đối chiếu" in e["text"] for e in result["explanations"])
             assert "thích đi thuyền." not in json.dumps(result, ensure_ascii=False).lower()
+
+
+def test_interpreter_stays_off_by_default_and_when_backend_flag_disabled():
+    class SpyModel(Proposal):
+        def __init__(self):
+            super().__init__()
+            self.schema_calls = 0
+
+        def generate(self, prompt, **kwargs):
+            if "json_schema" in kwargs:
+                self.schema_calls += 1
+            return super().generate(prompt, **kwargs)
+
+    note = "Thích đi thuyền, hạn chế leo núi."
+    with httpx.Client(transport=httpx.MockTransport(provider())) as client:
+        catalog = OrsCatalog(ProviderHttp("openrouteservice", client), enable_regional_highlights=True)
+        # 1. Even when backend enables interpreter, omitted interpret_with_gemini defaults to False.
+        model_default_off = SpyModel()
+        settings_on = Settings(environment="test", data_mode="live", enable_preference_interpreter=True)
+        with TestClient(
+            create_app(settings=settings_on, catalog_v2=catalog, text_model=model_default_off)
+        ) as api:
+            res = api.post("/api/v2/plans", json=REQUEST | {"preference_note": note})
+            assert res.status_code == 200
+            assert model_default_off.schema_calls == 0
+            assert note.lower() not in ("".join(model_default_off.prompts) + res.text).lower()
+
+        # 2. When backend flag is disabled (default deployment), capabilities=False and Gemini is not called.
+        model_flag_off = SpyModel()
+        settings_off = Settings(environment="test", data_mode="live", enable_preference_interpreter=False)
+        with TestClient(
+            create_app(settings=settings_off, catalog_v2=catalog, text_model=model_flag_off)
+        ) as api:
+            caps = api.get("/api/v2/capabilities").json()
+            assert caps["supports_gemini_preferences"] is False
+            res = api.post(
+                "/api/v2/plans",
+                json=REQUEST | {"preference_note": note, "interpret_with_gemini": True},
+            )
+            assert res.status_code == 200
+            assert model_flag_off.schema_calls == 0
+            assert note.lower() not in ("".join(model_flag_off.prompts) + res.text).lower()

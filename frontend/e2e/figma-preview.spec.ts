@@ -407,10 +407,11 @@ test('a private note survives preset, editing and recalculation, with no raw tex
   await page.getByRole('button', {name:'Tính toán lại', exact:true}).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).not.toHaveProperty('preference_note');
+  expect(requests[1]).not.toHaveProperty('interpret_with_gemini');
 });
 
 
-test('Gemini consent, wish disclosure and an unsuccessful optional edit on mobile', async ({ page }) => {
+test('Gemini auto-analysis, wish disclosure and an unsuccessful optional edit on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.route('**/api/v2/capabilities', async handler => {
     const original = await handler.fetch();
@@ -418,29 +419,42 @@ test('Gemini consent, wish disclosure and an unsuccessful optional edit on mobil
     await handler.fulfill({ json: { ...caps, supports_gemini_preferences: true, supports_extra_activity: true } });
   });
   const result = fixture('response_complete_feasible');
-  result.explanations.push({explanation_id:'E-PREFERENCES', text:'Điểm phù hợp trong lịch gồm Tràng An.'},
+  result.explanations.push(
+    {explanation_id:'E-PREFERENCES', text:'Điểm phù hợp trong lịch gồm Tràng An.'},
     {explanation_id:'E-WISH-0', text:'Gemini đã phân tích mong muốn của bạn.'},
-    {explanation_id:'E-WISH-1', text:'Mong muốn dành buổi chiều thư thả.'});
+    {explanation_id:'E-WISH-1', text:'Ưu tiên đi thuyền.'},
+    {explanation_id:'E-WISH-2', text:'Đã xếp đi thuyền tại Tràng An.'},
+    {explanation_id:'E-WISH-3', text:'Chưa xếp được hoạt động mua quà.'},
+  );
   result.days[0].free_time_reason = 'Bạn còn thời gian tự do.';
   result.days[0].available_extras = ['visit', 'cafe', 'evening'];
+  let releaseFirst!: () => void;
+  const firstPending = new Promise<void>(resolve => { releaseFirst = resolve; });
   const requests: any[] = [];
-  await page.route(route, handler => {
+  await page.route(route, async handler => {
     requests.push(handler.request().postDataJSON());
-    return handler.fulfill({ json: result });
+    if (requests.length === 1) await firstPending;
+    await handler.fulfill({ json: result });
   });
   await page.goto(planner);
-  const consent = page.getByRole('checkbox', { name: /Cho phép Gemini/ });
-  await expect(consent).not.toBeChecked();
-  await page.getByRole('textbox', { name: /Bạn muốn bổ sung/ }).fill('Muốn đi thuyền, chiều thư thả.');
-  await consent.check();
+  await expect(page.locator('.trip-note input[type="checkbox"]')).toHaveCount(0);
+  await expect(page.locator('.trip-note__hint')).toContainText('Gemini (Google) sẽ phân tích ghi chú');
+  const noteInput = page.getByRole('textbox', { name: /Bạn muốn bổ sung/ });
+  await noteInput.click();
+  await noteInput.pressSequentially('Muốn đi thuyền, chiều thư thả.');
+  expect(requests).toHaveLength(0);
   await accessible(page);
   await submit(page).click();
-  const note = page.getByText('Mong muốn dành buổi chiều thư thả.');
+  await expect(page.getByText('Đang phân tích mong muốn của bạn…')).toBeVisible();
+  releaseFirst();
+  const note = page.getByText('Đã xếp đi thuyền tại Tràng An.');
   await expect(page.locator('.wish-result')).toBeVisible();
   expect(requests[0].interpret_with_gemini).toBe(true);
   await expect(note).toBeHidden();
   await page.getByText('Theo ghi chú của bạn').click();
   await expect(note).toBeVisible();
+  await expect(page.locator('.wish-result__item--confirmed .wish-result__icon--ok')).toHaveCount(1);
+  await expect(page.locator('.wish-result__item--caveat .wish-result__icon--ok')).toHaveCount(0);
   await expect(page.locator('.trip-brief')).not.toContainText('Gemini');
   await page.getByRole('button', { name: 'Giữ thời gian tự do' }).click();
   await expect(page.getByRole('button', { name: 'Thêm cà phê' })).toHaveCount(0);
@@ -452,12 +466,95 @@ test('Gemini consent, wish disclosure and an unsuccessful optional edit on mobil
   expect(requests[1].extra_activity.baseline.length).toBe(result.days.length);
   await expect(note).toBeVisible();
   await page.getByRole('button', { name: 'Sửa mong muốn' }).click();
-  await expect(consent).toBeChecked();
-  await consent.uncheck();
+  await expect(page.getByRole('dialog').locator('.trip-note input[type="checkbox"]')).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Chỉ xử lý trong VietRoute' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Chỉ xử lý ghi chú trong VietRoute');
   await page.getByRole('button', {name:'Tính toán lại', exact:true}).click();
   await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2].preference_note).toBe('Muốn đi thuyền, chiều thư thả.');
   expect(requests[2]).not.toHaveProperty('interpret_with_gemini');
   expect(requests[2]).not.toHaveProperty('extra_activity');
+});
+
+test('auto-Gemini omits blank notes, preserves local-only mode on quick replan, and handles fallback cleanly', async ({ page }) => {
+  await page.route('**/api/v2/capabilities', async handler => {
+    const caps = await (await handler.fetch()).json();
+    await handler.fulfill({ json: { ...caps, supports_gemini_preferences: true, supports_extra_activity: true } });
+  });
+  const result = fixture('response_complete_feasible');
+  result.explanations.push(
+    { explanation_id: 'E-PREFERENCES', text: 'Điểm phù hợp trong lịch gồm Tràng An.' },
+    { explanation_id: 'E-WISH-0', text: 'Gemini chưa phân tích được ghi chú. VietRoute đã đối chiếu với danh mục.' },
+  );
+  result.warnings.push({ code: 'MODEL_UNAVAILABLE', message: 'Gemini tạm thời không phản hồi.', affected_refs: [] });
+
+  let holdBlank!: () => void;
+  const blankPending = new Promise<void>(resolve => { holdBlank = resolve; });
+  const requests: any[] = [];
+  await page.route(route, async handler => {
+    requests.push(handler.request().postDataJSON());
+    if (requests.length === 1) await blankPending;
+    await handler.fulfill({ json: result });
+  });
+
+  await page.goto(planner);
+  await expect(page.locator('.trip-note input[type="checkbox"]')).toHaveCount(0);
+  const noteInput = page.getByRole('textbox', { name: /Bạn muốn bổ sung/ });
+
+  // 1. Whitespace-only note must omit both preference_note and interpret_with_gemini, and hide Gemini wait badge.
+  await noteInput.fill('   ');
+  await submit(page).click();
+  await expect(page.getByText('Đang lập lịch trình')).toBeVisible();
+  await expect(page.getByText('Đang phân tích mong muốn của bạn…')).toHaveCount(0);
+  holdBlank();
+  await expect(page.locator('.wish-result')).toBeVisible();
+  expect(requests[0]).not.toHaveProperty('preference_note');
+  expect(requests[0]).not.toHaveProperty('interpret_with_gemini');
+
+  // 2. Opting into local-only must persist across quick replan and drawer edits.
+  await page.getByRole('button', { name: /Sửa toàn bộ/ }).click();
+  await page.getByRole('dialog').getByRole('textbox', { name: /Bạn muốn bổ sung/ }).fill('Muốn đi thuyền');
+  await page.getByRole('dialog').getByRole('button', { name: 'Chỉ xử lý trong VietRoute' }).click();
+  await accessible(page);
+  await page.getByRole('button', { name: 'Tính toán lại', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1].preference_note).toBe('Muốn đi thuyền');
+  expect(requests[1]).not.toHaveProperty('interpret_with_gemini');
+
+  // Quick replan keeps local-only preference without retroactively sending to Gemini.
+  await page.locator('.quickbar').getByLabel(/Ngân sách/).fill('12000000');
+  await page.getByRole('button', { name: 'Áp dụng nhanh' }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2].preference_note).toBe('Muốn đi thuyền');
+  expect(requests[2]).not.toHaveProperty('interpret_with_gemini');
+
+  // Reopening drawer still keeps local-only until user switches back to Gemini.
+  await page.getByRole('button', { name: /Sửa toàn bộ/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('Chỉ xử lý ghi chú trong VietRoute');
+  await page.getByRole('dialog').getByRole('button', { name: 'Dùng Gemini phân tích' }).click();
+  await page.getByRole('button', { name: 'Tính toán lại', exact: true }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3].interpret_with_gemini).toBe(true);
+
+  // Fallback notice has no fulfilled checkmark.
+  await page.getByText('Theo ghi chú của bạn').click();
+  await expect(page.getByText('Gemini chưa phân tích được ghi chú. VietRoute đã đối chiếu với danh mục.')).toBeVisible();
+  await expect(page.locator('.wish-result__icon--ok')).toHaveCount(0);
+  await expect(page.locator('.wish-result__icon--note')).toHaveCount(1);
+
+  // Fixture / disabled Gemini backend hides Gemini prompt and never sends interpret_with_gemini.
+  await page.route('**/api/v2/capabilities', r => r.fulfill({ json: {
+    status: 'ok', data_mode: 'fixture', supports_preference_note: true, supports_gemini_preferences: false,
+    intercity_modes: [{ mode: 'car', capability: 'supported' }], local_modes: [],
+  }}));
+  await page.goto(planner);
+  await expect(page.locator('.trip-note')).not.toContainText('Gemini');
+  await expect(page.getByRole('button', { name: 'Chỉ xử lý trong VietRoute' })).toHaveCount(0);
+  await page.getByRole('textbox', { name: /Bạn muốn bổ sung/ }).fill('Muốn đi thuyền');
+  await submit(page).click();
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4].preference_note).toBe('Muốn đi thuyền');
+  expect(requests[4]).not.toHaveProperty('interpret_with_gemini');
 });
 
 
