@@ -31,6 +31,26 @@ Trình chạy yêu cầu `SE214_ORS_API_KEY` và `SE214_GEMINI_API_KEY`. Khi thi
 backend/.venv/Scripts/python.exe frontend/scripts/preview_fixture.py
 ```
 
+## Lịch dài ngày và mong muốn riêng · 14/12/2026
+
+[Ba tuyến mẫu trên điện thoại](long-preset-m.png) · [Nhập ghi chú](long-note-m.png) · [Đối chiếu ghi chú trên lịch Ninh Bình](long-personalised.png)
+
+Chọn **Dùng lịch mẫu này** ở trang chủ hoặc chọn một tuyến ngay trên [biểu mẫu](http://127.0.0.1:4152/?view=planner). Cả hai cách điền cùng điều kiện khứ hồi bằng ô tô, từ 07:00 đến 21:00. Các hoạt động trên trang chủ chỉ minh họa. Khi nhấn **Lập kế hoạch chuyến đi**, ứng dụng tính lại theo dữ liệu có sẵn. Nếu chưa chọn mẫu, biểu mẫu giữ chuyến mặc định 2 ngày.
+
+| Tuyến | Thời lượng | Nhóm | Ngân sách nhóm | Dự toán nhóm khi thử live |
+| --- | ---: | ---: | ---: | ---: |
+| Hà Nội → Ninh Bình | 3 ngày | 4 người | 11 triệu | 5,2–9,22 triệu đồng |
+| Hội An → Đà Nẵng | 4 ngày | 2 người | 9 triệu | 3,765–7,14 triệu đồng |
+| TP.HCM → Cần Thơ | 5 ngày | 4 người | 19 triệu | 8,45–14,94 triệu đồng |
+
+1. Với tuyến 3 ngày, nhập “Nhóm mình thích đi thuyền, muốn ghé Tràng An và hạn chế leo núi.” vào **Bạn muốn bổ sung thông tin gì?**. Lần thử có Tràng An, Tam Cốc và bỏ qua Hang Múa, Núi Kỳ Lân. Khung **Theo ghi chú của bạn** đối chiếu mong muốn với các điểm đã xếp.
+2. Sửa chuyến, kiểm tra ghi chú vẫn còn. Xóa ghi chú rồi tính lại để bỏ ưu tiên. Máy chủ đối chiếu cụm từ tiếng Việt và tên địa điểm trong danh mục. Đây là ưu tiên mềm, phụ thuộc dữ liệu, giờ mở cửa và ngân sách. Không nhập thông tin cá nhân. Ứng dụng giới hạn 300 ký tự và không chuyển nguyên văn ghi chú cho Gemini, dịch vụ bản đồ hay tệp JSON xuất ra.
+3. Với tuyến 5 ngày, kiểm tra từng ngày có điểm tham quan, không xếp trước giờ mở cửa và không lặp địa điểm. Lần thử cuối có chợ nổi Cái Răng và Mỹ Khánh vào ngày 2, ăn sáng và ghé Nhà cổ Bình Thủy lúc 08:23 ngày 3. Ngày 4 và 5 vẫn chỉ có một điểm tham quan mỗi ngày. Giờ kết thúc là giới hạn trên. Số điểm và mật độ hoạt động thực tế có thể thấp hơn lịch minh họa.
+
+Các số liệu trên là ba lần thử trực tiếp trong quá trình phát triển, tách khỏi benchmark. Cả ba trả về `complete` và `feasible`. Hai tuyến đầu được thử trước khi điều chỉnh phân bổ điểm vào các ngày trống. Lần thử cuối của Cần Thơ dùng 23 lượt HTTP, trong đó 1 lượt Gemini, mất 11,9 giây. Có lần thử trước đó gặp giới hạn nhà cung cấp (HTTP 503). Khi gặp lỗi này, đợi trước khi thử lại hoặc dùng bản dự phòng ở cổng 4153 để kiểm tra giao diện với dữ liệu mẫu.
+
+Kiểm tra cục bộ đạt 248 ca pytest, Ruff, 51 ca Playwright trên Chrome và hai lệnh `npm --prefix frontend run build`, `npm --prefix frontend run build:local`. Các ca mới kiểm tra ba tuyến ở cả hai điểm vào, giữ và xóa ghi chú, tương thích máy chủ cũ, tránh lộ nội dung trong lời gọi mô hình và tệp xuất, giờ mở cửa, phân bổ điểm cho ngày giữa chuyến và giới hạn tài nguyên sau khi sửa lịch.
+
 ## Kiểm tra trang kết quả trên máy tính và điện thoại
 
 [Chọn Tràng An trên bản đồ](result-route-1440.png) · [Tổng thời gian ngày 1](result-day-375.png) · [Chi phí và hướng dẫn đang thu gọn](result-details-375.png)
@@ -48,7 +68,7 @@ Bản giao diện tại `4bd3d6f` cùng các kiểm thử tại `ba0e2d7` đạt
 
 [SCRUM-53](https://thqhuong06.atlassian.net/browse/SCRUM-53) phụ trách dữ liệu, [SCRUM-54](https://thqhuong06.atlassian.net/browse/SCRUM-54) lập lịch, [SCRUM-55](https://thqhuong06.atlassian.net/browse/SCRUM-55) chi phí, [SCRUM-56](https://thqhuong06.atlassian.net/browse/SCRUM-56) kiểm định, [SCRUM-57](https://thqhuong06.atlassian.net/browse/SCRUM-57) giao diện, [SCRUM-58](https://thqhuong06.atlassian.net/browse/SCRUM-58) kiểm thử tích hợp. Xem [bộ kiểm thử hồi quy](../../../backend/tests/integration/test_live_itinerary.py).
 
-Chọn gợi ý trong biểu mẫu ở cổng 4152, đi ô tô khứ hồi Hà Nội – Ninh Bình, 4 người, 2 ngày, 6 triệu đồng, 07:00–21:00, nhịp độ Cân bằng. Lịch mẫu ở trang chủ chỉ minh họa. Mỗi lần gửi biểu mẫu có thể nhận kết quả khác.
+Giữ điều kiện ban đầu trong biểu mẫu ở cổng 4152, đi ô tô khứ hồi Hà Nội – Ninh Bình, 4 người, 2 ngày, 6 triệu đồng, 07:00–21:00, nhịp độ Cân bằng. Lịch mẫu ở trang chủ chỉ minh họa. Mỗi lần gửi biểu mẫu có thể nhận kết quả khác.
 
 | Chỉ số | Bản d7a4bab | Lượt kiểm tra P0 và P1 |
 | --- | --- | --- |
