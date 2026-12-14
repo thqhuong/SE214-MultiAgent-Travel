@@ -1,9 +1,12 @@
+import { ArrowDown, Check } from 'lucide-react';
+import { showcases } from '../fixtures/showcases';
 import { paceOptions } from '../utils/activities';
 import { planService } from '../services/planService';
 import { PlaceInput } from './PlaceInput';
 import React, { useState } from 'react';
 import {
   PlanRequest,
+  PREFERENCE_NOTE_LIMIT,
   TripType,
   IntercityTransportMode,
   LocalTransportMode,
@@ -68,6 +71,8 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [localLabel, setLocalLabel] = useState<string>(
     initialValues?.transport?.local?.label || ''
   );
+
+  const [preferenceNote, setPreferenceNote] = useState(initialValues?.preference_note ?? '');
 
   // Interests
   const [selectedInterests, setSelectedInterests] = useState<InterestTag[]>(
@@ -158,6 +163,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       travelers,
       budget_vnd: budgetVnd,
       interests: selectedInterests,
+      ...(preferenceNote.trim() && { preference_note: preferenceNote.trim() }),
       transport: {
         intercity: { preference: intercityMode, label: intercityMode === 'other' ? intercityLabel.trim() || null : null },
         local: { preference: localMode, label: localMode === 'other' ? localLabel.trim() || null : null },
@@ -191,9 +197,11 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     onSubmit(fullRequest);
   };
 
-  const handleApplyPreset = (preset: 'round_trip' | 'one_way' | 'one_way_custom') => {
-    const p = preset === 'round_trip' ? mockFixtures.requests.roundTrip
-      : preset === 'one_way' ? mockFixtures.requests.oneWay : mockFixtures.requests.oneWayCustomPrices;
+  const isApplied = (p: PlanRequest) =>
+    origin === p.origin.query && destination === p.destination.query && days === p.days &&
+    travelers === p.travelers && budgetVnd === p.budget_vnd && tripType === p.trip_type;
+
+  const handleApplyPreset = (p: PlanRequest) => {
     setEdited(true);
     setOrigin(p.origin.query);
     setOriginProvince(p.origin.province || '');
@@ -260,7 +268,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
         <header className="form-hero-header">
           <h1 className="form-title">Thiết lập điều kiện chuyến đi</h1>
           <p className="form-subtitle">
-            Chọn một hành trình gợi ý hoặc nhập địa danh bất kỳ tại Việt Nam.
+            Thử một chuyến đi dài ngày hoặc tự chọn điểm đến ở Việt Nam.
           </p>
         </header>
       )}
@@ -285,29 +293,17 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
 
       {/* Preset Itinerary Shortcuts */}
       {variant === 'page' && (
-        <div className="form-presets-bar">
-          <span className="form-presets-label">Gợi ý</span>
-          <button
-            type="button"
-            className="form-preset-btn"
-            onClick={() => handleApplyPreset('round_trip')}
-          >
-            Hà Nội &rarr; Ninh Bình (2N1Đ, 4 người)
-          </button>
-          <button
-            type="button"
-            className="form-preset-btn"
-            onClick={() => handleApplyPreset('one_way')}
-          >
-            Đà Nẵng &rarr; Hội An (1N, 2 người)
-          </button>
-          <button
-            type="button"
-            className="form-preset-btn"
-            onClick={() => handleApplyPreset('one_way_custom')}
-          >
-            TP.HCM &rarr; Cần Thơ (5N, tự đặt giá)
-          </button>
+        <div className="form-presets-bar" role="group" aria-label="Gợi ý chuyến đi dài ngày">
+          {showcases.map(({ id, presetRequest: trip, tabLabel, theme }) => (
+            <button type="button" className="form-preset-btn" key={id}
+              aria-current={isApplied(trip) ? 'true' : undefined}
+              onClick={() => handleApplyPreset(trip)}>
+              <span className="preset-duration">{trip.days} ngày</span>
+              <strong>{tabLabel}</strong>
+              <span className="preset-theme">{theme} · {trip.travelers} người</span>
+              {isApplied(trip) ? <Check size={18} aria-hidden="true" /> : <ArrowDown size={16} aria-hidden="true" />}
+            </button>
+          ))}
         </div>
       )}
 
@@ -523,6 +519,37 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             </div>
             {mergedErrors.interests && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.interests}</span>}
           </div>
+
+          {planService.supportsPreferenceNote && (
+            <div className="form-field trip-note">
+              <label className="form-label" htmlFor={prefix + '-note'}>
+                Bạn muốn bổ sung thông tin gì? <span>Không bắt buộc</span>
+              </label>
+              <textarea
+                id={prefix + '-note'}
+                value={preferenceNote}
+                onChange={e => {
+                  setPreferenceNote(e.currentTarget.value);
+                  if (clientErrors.preference_note) setClientErrors({ ...clientErrors, preference_note: undefined });
+                }}
+                rows={3}
+                className="form-input"
+                maxLength={PREFERENCE_NOTE_LIMIT}
+                aria-invalid={!!mergedErrors.preference_note}
+                aria-describedby={prefix + '-note-hint' + (mergedErrors.preference_note ? ' ' + prefix + '-note-error' : '')}
+                placeholder="Ví dụ: Nhóm mình thích đi thuyền, muốn ghé Tràng An và hạn chế leo núi."
+              />
+              <div className="trip-note__hint" id={prefix + '-note-hint'}>
+                <span>Nêu điểm muốn ghé hoặc hoạt động muốn hạn chế. Tránh ghi thông tin cá nhân.</span>
+                <span>{preferenceNote.length}/{PREFERENCE_NOTE_LIMIT}</span>
+              </div>
+              {mergedErrors.preference_note && (
+                <span id={prefix + '-note-error'} role="alert" className="form-error-msg">
+                  {mergedErrors.preference_note}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Advanced Accordion Toggle */}
           <div className="form-field advanced-toggle" style={{ gridColumn: 'span 12' }}>

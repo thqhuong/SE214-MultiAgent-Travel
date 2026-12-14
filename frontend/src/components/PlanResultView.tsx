@@ -511,10 +511,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   );
   const isNinhBinh = /ninh bình/i.test(destName);
 
-  const tripNotes = (plan.explanations ?? []).filter(note =>
+  const preferenceResult = plan.explanations?.find(note => note.explanation_id === 'E-PREFERENCES');
+  const tripNotes = (plan.explanations ?? []).filter(note => note !== preferenceResult && (
     !note.explanation_id.startsWith('E-RAG-') ||
     !note.citation_ids?.some(id => plan.rag_citations?.some(c => c.citation_id === id))
-  );
+  ));
   const mealCount = plan.days.flatMap(d => d.stops).filter(s => s.purpose === 'meal').length;
   const budgetSummary = (
     <>
@@ -756,6 +757,9 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         </a>
       </section>
       {controls}
+      {preferenceResult && (
+        <p className="preference-summary"><strong>Theo ghi chú của bạn</strong> {preferenceResult.text}</p>
+      )}
       {activeDay && <div className="result-navigation">
         <div className="days-switch" role="group" aria-label="Chọn ngày trong lịch trình">
           {plan.days.map(day => (

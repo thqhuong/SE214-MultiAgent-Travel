@@ -26,6 +26,7 @@ export type MockScenario =
 
 export interface CapabilitiesResponse {
   supports_pace?: boolean;
+  supports_preference_note?: boolean;
   status: 'ok';
   data_mode: DataMode;
   checked_at: string;
@@ -53,6 +54,7 @@ const BACKEND_HEALTH_TIMEOUT_MS = 40_000;
 class PlanService {
   private apiBaseUrl = '';
   public supportsPace = false;
+  public supportsPreferenceNote = false;
   private invalidApiBaseUrl = false;
   private useMock: boolean = false;
   private currentScenario: MockScenario = 'complete_feasible';
@@ -79,6 +81,7 @@ class PlanService {
 
   public setApiBaseUrl(url: string): void {
     this.supportsPace = false;
+    this.supportsPreferenceNote = false;
     this.apiBaseUrl = '';
     this.invalidApiBaseUrl = false;
     if (!url.trim()) return;
@@ -131,6 +134,7 @@ class PlanService {
         return { state: 'offline', message: 'Backend trả thông tin năng lực không hợp lệ.' };
       }
       this.supportsPace = data.supports_pace === true;
+      this.supportsPreferenceNote = data.supports_preference_note === true;
       const hasRoutes = [...data.intercity_modes, ...data.local_modes]
         .some(({ capability }) => capability === 'supported');
       const configured = (name: string) =>
@@ -387,7 +391,11 @@ class PlanService {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(this.supportsPace ? request : { ...request, pace: undefined }),
+        body: JSON.stringify({
+          ...request,
+          pace: this.supportsPace ? request.pace : undefined,
+          preference_note: this.supportsPreferenceNote ? request.preference_note?.trim() || undefined : undefined,
+        }),
         signal: requestSignal,
       });
     } catch (networkErr: any) {

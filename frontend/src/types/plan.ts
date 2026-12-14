@@ -59,7 +59,10 @@ export type InterestTag = 'nature' | 'culture' | 'food' | 'family' | 'relaxation
 
 export type Pace = 'relaxed' | 'balanced' | 'intensive';
 
+export const PREFERENCE_NOTE_LIMIT = 300;
+
 export interface PlanRequest {
+  preference_note?: string;
   pace?: Pace;
   origin: PlaceQuery;
   destination: PlaceQuery;

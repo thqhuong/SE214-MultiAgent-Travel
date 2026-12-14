@@ -32,7 +32,7 @@ export function LandingPage({ onStart }: { onStart: (preset?: PlanRequest) => vo
           </div>
           <span className="place"><MapPin size={16}/> Ninh Bình, Việt Nam</span>
           <article id="sample" className="sample" aria-label="Lịch trình mẫu">
-            <div className="sample-kicker">Lịch trình mẫu <span><Users size={16}/>{request.travelers} người</span></div>
+            <div className="sample-kicker">Lịch minh họa <span><Users size={16}/>{request.travelers} người · {request.days} ngày</span></div>
             <label className="sample-route">
               <select aria-label="Chọn tuyến mẫu" value={route} onChange={e => {
                 setRoute(Number(e.target.value));
@@ -43,12 +43,12 @@ export function LandingPage({ onStart }: { onStart: (preset?: PlanRequest) => vo
               <ChevronDown size={20}/>
             </label>
             <div className="sample-tabs" role="group" aria-label="Ngày trong lịch mẫu">
-              {sample.days.map((d, i) => <button key={d.dayNumber} aria-pressed={i === day}
-                onClick={() => setDay(i)}>{d.label}</button>)}
+              {sample.days.map((_, i) => <button key={i} aria-pressed={i === day}
+                onClick={() => setDay(i)}>Ngày {i + 1}</button>)}
             </div>
             <ol className="sample-stops" aria-live="polite">
-              {sample.days[day].stops.map(stop => <li key={stop.time}>
-                <time>{stop.time}</time><span>{stop.title}</span>
+              {sample.days[day].map(([time, title]) => <li key={time}>
+                <time>{time}</time><span>{title}</span>
               </li>)}
             </ol>
             <div className="cap">Ngân sách nhóm <strong>{request.budget_vnd.toLocaleString('vi-VN')} ₫</strong></div>
