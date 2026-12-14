@@ -16,7 +16,13 @@ from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app.agents.live_itinerary import improve_live
+from app.agents.live_itinerary import improve_live, restore_schedule
+from app.agents.preference_interpreter import (
+    Interpretation,
+    PreferenceInterpreter,
+    apply_intent,
+    describe_intent,
+)
 from app.core.budget import current_budget, ensure_request_scope
 from app.core.budget_v2 import (
     SOURCE_USER_PRICE,
@@ -31,6 +37,7 @@ from app.core.errors import (
     ProviderQuotaExhausted,
     ProviderTimeout,
     ProviderUnavailable,
+    ResourceBudgetExhausted,
 )
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
@@ -279,6 +286,7 @@ class POISelectionBundle:
     rag_advisories: tuple[ChunkRef, ...] = ()
     dining: tuple[CatalogPoi, ...] = ()
     preference_matches: tuple[CatalogPoi, ...] = ()
+    interpretation: Interpretation = field(default_factory=Interpretation)
 
 
 class POIAgentV2:
@@ -287,7 +295,10 @@ class POIAgentV2:
     def __init__(self, catalog: PlaceCatalog) -> None:
         self.catalog = catalog
 
-    def prepare(self, request: PlanRequestV2) -> POISelectionBundle:
+    def prepare(
+        self, request: PlanRequestV2, interpreter: PreferenceInterpreter | None = None,
+        ledger: ResourceLedgerV2 | None = None,
+    ) -> POISelectionBundle:
         origin = self.catalog.resolve(request.origin, field="origin")
         destination = self.catalog.resolve(request.destination, field="destination")
         resolved_locations = ResolvedLocationsV2(
@@ -301,7 +312,16 @@ class POIAgentV2:
             intercity=select_intercity_mode(self.catalog, request, origin, destination),
             local=select_local_mode(self.catalog, request, destination),
         )
-        raw_pois = personalize(self.catalog.list_pois(destination.place_id), request.preference_note)
+        discover = getattr(self.catalog, "discover", None)
+        places = (discover(destination.place_id, request.days) if callable(discover)
+                  else self.catalog.list_pois(destination.place_id))
+        parsed = Interpretation()
+        if request.interpret_with_gemini and request.preference_note:
+            parsed = (interpreter.interpret(request.preference_note, request.days, places, ledger)
+                      if interpreter and ledger and self.catalog.data_mode == "live"
+                      else Interpretation("fallback"))
+        raw_pois = (apply_intent(places, parsed) if parsed.intent
+                    else personalize(places, request.preference_note))
         ranked_pois, poi_registry = rank_and_lock_pois(raw_pois, list(request.interests))
         dining = tuple(p for p in ranked_pois if p.dining)
         if self.catalog.data_mode == "live":
@@ -314,7 +334,11 @@ class POIAgentV2:
             if len(alternatives) >= request.days:
                 ranked_pois = alternatives
             dining = tuple(p for p in dining if p.preference_score >= 0)
+        prime = getattr(self.catalog, "prime_matrix", None)
+        if callable(prime) and request.days >= 3 and destination.coordinates:
+            prime(destination.coordinates, transport.local.selected_mode, ranked_pois, dining)
         return POISelectionBundle(
+            interpretation=parsed,
             dining=dining,
             preference_matches=matches,
             origin=origin,
@@ -461,6 +485,7 @@ class CoordinatorPlanServiceV2:
         rag_retriever: RAGRetrieverPortV2 | None = None,
         max_repair_rounds: int | None = None,
         emit_model_warning: bool = False,
+        preference_interpreter: PreferenceInterpreter | None = None,
     ) -> None:
         self.catalog = catalog
         if cost_catalog is None and use_default_cost_catalog and catalog.data_mode == "fixture":
@@ -478,6 +503,7 @@ class CoordinatorPlanServiceV2:
             self.max_repair_rounds = MAX_REPAIR_ROUNDS
         else:
             self.max_repair_rounds = max(0, min(MAX_REPAIR_ROUNDS, max_repair_rounds))
+        self.preference_interpreter = preference_interpreter
         self.emit_model_warning = emit_model_warning
         self.graph = self._build_graph()
 
@@ -520,7 +546,8 @@ class CoordinatorPlanServiceV2:
     def _node_poi_agent(self, state: CoordinatorStateV2) -> dict:
         request = state["request"]
         ledger = state["ledger"]
-        bundle = replace(self.poi_agent.prepare(request), eval_mode=self.eval_mode)
+        interpreter = self.preference_interpreter if self.eval_mode == "M1" else None
+        bundle = replace(self.poi_agent.prepare(request, interpreter, ledger), eval_mode=self.eval_mode)
         if not bundle.ranked_pois:
             return {
                 "poi_bundle": bundle,
@@ -587,9 +614,13 @@ class CoordinatorPlanServiceV2:
         attempt = state.get("attempt_index", 0)
         repair_req = state.get("repair_request")
 
+        if request.extra_activity and self.catalog.data_mode == "live":
+            return {"current_schedule": restore_schedule(request, bundle)}
+
         if (
             self.eval_mode in ("L", "M0", "M1")
             and self.llm_planner is not None
+            and not bundle.interpretation.provider_failed
             and ledger.can_make_model_call()
         ):
             try:
@@ -603,6 +634,7 @@ class CoordinatorPlanServiceV2:
                 return {"current_schedule": schedule_res}
             except (
                 ProviderNotConfigured,
+                ResourceBudgetExhausted,
                 ProviderQuotaExhausted,
                 ProviderUnavailable,
                 ProviderTimeout,
@@ -623,6 +655,11 @@ class CoordinatorPlanServiceV2:
                 }
 
         extra_warning = None
+        if bundle.interpretation.provider_failed:
+            extra_warning = WarningV2(
+                code="MODEL_UNAVAILABLE",
+                message="Gemini tạm thời chưa khả dụng. VietRoute đã lập lịch từ danh mục địa điểm.",
+            )
         if (
             self.emit_model_warning
             and self.eval_mode in ("L", "M0", "M1")
@@ -839,6 +876,12 @@ class CoordinatorPlanServiceV2:
                 "termination_reason": "accepted",
             }
 
+        if request.extra_activity:
+            return {
+                "last_candidate": evaluated, "attempt_traces": attempt_traces,
+                "should_repair": False, "termination_reason": "no_progress",
+            }
+
         # Check if this repair attempt failed to make progress over the previous attempt
         if attempt > 0 and (
             is_duplicate_fp or not self._made_repair_progress(prev_candidate, evaluated)
@@ -1033,12 +1076,38 @@ class CoordinatorPlanServiceV2:
         if self.catalog.data_mode == "live":
             for day in chosen.schedule_result.days:
                 last = day.stops[-1] if day.stops else None
-                if (last and last.arrival_time and last.kind != "origin_anchor"
-                        and to_minutes(request.constraints.day_end) - to_minutes(last.arrival_time) > 90):
+                if not last or not last.arrival_time:
+                    continue
+                gap = to_minutes(request.constraints.day_end) - to_minutes(last.arrival_time)
+                if last.kind == "origin_anchor" and gap > 90:
+                    day.free_time_reason = f"Dự kiến về đến {bundle.origin.name} lúc {last.arrival_time}."
+                elif gap > 90:
                     day.free_time_reason = (
-                        "Thời gian tự do. Chưa tìm được hoạt động khác phù hợp với nhịp độ, "
-                        "giờ mở cửa, tuyến đường và ngân sách."
+                        f"Bạn còn {gap // 60} giờ {gap % 60:02d} phút tự do đến "
+                        f"{request.constraints.day_end}."
                     )
+                    used = {s.poi_id for d in chosen.schedule_result.days for s in d.stops if s.poi_id}
+                    venues = [p for p in bundle.ranked_pois if p.poi_id not in used and p.preference_score >= 0]
+                    if total and total.upper >= request.budget_vnd:
+                        day.free_time_reason = "Dự toán đã chạm ngân sách của nhóm."
+                    elif chosen.outcome.report.feasibility == "feasible":
+                        if venues:
+                            day.available_extras.append("visit")
+                        if any(p.dining == "cafe" and p.opening_hours and p.poi_id not in used
+                               for p in bundle.dining) and last.arrival_time < "17:00":
+                            day.available_extras.append("cafe")
+                        if request.constraints.day_end >= "19:00" and any(
+                            p.opening_hours and p.opening_hours[-5:] >= "19:00" for p in venues
+                        ):
+                            day.available_extras.append("evening")
+                        if not venues:
+                            day.free_time_reason = "Chưa tìm thấy thêm điểm tham quan phù hợp trong khu vực."
+                        elif all(p.opening_hours and p.opening_hours[-5:] <= last.arrival_time
+                                 for p in venues):
+                            day.free_time_reason = "Các điểm tham quan còn lại đã đóng cửa vào giờ này."
+                            day.available_extras = [x for x in day.available_extras if x == "cafe"]
+                    if bundle.interpretation.intent and bundle.interpretation.intent.afternoon == "slow":
+                        day.free_time_reason = "Bạn có thể dành thời gian còn lại để nghỉ ngơi theo mong muốn."
         geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
         if self.catalog.data_mode == "live":
             orig_display = vi_place_display_name(bundle.origin.name)
@@ -1103,6 +1172,13 @@ class CoordinatorPlanServiceV2:
                 explanation_id="E-PREFERENCES",
                 text=preference_summary(bundle.preference_matches, scheduled),
             ))
+            details = describe_intent(bundle.interpretation, bundle.preference_matches,
+                                      chosen.schedule_result.days)
+            for index, line in enumerate(details):
+                explanations.append(Explanation(explanation_id=f"E-WISH-{index}", text=line))
+        draw = getattr(self.catalog, "draw_accepted_days", None)
+        if callable(draw) and chosen.outcome.report.feasibility == "feasible":
+            draw(chosen.schedule_result.days)
         usage = self._merged_resource_usage(
             ledger, repair_rounds=ledger.repair_rounds, termination_reason=termination_reason
         )

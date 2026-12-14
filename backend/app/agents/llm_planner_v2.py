@@ -296,7 +296,10 @@ def build_planning_prompts(
     if catalog.data_mode == "live" and request.days >= 3:
         system_prompt += (
             "\nFirst assign one distinct daytime sight to EVERY day, including the return day, "
-            "before adding more. If data is sparse, prefer fewer sights over repetition. "
+            "before adding more. Plan two daytime sights per full day if available, one or "
+            "two before the return. Save a market for the last morning if shopping requested. "
+            "Never include a place opening after 15:00 in daytime stops. Put it in optional_poi_ids. "
+            "Use early-closing sights first on days 2 onward. If data is sparse prefer fewer sights. "
             "Return transit_legs as [] because the scheduler builds and checks all travel legs."
         )
 
@@ -388,9 +391,16 @@ def build_planning_prompts(
         payload["dining_options"] = [
             [p.poi_id, p.name, p.dining, p.opening_hours]
             for p in bundle.dining if p.opening_hours
-        ][:6]
+        ][:max(6, request.days * 3)]
+    if live and bundle.interpretation.intent:
+        payload["wish"] = bundle.interpretation.intent.model_dump(exclude={"wanted", "excluded"})
+        system_prompt += (
+            "\nFollow wish as soft preferences. Respect on_day and period for activity. "
+            "Use morning hours for early closings, leave afternoons light if requested. "
+            "Prioritize named places with +4. Never promise unknown characteristics."
+        )
     if request.preference_note:
-        candidates = [*sights, *([p for p in bundle.dining if p.opening_hours][:6] if live else [])]
+        candidates = [*sights, *([p for p in bundle.dining if p.opening_hours][:max(6, request.days * 3)] if live else [])]
         priorities = {p.poi_id: p.preference_score for p in candidates if p.preference_score}
         if priorities:
             payload["poi_preferences"] = priorities
@@ -446,7 +456,8 @@ def build_planning_prompts(
                 ],
             }
 
-    user_prompt = json.dumps(payload, ensure_ascii=False, indent=None if live else 2)
+    user_prompt = json.dumps(payload, ensure_ascii=False, indent=None if live else 2,
+                             separators=(",", ":") if live and request.days >= 3 else None)
     return system_prompt, user_prompt
 
 

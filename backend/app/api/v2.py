@@ -54,6 +54,8 @@ def capabilities(request: Request) -> CapabilitiesResponse:
     return CapabilitiesResponse(
         supports_pace=catalog.data_mode == "live",
         supports_preference_note=True,
+        supports_gemini_preferences=getattr(request.app.state, "preference_interpreter", None) is not None,
+        supports_extra_activity=catalog.data_mode == "live",
         data_mode=catalog.data_mode,
         checked_at=datetime.now(UTC),
         intercity_modes=intercity,
