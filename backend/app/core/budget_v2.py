@@ -332,7 +332,12 @@ class BudgetCalculator:
         intercity_legs = [leg.leg_id for leg in legs if leg.scope == "intercity"]
         local_leg_objs = [leg for leg in legs if leg.scope == "local"]
         local_legs = [leg.leg_id for leg in local_leg_objs]
-        poi_stops = [s.stop_id for day in days for s in day.stops if s.kind == "poi"]
+        poi_stops = [
+            s.stop_id for day in days for s in day.stops
+            if s.kind == "poi" and s.purpose not in ("meal", "cafe")
+        ]
+        meals = [s.stop_id for day in days for s in day.stops if s.purpose == "meal"]
+        cafes = [s.stop_id for day in days for s in day.stops if s.purpose == "cafe"]
 
         items: list[CostItem] = []
         source_ids: set[str] = set()
@@ -810,7 +815,7 @@ class BudgetCalculator:
                 CostItem(
                     cost_id="C-FOOD",
                     category="food",
-                    basis_refs=[],
+                    basis_refs=meals,
                     required=True,
                     quantity=float(person_meals),
                     unit="person_meal",
@@ -835,7 +840,7 @@ class BudgetCalculator:
                     CostItem(
                         cost_id="C-FOOD",
                         category="food",
-                        basis_refs=[],
+                        basis_refs=meals,
                         required=True,
                         quantity=float(person_meals),
                         unit="person_meal",
@@ -851,7 +856,7 @@ class BudgetCalculator:
                     CostItem(
                         cost_id="C-FOOD",
                         category="food",
-                        basis_refs=[],
+                        basis_refs=meals,
                         required=True,
                         quantity=float(person_meals),
                         unit="person_meal",
@@ -881,7 +886,7 @@ class BudgetCalculator:
                 poi_quotes: list[PriceQuote] = []
                 for day in days:
                     for stop in day.stops:
-                        if stop.kind == "poi" and stop.poi_id:
+                        if stop.stop_id in poi_stops and stop.poi_id:
                             pq = self.cost_catalog.activity_price(stop.poi_id, dest_id)
                             if pq is None or pq.unit_price_range_vnd is None:
                                 all_quoted = False
@@ -916,13 +921,15 @@ class BudgetCalculator:
                         )
                         else None
                     )
-                    aid = record_assumption(
-                        first_quote.assumption_id or "A-PRICE-ACTIVITY",
-                        "price",
-                        first_quote.assumption_text
-                        or "Vé tham quan các điểm du lịch trong lịch trình.",
-                        first_quote.source_ids,
-                    )
+                    price_ids = list(dict.fromkeys(
+                        record_assumption(
+                            quote.assumption_id or "A-PRICE-ACTIVITY",
+                            "price",
+                            quote.assumption_text or "Vé tham quan các điểm du lịch trong lịch trình.",
+                            quote.source_ids,
+                        )
+                        for quote in poi_quotes
+                    ))
                     items.append(
                         CostItem(
                             cost_id="C-ACTIVITY",
@@ -934,8 +941,8 @@ class BudgetCalculator:
                             unit_price_range_vnd=uniform_unit_price,
                             amount_range_vnd=MoneyRange(lower=total_lower, upper=total_upper),
                             evidence_level="estimate",
-                            source_ids=list(first_quote.source_ids),
-                            assumption_ids=[aid],
+                            source_ids=sorted({sid for q in poi_quotes for sid in q.source_ids}),
+                            assumption_ids=price_ids,
                         )
                     )
                 else:
@@ -966,6 +973,13 @@ class BudgetCalculator:
         # 7. C-OTHER
         if self.cost_catalog:
             quote = self.cost_catalog.other_price(dest_id)
+            if cafes:
+                # Only a dedicated estimate can replace an explicitly inapplicable extra item.
+                price = getattr(self.cost_catalog, "cafe_price", None)
+                quote = (
+                    price(dest_id, request.travelers * len(cafes))
+                    if price and quote and quote.evidence_level == "not_applicable" else None
+                )
             if quote and quote.evidence_level == "not_applicable":
                 aid = record_assumption(
                     quote.assumption_id or "A-NO-OTHER",
@@ -976,7 +990,7 @@ class BudgetCalculator:
                     CostItem(
                         cost_id="C-OTHER",
                         category="other",
-                        basis_refs=[],
+                        basis_refs=cafes,
                         required=True,
                         quantity=0,
                         unit="group_trip",
@@ -996,7 +1010,7 @@ class BudgetCalculator:
                     CostItem(
                         cost_id="C-OTHER",
                         category="other",
-                        basis_refs=[],
+                        basis_refs=cafes,
                         required=True,
                         quantity=1.0,
                         unit=quote.unit,
@@ -1013,7 +1027,7 @@ class BudgetCalculator:
                     CostItem(
                         cost_id="C-OTHER",
                         category="other",
-                        basis_refs=[],
+                        basis_refs=cafes,
                         required=True,
                         quantity=None,
                         unit="group_trip",

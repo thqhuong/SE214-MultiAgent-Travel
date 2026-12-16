@@ -1,57 +1,39 @@
-/* ==========================================================================
-   SE214 Travel Planner — Design System & Modern UI/UX Palette
-   Clean, Crisp, High-Tech Travel Aesthetic (Slate & Vibrant Ocean Blue)
-   Zero yellow/muddy tones, Pure CSS, Accessible, High Contrast
-   ========================================================================== */
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/newsreader/wght-italic';
 
 :root {
-  /* Nền & Bề mặt — Sạch sẽ, sáng sủa, sắc nét (Slate 50 / Pure White) */
-  --bg:            #F8FAFC;   /* Nền trang sáng, thanh lịch, tinh tế (Slate 50) */
-  --surface:       #FFFFFF;   /* Card & Panel trắng tinh khiết */
-  --surface-alt:   #F1F5F9;   /* Nền phụ (Slate 100): Input, chặng di chuyển, chip */
-
-  /* Chữ & Phân cấp (Slate Hierarchy) */
-  --ink:           #0F172A;   /* Chữ chính đậm nét, sắc sảo (Slate 900) */
-  --ink-2:         #334155;   /* Chữ phụ, mô tả (Slate 700) */
-  --ink-muted:     #64748B;   /* Nhãn, chú thích, căn cứ (Slate 500) */
-
-  /* Màu chủ đạo: Vibrant Ocean Blue (Xanh biển công nghệ hiện đại) */
-  --primary:       #2563EB;   /* Blue 600 năng động, hiện đại */
-  --primary-hover: #1D4ED8;   /* Blue 700 */
-  --primary-soft:  #EFF6FF;   /* Blue 50: Nền nhẹ nhàng cho chip/selected */
-  --primary-ink:   #1E40AF;   /* Blue 800: Chữ trên nền primary-soft */
-
-  /* Màu nhấn: Cyan / Amber tinh tế */
-  --accent:        #0284C7;   /* Sky Blue */
-  --accent-soft:   #F0F9FF;   /* Sky 50 */
-
-  /* Trạng thái */
-  --warn-bg:       #FFFBEB;   /* Amber 50 */
-  --warn-line:     #FDE68A;   /* Amber 200 */
-  --warn-ink:      #B45309;   /* Amber 700 */
-  --ok:            #10B981;   /* Emerald 500 */
-  --ok-soft:       #ECFDF5;   /* Emerald 50 */
-
-  /* Đường kẻ & Viền sắc sảo */
-  --line:          #E2E8F0;   /* Slate 200: Viền thanh thoát */
-  --line-strong:   #CBD5E1;   /* Slate 300: Viền nổi bật/hover */
-
-  /* Typography */
-  --font-sans:     "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display:  "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono:     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  /* Hình khối & Bo góc mềm mại */
-  --radius-xs:     4px;
-  --radius-sm:     8px;
-  --radius:        14px;
-  --radius-lg:     20px;
-  --radius-pill:   9999px;
-
-  /* Đổ bóng hiện đại (Subtle elevation) */
-  --shadow-sm:     0 1px 2px 0 rgba(15, 23, 42, 0.05);
-  --shadow:        0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg:     0 12px 32px -4px rgba(15, 23, 42, 0.12);
+  --bg: #f6f9f8;
+  --surface: #fff;
+  --surface-alt: #edf3f1;
+  --ink: #0b211c;
+  --ink-2: #344c46;
+  --ink-muted: #526861;
+  --primary: #00775f;
+  --primary-hover: #005c49;
+  --primary-soft: #e2f6ef;
+  --primary-ink: #005846;
+  --accent: #00775f;
+  --accent-soft: #e2f6ef;
+  --warn-bg: #fff8e7;
+  --warn-line: #ebd39a;
+  --warn-ink: #844510;
+  --ok: #00775f;
+  --ok-soft: #e2f6ef;
+  --line: #dae5e1;
+  --line-strong: #bdcec8;
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-serif: "Newsreader Variable", Georgia, serif;
+  --font-mono: var(--font-sans);
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-md: var(--radius);
+  --radius-lg: 16px;
+  --radius-pill: 100px;
+  --shadow-sm: none;
+  --shadow: 0 4px 20px #0b211c08;
+  --shadow-lg: 0 12px 40px #0b211c1c;
 
   /* Thang khoảng cách (4px grid) */
   --s-1: 4px;
@@ -129,7 +111,7 @@ body {
 
 /* QUAN TRỌNG: Không dùng letter-spacing âm cho tiếng Việt để tránh dính dấu */
 h1, h2, h3, h4, h5, h6, .card-title {
-  letter-spacing: 0 !important;
+  letter-spacing: 0;
   line-height: 1.25;
   color: var(--ink);
 }
@@ -141,7 +123,7 @@ h4 { font-size: 15px; font-weight: 600; }
 
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: 0 !important;
+  letter-spacing: 0;
 }
 
 /* Tabular numbers for financial and time metrics */
@@ -157,6 +139,13 @@ h4 { font-size: 15px; font-weight: 600; }
   background-color: var(--bg);
 }
 
+.main-content {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 20px 80px 20px;
+  width: 100%;
+}
+
 .page {
   max-width: 1200px;
   margin: 0 auto;
@@ -164,7 +153,54 @@ h4 { font-size: 15px; font-weight: 600; }
   width: 100%;
 }
 
-/* Layout 2 cột: Lịch trình | Sidebar */
+/* Chế độ Bản đồ 2D Trực quan: Nửa trái 50% cuộn độc lập, nửa phải 50% cố định toàn màn hình */
+@media (min-width: 1025px) {
+  .main-content:has(.plan-result--visual-2d) {
+    max-width: none;
+    width: 50%;
+    margin: 0;
+    padding: 20px 24px 80px 24px;
+  }
+}
+
+.result-view-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.result-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
+}
+
+.result-view-tab:hover {
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.result-view-tab.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
 .layout, .plan-two-column-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
@@ -172,116 +208,44 @@ h4 { font-size: 15px; font-weight: 600; }
   align-items: start;
 }
 
+.layout.layout--visual-2d {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.visual-left-budget {
+  margin-top: var(--s-5);
+}
+
+.visual-left-budget .sidebar {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+.visual-map-pane {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  background: var(--surface);
+}
+
+.visual-map-pane .map2d-card {
+  height: 100%;
+  border-radius: 0;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  border-left: 1px solid var(--line-strong);
+  box-shadow: none;
+}
+
 /* ==========================================================================
    3. Header / Navbar
    ========================================================================== */
 
-.app-header, .navbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: saturate(1.8) blur(12px);
-  -webkit-backdrop-filter: saturate(1.8) blur(12px);
-  border-bottom: 1px solid var(--line);
-  min-height: 64px;
-  padding: 8px 0;
-  display: flex;
-  align-items: center;
-}
-
-.app-header__inner, .navbar-inner {
-  max-width: 1200px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 var(--s-5);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s-3) var(--s-4);
-}
-
-/* Logo monogram: Modern Ocean Blue */
-.navbar-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.brand-monogram, .logo {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--primary);
-  color: #FFFFFF;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 18px;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
-}
-
-.brand-title, .app-title {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--ink);
-  line-height: 1.2;
-}
-
-.brand-subtitle, .app-tagline {
-  font-size: 12px;
-  color: var(--ink-muted);
-  display: block;
-}
-
-.navbar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 12px;
-}
-
-/* Dropdown kịch bản thử nghiệm: Gọn gàng, bo tròn pill */
-.scenario-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  padding: 4px 12px 4px 14px;
-  box-shadow: var(--shadow-sm);
-  transition: border-color var(--t) var(--ease);
-}
-
-.scenario-bar:hover {
-  border-color: var(--line-strong);
-}
-
-.scenario-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-.scenario-select {
-  border: none;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-  outline: none;
-  cursor: pointer;
-  max-width: 320px;
-  font-family: inherit;
-}
-
-/* Mode Switcher Segmented Control in Navbar */
 .mode-toggle-group {
   display: inline-flex;
   align-items: center;
@@ -301,7 +265,7 @@ h4 { font-size: 15px; font-weight: 600; }
   padding: 6px 12px;
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -361,7 +325,7 @@ h4 { font-size: 15px; font-weight: 600; }
   font-weight: 600;
   border-radius: 10px;
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
   text-decoration: none;
   font-family: inherit;
   border: 1px solid transparent;
@@ -381,7 +345,7 @@ h4 { font-size: 15px; font-weight: 600; }
   padding: 0 18px;
   font-weight: 600;
   font-size: 14px;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: none;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -402,7 +366,7 @@ h4 { font-size: 15px; font-weight: 600; }
 .btn-secondary {
   background: transparent;
   color: var(--primary);
-  border: 1px solid #DBEAFE;
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
   min-height: 40px;
   padding: 0 16px;
@@ -517,161 +481,6 @@ h4 { font-size: 15px; font-weight: 600; }
 }
 
 /* ==========================================================================
-   5. Banner "Dữ liệu mẫu (Fixture)"
-   ========================================================================== */
-
-.fixture-note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  background: #F0F9FF;
-  border: 1px dashed #BAE6FD;
-  border-radius: 10px;
-  font-size: 13px;
-  color: #0369A1;
-  margin: var(--s-4) 0;
-}
-
-.fixture-note svg {
-  color: var(--primary);
-  flex: none;
-}
-
-.fixture-note strong {
-  color: #0C4A6E;
-  font-weight: 600;
-}
-
-/* ==========================================================================
-   6. Hero Dossier Banner
-   ========================================================================== */
-
-.hero, .dossier-hero {
-  position: relative;
-  min-height: 260px;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  color: #FFFFFF;
-  display: flex;
-  align-items: flex-end;
-  padding: var(--s-6);
-  box-shadow: var(--shadow);
-  isolation: isolate;
-  margin-bottom: var(--s-5);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.hero__img, .dossier-hero-bg {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 40%;
-  filter: saturate(1.08) brightness(1.02);
-}
-
-/* Scrim / Overlay: Phủ Slate gradient hiện đại ở nửa dưới */
-.hero::after, .dossier-hero-scrim {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(
-    to top,
-    rgba(15, 23, 42, 0.88) 0%,
-    rgba(15, 23, 42, 0.42) 50%,
-    rgba(15, 23, 42, 0) 80%
-  );
-}
-
-.hero__content, .dossier-hero-content {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--s-4);
-  flex-wrap: wrap;
-}
-
-.hero__title, .dossier-hero-title {
-  font-family: var(--font-display);
-  font-size: clamp(28px, 4vw, 44px);
-  font-weight: 700;
-  letter-spacing: 0 !important;
-  line-height: 1.15;
-  margin: 0 0 var(--s-2);
-  color: #FFFFFF;
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
-}
-
-.hero__meta, .dossier-hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.95);
-}
-
-.dossier-hero-meta-dot, .hero__meta > * + *::before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.6);
-  margin-right: 14px;
-  vertical-align: middle;
-}
-
-.hero__badges, .dossier-badges {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* Badge trạng thái kính mờ trên nền ảnh */
-.badge-glass {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  font-weight: 600;
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.badge-glass::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #38BDF8; /* Sky 400 */
-}
-
-.badge-glass--warn {
-  background: rgba(245, 158, 11, 0.28);
-  border-color: rgba(253, 230, 138, 0.65);
-  color: #FEF3C7;
-}
-
-.badge-glass--warn::before {
-  display: none;
-}
-
-/* ==========================================================================
    7. Tóm tắt phương tiện & Tab Ngày (Trip Brief + Day Tabs)
    ========================================================================== */
 
@@ -684,21 +493,6 @@ h4 { font-size: 15px; font-weight: 600; }
   margin-bottom: var(--s-4);
 }
 
-.trip-brief__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--primary-ink);
-  margin-bottom: var(--s-3);
-}
-
-.trip-brief__head h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-}
-
 .trip-brief__modes {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -707,7 +501,7 @@ h4 { font-size: 15px; font-weight: 600; }
 
 .trip-mode-pill {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -730,13 +524,6 @@ h4 { font-size: 15px; font-weight: 600; }
 .trip-mode-pill__title {
   font-size: 13.5px;
   color: var(--ink);
-}
-
-.trip-mode-pill__reason {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: var(--ink-muted);
-  line-height: 1.4;
 }
 
 .trip-brief__notes {
@@ -770,7 +557,7 @@ h4 { font-size: 15px; font-weight: 600; }
   font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
   font-family: inherit;
 }
 
@@ -786,7 +573,7 @@ h4 { font-size: 15px; font-weight: 600; }
   border-color: var(--primary) !important;
   color: #FFFFFF !important;
   font-weight: 600;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+  box-shadow: none;
 }
 
 /* ==========================================================================
@@ -941,19 +728,6 @@ h4 { font-size: 15px; font-weight: 600; }
   font-weight: 600;
 }
 
-/* "Căn cứ: S-GEO" -> mờ nhỏ, hover mới rõ */
-.source {
-  font-style: normal;
-  font-size: 11.5px;
-  letter-spacing: 0.02em;
-  color: var(--ink-muted);
-  opacity: 0.65;
-  transition: opacity var(--t);
-}
-
-.tl-card:hover .source, .timeline-stop-card:hover .source {
-  opacity: 1;
-}
 
 /* Tag loại điểm dừng */
 .tag, .badge {
@@ -1351,100 +1125,6 @@ h4 { font-size: 15px; font-weight: 600; }
   color: #FFFFFF;
 }
 
-/* ==========================================================================
-   11. Modal / Drawer "Sửa điều kiện chuyến đi"
-   ========================================================================== */
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  animation: fadeIn 0.2s ease-out;
-}
-
-.modal-overlay--drawer,
-.modal-overlay:has(> .modal) {
-  align-items: stretch;
-  justify-content: flex-end;
-  padding: 0;
-}
-
-.modal-content {
-  background-color: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 32px;
-  width: 100%;
-  max-width: 540px;
-  box-shadow: var(--shadow-lg);
-}
-
-.modal {
-  width: min(560px, 100%);
-  height: 100%;
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-  box-shadow: var(--shadow-lg);
-  animation: slideIn 0.28s var(--ease);
-}
-
-@keyframes slideIn {
-  from { transform: translateX(24px); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.modal__head {
-  padding: var(--s-5) var(--s-5) var(--s-4);
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
-.modal__head h2 {
-  margin: var(--s-2) 0 4px;
-  font-size: 20px;
-}
-
-.modal__head p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--ink-muted);
-}
-
-.modal__body {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--s-5);
-}
-
-.modal__foot {
-  position: sticky;
-  bottom: 0;
-  padding: var(--s-4) var(--s-5);
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  display: flex;
-  gap: var(--s-3);
-  justify-content: flex-end;
-  box-shadow: 0 -6px 16px rgba(15, 23, 42, 0.05);
-  z-index: 10;
-}
-
 /* Form Styles */
 .form-hero-header {
   margin-bottom: var(--s-5);
@@ -1488,7 +1168,7 @@ h4 { font-size: 15px; font-weight: 600; }
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
   font-family: inherit;
 }
 
@@ -1573,7 +1253,7 @@ h4 { font-size: 15px; font-weight: 600; }
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
   user-select: none;
 }
 
@@ -1603,7 +1283,7 @@ h4 { font-size: 15px; font-weight: 600; }
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
 }
 
 .chip-option:hover {
@@ -1618,7 +1298,7 @@ h4 { font-size: 15px; font-weight: 600; }
   border-color: var(--primary) !important;
   color: #FFFFFF !important;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+  box-shadow: none;
 }
 
 /* Stepper số người */
@@ -1680,7 +1360,7 @@ h4 { font-size: 15px; font-weight: 600; }
   background-color: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
-  transition: all var(--t) var(--ease);
+  transition: background-color var(--t) var(--ease), border-color var(--t) var(--ease);
   user-select: none;
 }
 
@@ -1695,7 +1375,7 @@ h4 { font-size: 15px; font-weight: 600; }
   color: #FFFFFF;
   border-color: var(--primary);
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  box-shadow: none;
 }
 
 /* Card container */
@@ -1727,13 +1407,33 @@ h4 { font-size: 15px; font-weight: 600; }
 
 /* Tablet */
 @media (max-width: 1024px) {
-  .layout, .plan-two-column-grid {
+  .layout, .plan-two-column-grid, .layout.layout--visual-2d {
     grid-template-columns: 1fr;
+  }
+
+  .visual-map-pane {
+    position: static;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    height: 460px;
+    min-height: 440px;
+    max-height: none;
+    z-index: 1;
+  }
+
+  .visual-map-pane .map2d-card {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-sm);
   }
 
   .sidebar, .budget-ledger-card {
     position: static;
     max-height: none;
+    overflow: visible;
   }
 }
 
@@ -1803,23 +1503,6 @@ h4 { font-size: 15px; font-weight: 600; }
 .plan-result {
   --ink-muted: #475569;
   overflow-wrap: anywhere;
-}
-
-.plan-result .hero::after {
-  background: linear-gradient(to top, #0f172aeb, #0f172ab3);
-}
-
-.plan-result .badge-glass {
-  background: #263449;
-}
-
-.plan-result .day-tabs {
-  flex-wrap: wrap;
-  overflow: visible;
-}
-
-.plan-result .day-tab {
-  max-width: 100%;
 }
 
 .citations {
@@ -1901,4 +1584,15 @@ h4 { font-size: 15px; font-weight: 600; }
 .tl-early-tip__btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button, summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 3px solid #00775f; outline-offset: 3px; }
+[hidden] { display: none !important; }
+body { font-variant-numeric: tabular-nums; }
+html { scroll-padding-block-start: 84px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::after, *::before { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

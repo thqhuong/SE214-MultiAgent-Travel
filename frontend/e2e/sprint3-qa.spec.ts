@@ -17,7 +17,7 @@ const exportLabel = /Xuất hồ sơ hành trình/;
 
 test('invalid API origins are rejected before attempting a request', async ({ page }) => {
   await page.route('**://example.invalid/**', (route) => route.abort());
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await expect(page.locator('.backend-status-container')).toContainText('Sẵn sàng (fixture)');
   const result = await page.evaluate(async () => {
     const modulePath = '/src/services/planService.ts';
@@ -63,7 +63,7 @@ test('429 prevents immediate resubmission and honors both retry-delay formats', 
       },
     });
   });
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await page.clock.pauseAt(new Date(Date.now() + 2_000));
   const submit = page.getByRole('button', { name: submitLabel });
   for (const wait of [3, 2]) {
@@ -98,7 +98,7 @@ for (const { status, code, label } of [
         await route.continue();
       }
     });
-    await page.goto(url);
+    await page.goto(new URL("/?view=planner&devtools=1", url).href);
     await page.getByRole('button', { name: submitLabel }).click();
     await expect(page.getByRole('button', { name: exportLabel })).toBeVisible();
     await page.getByRole('button', { name: /Sửa toàn bộ điều kiện/i }).click();
@@ -117,14 +117,14 @@ for (const { status, code, label } of [
 }
 
 test('the backend suggests multiple places and the chosen province is sent back', async ({ page }) => {
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await page.locator('input[placeholder*="Ninh Bình"]').fill('Hòa Bình');
   const ambiguous = page.waitForResponse((response) =>
     response.url().endsWith('/api/v2/plans') && response.status() === 422);
   await page.getByRole('button', { name: submitLabel }).click();
   const failure = await (await ambiguous).json();
   expect(failure.error.code).toBe('LOCATION_AMBIGUOUS');
-  await expect(page.getByRole('radio')).toHaveCount(2);
+  await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(2);
   const confirm = page.getByRole('button', { name: 'Xác nhận chọn' });
   await expect(confirm).toBeDisabled();
   await page.getByRole('radio', { name: /Thành phố Hòa Bình/ }).check();
@@ -139,7 +139,7 @@ test('the backend suggests multiple places and the chosen province is sent back'
 test('renders RAG citation text, attribution and independent result statuses', async ({ page }) => {
   const plan = { ...partialResponse, rag_citations: guideResponse.rag_citations };
   await page.route(plans, (route) => route.fulfill({ json: plan }));
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await page.getByRole('button', { name: submitLabel }).click();
   const badges = page.locator('.hero__badges');
   await expect(badges).toContainText('Chưa xác minh (Unverified)');
@@ -147,7 +147,10 @@ test('renders RAG citation text, attribution and independent result statuses', a
   const citations = page.getByRole('region', { name: 'Trích dẫn hướng dẫn du lịch' });
   for (const citation of plan.rag_citations) {
     await expect(citations.getByRole('heading', { name: citation.title })).toBeVisible();
-    await expect(citations).toContainText(citation.excerpt);
+    const excerpt = citations.getByText(citation.excerpt, {exact: true});
+    await expect(excerpt).toBeHidden();
+    await citations.getByRole('button', { name: 'Mở rộng ' + citation.title }).click();
+    await expect(excerpt).toBeVisible();
     await expect(citations).toContainText(citation.license);
     await expect(citations.getByRole('link', { name: `Nguồn của ${citation.title}` }))
       .toHaveAttribute('href', citation.source_url);
@@ -156,7 +159,7 @@ test('renders RAG citation text, attribution and independent result statuses', a
 
 test('renders an infeasible result with the empty RAG state', async ({ page }) => {
   await page.route(plans, (route) => route.fulfill({ json: infeasibleResponse }));
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await page.getByRole('button', { name: submitLabel }).click();
   await expect(page.locator('.hero__badges')).toContainText('Không khả thi (Infeasible)');
   await expect(page.getByRole('region', { name: 'Trích dẫn hướng dẫn du lịch' }))
@@ -166,7 +169,7 @@ test('renders an infeasible result with the empty RAG state', async ({ page }) =
 test('a delayed backend shows a truthful and cancellable cold-start message', async ({ page }) => {
   let releaseResponse!: () => void;
   const responseReady = new Promise<void>((resolve) => { releaseResponse = resolve; });
-  await page.goto(url);
+  await page.goto(new URL("/?view=planner&devtools=1", url).href);
   await page.route(plans, async (route) => {
     await responseReady;
     await route.fulfill({ json: guideResponse });

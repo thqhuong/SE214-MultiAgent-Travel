@@ -86,8 +86,8 @@ class TransportInputV2(ApiModel):
 
 
 class TripConstraintsV2(ApiModel):
-    day_start: TimeText = "08:00"
-    day_end: TimeText = "18:00"
+    day_start: TimeText = "07:00"
+    day_end: TimeText = "21:00"
     max_daily_travel_minutes: Annotated[int, Field(strict=True, ge=30, le=720)] = 240
     transfer_buffer_minutes: Annotated[int, Field(strict=True, ge=0, le=60)] = 15
     min_break_minutes_per_day: Annotated[int, Field(strict=True, ge=0, le=180)] = 60
@@ -134,7 +134,41 @@ class PriceAssumptions(ApiModel):
     stay_per_room_night_vnd: UserPrice | None = None
 
 
+class SavedVisit(ApiModel):
+    poi_id: Annotated[str, StringConstraints(min_length=1, max_length=180)]
+    visit_minutes: Annotated[int, Field(strict=True, ge=1, le=720)]
+    purpose: Literal["visit", "meal", "cafe", "evening"]
+    meal_slot: Literal["breakfast", "lunch", "dinner"] | None = None
+
+
+class ExtraActivity(ApiModel):
+    baseline: list[Annotated[list[SavedVisit], Field(min_length=1, max_length=12)]] = Field(
+        min_length=1, max_length=5
+    )
+    day: Annotated[int, Field(strict=True, ge=1, le=5)]
+    kind: Literal["visit", "cafe", "evening"]
+
+
 class PlanRequestV2(ApiModel):
+    interpret_with_gemini: bool = Field(default=False, strict=True, exclude=True)
+    extra_activity: ExtraActivity | None = Field(default=None, exclude_if=lambda x: x is None)
+    preference_note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = Field(
+        default=None, repr=False, exclude=True
+    )
+
+    @field_validator("preference_note")
+    @classmethod
+    def validate_preference_note(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        _reject_contact_details(value, "preference_note")
+        if _PHONE_NUMBER.search(value) or re.search(
+            r"(?:https?://|www\.|\b(?:số nhà|địa chỉ|dia chi|so nha)\s*:?\s*\d)", value, re.IGNORECASE
+        ):
+            raise ValueError("use public places and travel preferences only")
+        return value
+
+    pace: Literal["relaxed", "balanced", "intensive"] = "balanced"
     origin: PlaceQueryV2
     destination: PlaceQueryV2
     trip_type: Literal["round_trip", "one_way"] = "round_trip"
@@ -163,6 +197,10 @@ class PlanRequestV2(ApiModel):
 
     @model_validator(mode="after")
     def validate_interests(self):
+        if self.extra_activity and (
+            self.extra_activity.day > self.days or len(self.extra_activity.baseline) != self.days
+        ):
+            raise ValueError("extra activity must fit the requested days")
         if len(self.interests) != len(set(self.interests)):
             raise ValueError("interests must not repeat")
         return self
@@ -219,6 +257,10 @@ class ProviderStatus(ApiModel):
 
 
 class CapabilitiesResponse(ApiModel):
+    supports_gemini_preferences: bool = False
+    supports_extra_activity: bool = False
+    supports_pace: bool = False
+    supports_preference_note: bool = False
     status: Literal["ok"] = "ok"
     data_mode: DataMode
     checked_at: datetime
@@ -251,6 +293,12 @@ class TransportSelection(ApiModel):
 
 
 class Stop(ApiModel):
+    purpose: Literal["visit", "meal", "cafe", "evening"] | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    meal_slot: Literal["breakfast", "lunch", "dinner"] | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
     stop_id: str
     kind: Literal["origin_anchor", "destination_anchor", "stay_area_anchor", "poi", "break"]
     place_id: str | None = None
@@ -274,6 +322,9 @@ class Leg(ApiModel):
     scope: Literal["intercity", "local"]
     mode: ConcreteMode
     route_support: Literal["supported", "unavailable"]
+    route_polyline: str | None = Field(
+        default=None, max_length=500_000, exclude_if=lambda path: path is None
+    )
     distance_meters: NonNegativeInt | None = None
     duration_minutes_range: MinuteRange | None = None
     buffer_minutes: NonNegativeInt
@@ -290,6 +341,10 @@ class Leg(ApiModel):
 
 
 class ItineraryDayV2(ApiModel):
+    available_extras: list[Literal["visit", "cafe", "evening"]] = Field(
+        default_factory=list, exclude_if=lambda x: not x
+    )
+    free_time_reason: str | None = Field(default=None, exclude_if=lambda x: x is None)
     day_number: Annotated[int, Field(strict=True, ge=1, le=5)]
     date: Date | None = None
     stops: list[Stop]
@@ -412,6 +467,7 @@ class ResourceUsage(ApiModel):
 
 
 class PlanResponseV2(ApiModel):
+    pace: Literal["relaxed", "balanced", "intensive"] | None = Field(default=None, exclude_if=lambda x: x is None)
     request_id: str
     generated_at: datetime
     timezone: Literal["Asia/Ho_Chi_Minh"] = "Asia/Ho_Chi_Minh"

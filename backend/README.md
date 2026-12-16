@@ -1,5 +1,7 @@
 # Backend spike P1 (chỉ để tích hợp và kiểm thử)
 
+**SCRUM-52 · API v2 hiện hành trên PR #41.** Xem [cách chạy live, dự phòng và kiểm thử](../docs/planning/figma-52/README.md). Backend dùng Gemini, ORS, RAG và có thể trả đường đi của từng chặng qua `route_polyline`. Những mô tả về spike dưới đây lưu lại giai đoạn trước.
+
 Backend gồm FastAPI, Pydantic và graph hữu hạn `Coordinator → POI → Planning → Budget`. API v0 bám [`api-contract-v0.md`](../docs/architecture/api-contract-v0.md). **Chưa tích hợp HeiGIT, Gemini, RAG, tuyến đường, giá thực hoặc vòng lập lại kế hoạch khi vượt ngân sách.** Planning hiện chưa dùng sở thích/khung giờ để xếp lịch; kết quả fixture chỉ minh họa luồng tích hợp, không chứng minh lịch trình thỏa các ràng buộc này. Graph P1 chạy đúng một lượt (4 node), nên giới hạn tối đa 2 lượt của contract chưa được sử dụng. Vì thế cấu hình mặc định `production/live` cho `/api/v1/plans` và `/api/v1/places/search` trả `503 PROVIDER_UNAVAILABLE`; `/healthz` vẫn trả `200` vì chỉ kiểm tiến trình.
 
 ## Ranh giới với thiết kế đích v1

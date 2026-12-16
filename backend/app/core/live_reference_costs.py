@@ -4,8 +4,8 @@ Provides conservative estimate ranges (`evidence_level="estimate"`,
 `provenance_mode="catalog"`, source `S-VN-REF-PRICE`) for stay, food, and
 transport when running with live geospatial adapters (OrsCatalog) that do not
 supply market prices. User-provided `price_assumptions` always take precedence.
-Activity ticket prices remain `None` (`unavailable`) when the POI provider has
-no ticket evidence — unknown costs are never converted to 0 VND.
+Tickets use a reference range, with sourced exceptions for free entry.
+Optional cafe stops use a separate conservative allowance.
 """
 
 from __future__ import annotations
@@ -162,6 +162,15 @@ class LiveReferenceCostCatalog:
 
     def activity_price(self, poi_id: str, place_id: str) -> PriceQuote | None:
         """Return conservative Vietnam reference ticket estimate so live budgets remain complete."""
+        if poi_id == "VN-GUIDE:pho-co-hoa-lu":
+            return PriceQuote(
+                unit="person_visit",
+                unit_price_range_vnd=MoneyRange(lower=0, upper=0),
+                evidence_level="estimate",
+                source_ids=("S-HOA-LU-ENTRY",),
+                assumption_id="A-HOA-LU-ENTRY",
+                assumption_text="Dạo phố cổ miễn phí theo Sở Du lịch Ninh Bình. Không gồm vé thuyền, mua sắm hay dịch vụ.",
+            )
         del poi_id, place_id
         return PriceQuote(
             unit="person_visit",
@@ -173,6 +182,20 @@ class LiveReferenceCostCatalog:
                 "Ước tính tham khảo vé tham quan điểm du lịch nội địa Việt Nam "
                 "(0–50.000đ/người-lượt); xác minh giá niêm yết tại cổng."
             ),
+        )
+
+    def cafe_price(self, place_id: str, servings: int) -> PriceQuote:
+        # Reserve the full reference food allowance per extra refreshment.
+        allowance = self.food_price(place_id).unit_price_range_vnd
+        return PriceQuote(
+            unit="group_trip",
+            unit_price_range_vnd=MoneyRange(
+                lower=allowance.lower * servings, upper=allowance.upper * servings
+            ),
+            evidence_level="estimate",
+            source_ids=(SOURCE_VN_REF_PRICE,),
+            assumption_id="A-CAFE-ALLOWANCE",
+            assumption_text=f"Dự phòng {servings} phần ăn nhẹ và nước theo định mức bữa phổ thông, ngoài bữa chính.",
         )
 
     def other_price(self, place_id: str) -> PriceQuote | None:
@@ -188,9 +211,20 @@ class LiveReferenceCostCatalog:
         )
 
     def sources(self, source_ids: set[str]) -> list[SourceRefV2]:
+        refs = []
+        if "S-HOA-LU-ENTRY" in source_ids:
+            refs.append(SourceRefV2(
+                id="S-HOA-LU-ENTRY",
+                provider="Sở Du lịch Ninh Bình",
+                kind="price",
+                retrieved_at=self._retrieved_at,
+                url="https://sodulich.ninhbinh.gov.vn/vi/tin-tuc-su-kien/pho-co-hoa-lu-1436.html",
+                attribution="Phố cổ Hoa Lư · giá vào cửa tham khảo, cần kiểm tra lại trước chuyến đi.",
+                provenance_mode="catalog",
+            ))
         if SOURCE_VN_REF_PRICE not in source_ids:
-            return []
-        return [
+            return refs
+        return refs + [
             SourceRefV2(
                 id=SOURCE_VN_REF_PRICE,
                 provider="vietroute-reference-catalog",

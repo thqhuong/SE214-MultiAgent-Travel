@@ -10,6 +10,7 @@ from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
 from app.config import Settings
 from app.core.catalog_v2 import FixtureCatalog
 from app.main import create_app
+from app.models.contracts_v2 import PlanRequestV2
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "v2"
 
@@ -37,6 +38,17 @@ def all_ids(plan: dict) -> tuple[set[str], set[str], set[str]]:
     assumptions = {item["assumption_id"] for item in plan["assumptions"]}
     stops = {stop["stop_id"] for day in plan["days"] for stop in day["stops"]}
     return sources, assumptions, stops
+
+
+def test_day_window_defaults_only_fill_missing_times():
+    request = plan_body()
+    del request["constraints"]
+    window = PlanRequestV2.model_validate(request).constraints
+    assert (window.day_start, window.day_end) == ("07:00", "21:00")
+    window = PlanRequestV2.model_validate(plan_body(constraints={"day_start": "08:30"})).constraints
+    assert (window.day_start, window.day_end) == ("08:30", "21:00")
+    window = PlanRequestV2.model_validate(plan_body(constraints={"day_end": "17:30"})).constraints
+    assert (window.day_start, window.day_end) == ("07:00", "17:30")
 
 
 def test_capabilities_are_labelled_and_never_claim_missing_modes(client):
@@ -307,3 +319,20 @@ def test_api_v2_rag_citations_and_abstention(client):
     ha_res = client.post("/api/v2/plans", json=ha_body)
     assert ha_res.status_code == 200
     assert ha_res.json()["rag_citations"] == []
+
+
+@pytest.mark.parametrize("note", ["x" * 301, "mail@demo.test", "Gọi 090-123-4567", "https://a.test", "Số nhà 23"])
+def test_preference_note_rejects_contacts_links_and_overflow(client, note):
+    response = client.post("/api/v2/plans", json=plan_body(preference_note=note))
+    assert response.status_code == 422
+    assert "preference_note" in response.text
+    assert note not in response.text
+
+
+def test_note_is_optional_and_not_serialized_or_logged(client):
+    assert client.get("/api/v2/capabilities").json()["supports_preference_note"]
+    body = plan_body()
+    assert PlanRequestV2.model_validate(body | {"preference_note": "   "}).preference_note is None
+    model = PlanRequestV2.model_validate(body | {"preference_note": "  PRIVATE_CANARY  "})
+    assert model.preference_note == "PRIVATE_CANARY"
+    assert "PRIVATE_CANARY" not in model.model_dump_json() + repr(model)

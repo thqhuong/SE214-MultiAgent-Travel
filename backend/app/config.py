@@ -17,6 +17,8 @@ class Settings:
     ors_base_url: str = "https://api.heigit.org"
     gemini_api_key: str | None = field(default=None, repr=False)
     gemini_model: str = DEFAULT_RUNTIME_GEMINI_MODEL
+    enable_preference_interpreter: bool = False
+    enable_trip_matrix: bool = False
     provider_timeout_seconds: float = 35.0
 
     def __post_init__(self) -> None:
@@ -43,5 +45,7 @@ class Settings:
             ors_base_url=os.getenv("SE214_ORS_BASE_URL") or "https://api.heigit.org",
             gemini_api_key=os.getenv("SE214_GEMINI_API_KEY") or None,
             gemini_model=os.getenv("SE214_GEMINI_MODEL") or DEFAULT_RUNTIME_GEMINI_MODEL,
+            enable_preference_interpreter=os.getenv("SE214_PREFERENCE_INTERPRETER") == "1",
+            enable_trip_matrix=os.getenv("SE214_TRIP_MATRIX") == "1",
             provider_timeout_seconds=float(os.getenv("SE214_PROVIDER_TIMEOUT_SECONDS") or 35),
         )

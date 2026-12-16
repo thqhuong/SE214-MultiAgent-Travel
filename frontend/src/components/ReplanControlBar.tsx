@@ -5,6 +5,7 @@ import { Wallet, CalendarDays, Users } from 'lucide-react';
 
 interface ReplanControlBarProps {
   currentRequest: PlanRequest;
+  retrySeconds: number;
   isRecalculating: boolean;
   onApplyReplan: (updatedRequest: PlanRequest) => void;
   onOpenDrawer?: () => void;
@@ -13,6 +14,7 @@ interface ReplanControlBarProps {
 
 export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
   currentRequest,
+  retrySeconds,
   isRecalculating,
   onApplyReplan,
   onOpenDrawer,
@@ -52,7 +54,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
   return (
     <div style={{ marginBottom: '20px' }}>
       {validationError && (
-        <div
+        <div role="alert"
           style={{
             backgroundColor: 'var(--color-infeasible-bg)',
             border: '1px solid var(--color-infeasible-border)',
@@ -69,7 +71,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
 
       {/* Quick Refinement Bar */}
       <div className="quickbar">
-        <span className="quickbar__title">Tinh chỉnh nhanh:</span>
+        <span role="status" className="quickbar__title">{isRecalculating ? 'Đang tính lại…' : retrySeconds ? 'Thử lại sau ' + retrySeconds + ' giây' : 'Tinh chỉnh nhanh'}</span>
 
         <div className="quickbar__fields">
           <label className="field-inline">
@@ -81,7 +83,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               style={{ width: '110px' }}
               value={budgetVnd}
               onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
-              disabled={isRecalculating}
+              disabled={isRecalculating || retrySeconds > 0}
             />
             <span style={{ fontWeight: 600, color: 'var(--ink-muted)' }}>₫</span>
           </label>
@@ -95,7 +97,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               max={5}
               value={days}
               onChange={(e) => setDays(parseInt(e.target.value) || 1)}
-              disabled={isRecalculating}
+              disabled={isRecalculating || retrySeconds > 0}
             />
           </label>
 
@@ -108,7 +110,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               max={10}
               value={travelers}
               onChange={(e) => setTravelers(parseInt(e.target.value) || 1)}
-              disabled={isRecalculating}
+              disabled={isRecalculating || retrySeconds > 0}
             />
           </label>
 
@@ -116,7 +118,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
             type="button"
             className="btn-primary"
             onClick={handleApply}
-            disabled={isRecalculating}
+            disabled={isRecalculating || retrySeconds > 0}
           >
             {isRecalculating ? 'Đang tính toán...' : 'Áp dụng nhanh'}
           </button>
@@ -126,9 +128,9 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               type="button"
               className="btn-secondary"
               onClick={onOpenDrawer}
-              disabled={isRecalculating}
+              disabled={isRecalculating || retrySeconds > 0}
             >
-              Sửa toàn bộ điều kiện &rarr;
+              Sửa toàn bộ điều kiện
             </button>
           )}
           {isRecalculating && onCancelReplan && (

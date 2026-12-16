@@ -46,6 +46,14 @@ from app.models.contracts_v2 import (
 )
 
 MAX_POIS_PER_DAY = 3
+PACE_TARGETS = {"relaxed": (2, 3), "balanced": (3, 4), "intensive": (4, 5)}
+ACTIVITY_WINDOWS = {
+    "breakfast": (420, 540),
+    "lunch": (690, 810),
+    "cafe": (870, 1020),
+    "dinner": (1050, 1170),
+    "evening": (1080, 1260),
+}
 DEFAULT_POI_VISIT_RANGE = MinuteRange(lower=30, upper=120)
 MINUTES_PER_DAY = 24 * 60
 _OPENING_HOURS_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
@@ -106,6 +114,7 @@ class TimelineScheduleResult:
     violations: list[Violation] = field(default_factory=list)
     unknowns: list[UnknownRequirement] = field(default_factory=list)
     explanations: list[Explanation] = field(default_factory=list)
+    preferred_extras: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -116,6 +125,8 @@ class PlannedPoiSpec:
     catalog_poi: CatalogPoi | None = None
     visit_minutes: int | None = None
     opening_hours: str | None = None
+    purpose: str | None = None
+    meal_slot: str | None = None
 
 
 @dataclass(frozen=True)
@@ -288,7 +299,9 @@ def rank_and_lock_pois(
 ) -> tuple[list[CatalogPoi], dict[str, MinuteRange]]:
     """Rank POIs by user interest match and lock each POI's visit_minutes_range."""
     interest_set = set(interests)
-    ranked = sorted(pois, key=lambda poi: -len(interest_set & set(poi.categories)))
+    ranked = sorted(
+        pois, key=lambda poi: (-poi.preference_score, -len(interest_set & set(poi.categories)))
+    )
     if max_candidates is not None:
         ranked = ranked[:max_candidates]
     registry: dict[str, MinuteRange] = {}
@@ -766,6 +779,7 @@ class _ScheduleContext:
         return leg | {
             "route_support": "supported",
             "distance_meters": route.distance_meters,
+            "route_polyline": route.route_polyline,
             "duration": route.duration_minutes.model_dump(),
             "source_ids": list(route.source_ids),
         }
@@ -790,8 +804,11 @@ class _ScheduleContext:
         stop = self._poi_stop(stop_id, spec.catalog_poi)
         if spec.visit_minutes is not None:
             stop["visit_minutes"] = max(0, spec.visit_minutes)
-        if spec.opening_hours is not None:
+        if spec.opening_hours is not None and self.catalog.data_mode != "live":
             stop["opening_hours"] = spec.opening_hours
+        if self.catalog.data_mode == "live":
+            stop["purpose"] = spec.purpose or "visit"
+            stop["meal_slot"] = spec.meal_slot
         return stop
 
     def _day_stops_from_specs(
@@ -820,10 +837,15 @@ class _ScheduleContext:
         else:
             break_after_index = 0
 
-        for index, spec in enumerate(day_specs):
-            add(self._poi_stop_from_spec, spec)
-            if index == break_after_index and self.request.constraints.min_break_minutes_per_day > 0:
-                add(self._break_stop, stops[-1])
+        # Initial model proposals have no purpose yet. They still need the same
+        # bounded opening wait as enriched visits, before independent validation.
+        if is_live and day_specs:
+            self._time_activities(day, stops, day_specs, break_after_index)
+        else:
+            for index, spec in enumerate(day_specs):
+                add(self._poi_stop_from_spec, spec)
+                if index == break_after_index and self.request.constraints.min_break_minutes_per_day > 0:
+                    add(self._break_stop, stops[-1])
 
         if day < total_days:
             add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkin")
@@ -836,6 +858,65 @@ class _ScheduleContext:
         else:
             add(self._anchor, "destination_anchor", self.destination, role="same_place_end")
         return stops
+
+    def _time_activities(
+        self, day: int, stops: list[dict], specs: list[PlannedPoiSpec], break_after: int
+    ) -> None:
+        """Insert explicit rest at the preceding location. Routes reuse the directed cache."""
+        start = to_minutes(self.request.constraints.day_start)
+        _, _, clock, _, _, _ = self._simulate_day_stops(day, stops, start)
+        minimum = self.request.constraints.min_break_minutes_per_day
+        rest_after = next(
+            (i for i, s in enumerate(specs) if s.meal_slot == "lunch"),
+            min(break_after, len(specs) - 1),
+        )
+
+        def rest(minutes: int, label: str) -> None:
+            nonlocal clock, minimum
+            if minutes <= 0:
+                return
+            previous = stops[-1]
+            if previous["kind"] == "break":
+                previous["visit_minutes"] += minutes
+            else:
+                stops.append({
+                    "kind": "break",
+                    "stop_id": f"D{day}-S{len(stops)+1}",
+                    "name": label,
+                    "location_ref_stop_id": previous["stop_id"],
+                    "visit_minutes": minutes,
+                    "_coordinates": previous.get("coordinates"),
+                    "_location": previous["_location"],
+                })
+            minimum = max(0, minimum - minutes)
+            if clock is not None:
+                clock += minutes
+
+        for i, spec in enumerate(specs):
+            stop = self._poi_stop_from_spec("pending", spec)
+            leg = self._leg("preview", stops[-1], stop)
+            if clock is not None and leg["duration"] is not None:
+                travel = leg["duration"]["upper"] + leg["buffer_minutes"]
+                slot = spec.meal_slot or spec.purpose
+                earliest = ACTIVITY_WINDOWS.get(slot, (0, 0))[0]
+                opening = parse_opening_hours(stop.get("opening_hours"))
+                if opening:
+                    earliest = max(earliest, opening[0])
+                wait = earliest - clock - travel
+                if 0 < wait <= 90:
+                    rest(wait, "Nghỉ tại chỗ trước chặng tiếp theo")
+                elif 90 < wait <= 150 and slot == "dinner":
+                    rest(wait, "Tự do tại chỗ trước bữa tối · chưa có điểm dừng phù hợp")
+                clock += travel + stop["visit_minutes"]
+            else:
+                clock = None
+            stop["stop_id"] = f"D{day}-S{len(stops)+1}"
+            stops.append(stop)
+            if i == rest_after:
+                label = "Nghỉ tại chỗ sau bữa trưa" if spec.meal_slot == "lunch" else "Nghỉ tại chỗ"
+                if not any(s.meal_slot == "lunch" for s in specs) and clock is not None and 645 <= clock <= 810:
+                    label = "Nghỉ và tự chọn bữa trưa tại khu vực này"
+                rest(minimum, label)
 
     def _simulate_day_stops(
         self, day: int, stops: list[dict], day_start: int
@@ -1034,7 +1115,9 @@ class _ScheduleContext:
         # Reorder candidates: keep highest interest match first, tie-break by shorter visit duration
         ordered = sorted(
             initial_pois,
-            key=lambda p: (-len(interests & set(p.categories)), p.visit_minutes_range.lower),
+            key=lambda p: (
+                -p.preference_score, -len(interests & set(p.categories)), p.visit_minutes_range.lower
+            ),
         )
 
         # Try progressively smaller subsets from ordered list down to 1 POI
@@ -1309,7 +1392,8 @@ class _ScheduleContext:
                 regular.append(poi)
 
         # Cross-province Day 1 arrives mid-morning: cap to 2 POIs (never early-closing morning sights).
-        day1_cap = 2
+        # Reserve one sight per later day when a repair keeps only one per day.
+        day1_cap = min(2, self.max_pois_per_day, max(1, len(self.ranked_pois) - days + 1))
         day1_pois = regular[:day1_cap]
         remaining = morning_only + regular[day1_cap:]
         if not day1_pois and remaining:
@@ -1777,6 +1861,34 @@ class TimelineValidator:
                                         ),
                                     )
                                 )
+
+            meals = [s.meal_slot for s in day.stops if s.purpose == "meal"]
+            if (None in meals or len(set(meals)) != len(meals)
+                    or len(meals) > request.cost_preferences.meals_per_person_per_day):
+                violations.append(Violation(
+                    code="INVALID_MEAL_COUNT", affected_refs=[f"D{day.day_number}"],
+                    observed={"slots": meals},
+                    limit={"max": request.cost_preferences.meals_per_person_per_day},
+                    message="Bữa chính bị trùng hoặc vượt số bữa đã dự toán.",
+                ))
+            for stop in day.stops:
+                slot = stop.meal_slot or stop.purpose
+                if stop.meal_slot and stop.purpose != "meal":
+                    violations.append(Violation(
+                        code="INVALID_MEAL_SLOT", affected_refs=[stop.stop_id],
+                        observed={"purpose": stop.purpose}, limit={"purpose": "meal"},
+                        message="Chỉ bữa chính được gắn khung giờ ăn.",
+                    ))
+                if slot in ACTIVITY_WINDOWS:
+                    start, end = ACTIVITY_WINDOWS[slot]
+                    if (stop.kind != "poi" or not parse_opening_hours(stop.opening_hours)
+                            or not stop.arrival_time or not stop.departure_time
+                            or to_minutes(stop.arrival_time) < start or to_minutes(stop.departure_time) > end):
+                        violations.append(Violation(
+                            code="ACTIVITY_OUTSIDE_WINDOW", affected_refs=[stop.stop_id],
+                            observed={"slot": slot}, limit={"start": start, "end": end},
+                            message="Hoạt động thiếu giờ mở cửa hoặc nằm ngoài khung giờ phù hợp.",
+                        ))
 
             # Check break references and minimum daily break
             has_pois = any(s.kind == "poi" for s in day.stops)

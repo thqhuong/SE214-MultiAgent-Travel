@@ -16,6 +16,7 @@ import re
 from datetime import UTC, datetime
 
 from app.adapters.http import ProviderHttp, json_body
+from app.adapters.trip_matrix import draw_days, load_pairs
 from app.core.budget import current_budget
 from app.core.catalog_v2 import (
     INTERCITY_MODES,
@@ -24,7 +25,7 @@ from app.core.catalog_v2 import (
     RouteEstimate,
     normalize,
 )
-from app.core.errors import LocationNeedsClarification
+from app.core.errors import ApiError, LocationNeedsClarification
 from app.core.vn_regional_pois import regional_highlights_for
 from app.core.vn_transport_hubs import has_vietnamese_diacritics
 from app.models.contracts_v2 import (
@@ -252,7 +253,7 @@ _PRIMARY_VN_TOURIST_PROVINCE = {
     "quynhon": "binhdinh",
     "haiphong": "haiphong",
 }
-_JUNK_TOKENS = frozenset({"club", "lounge", "karaoke", "plaza", "pub", "bar"})
+_JUNK_TOKENS = frozenset({"club", "lounge", "karaoke", "plaza", "pub", "bar", "gym", "fitness"})
 _FAMOUS_BRIDGES = frozenset(
     {
         "cau rong",
@@ -397,10 +398,12 @@ class OrsCatalog:
         *,
         base_url: str = DEFAULT_BASE_URL,
         enable_regional_highlights: bool = False,
+        enable_trip_matrix: bool = False,
     ) -> None:
         self.http = http
         self.base_url = base_url.rstrip("/")
         self.enable_regional_highlights = enable_regional_highlights
+        self.enable_trip_matrix = enable_trip_matrix
 
     # --- capabilities ---
 
@@ -451,7 +454,20 @@ class OrsCatalog:
         return ordered
 
     def search(self, query: str, *, limit: int) -> list[ResolvedPlaceV2]:
-        return self._geocode(query, limit)
+        places = self._geocode(query, limit)
+        plain = normalize(query)
+        budget = current_budget()
+        if (
+            places
+            and plain != query.casefold()
+            and budget.search_calls < budget.limits.search_calls
+            and not any(_loose(p.name) == _loose(query) for p in places)
+        ):
+            # Some Pelias localities are indexed only under accent-free spellings.
+            extra = self._geocode(plain, GEO_SIZE)
+            matches = [p for p in extra if _loose(p.name) == _loose(query)]
+            return (matches + places)[:limit]
+        return places
 
     def resolve(self, query: PlaceQueryV2, *, field: str) -> ResolvedPlaceV2:
         text = f"{query.query}, {query.province}" if query.province else query.query
@@ -461,6 +477,23 @@ class OrsCatalog:
         if query.province:
             province = _loose(query.province)
             exact = [p for p in exact if _loose(p.province) == province]
+        budget = current_budget()
+        plain = normalize(query.query)
+        # Pelias can return only the province for a qualified locality query.
+        # Reserve a search for POIs and never accept a fuzzy result from the retry.
+        if (
+            not exact
+            and plain != text.casefold()
+            and budget.search_calls + 1 < budget.limits.search_calls
+        ):
+            alternate = self._geocode(plain, GEO_SIZE)
+            matches = [p for p in alternate if _loose(p.name) == needle]
+            if matches:
+                places = matches
+                exact = [
+                    p for p in matches
+                    if not query.province or _loose(p.province) == _loose(query.province)
+                ]
         if len(exact) == 1:
             return exact[0]
         if self.enable_regional_highlights and not query.province and len(exact) > 1:
@@ -487,6 +520,63 @@ class OrsCatalog:
         center = self._coordinates(place_id)
         if center is None:
             return []
+        pois = self._nearby(center)
+        if not self.enable_regional_highlights:
+            return pois
+        merged = self._merge_with_regional_highlights(place_id, pois)
+        budget = current_budget()
+        if (
+            sum(p.dining == "meal" and bool(p.opening_hours) for p in merged) < 2
+            and budget.search_calls < budget.limits.search_calls
+            and budget.remaining_seconds() > 40
+        ):
+            cluster = next((p for p in merged if not p.dining and p.coordinates != center), None)
+            if cluster:
+                try:
+                    more = self._nearby(cluster.coordinates)
+                except ApiError:
+                    return merged
+                merged = self._merge_with_regional_highlights(place_id, [*pois, *more])
+        return merged
+
+    def discover(self, place_id: str, days: int) -> list[CatalogPoi]:
+        """Use geographically distinct clusters only for longer live requests."""
+        if days < 3 or not self.enable_trip_matrix or not self.enable_regional_highlights:
+            return self.list_pois(place_id)
+        budget = current_budget()
+        place = budget.cache.get(("place", place_id))
+        if not place or not place.coordinates:
+            return []
+        centers = [place.coordinates]
+        results = self._nearby(place.coordinates)
+        merged = self._merge_with_regional_highlights(place_id, results, extended=True)
+        candidates = [p.coordinates for p in merged if not p.dining and p.coordinates]
+        while (len(centers) < min(3, days) and budget.search_calls < budget.limits.search_calls
+               and budget.remaining_seconds() > 40 and candidates):
+            def separation(point):
+                return min(math.dist(point, c) for c in centers)
+
+            point = max(candidates, key=separation)
+            if separation(point) < 0.025:
+                break
+            centers.append(point)
+            try:
+                results.extend(self._nearby(point))
+            except ApiError:
+                break
+        return self._merge_with_regional_highlights(place_id, results, extended=True)
+
+    def prime_matrix(self, center, mode, ranked, dining) -> None:
+        if self.enable_trip_matrix and mode in PROFILES:
+            stops = [*ranked[:26], *[p for p in dining if p.opening_hours][:21]]
+            locations = list(dict.fromkeys([center, *(p.coordinates for p in stops if p.coordinates)]))
+            load_pairs(self.http, self.base_url, PROFILES[mode], locations, SOURCE_ROUTE)
+
+    def draw_accepted_days(self, days) -> None:
+        if self.enable_trip_matrix:
+            draw_days(self.http, self.base_url, days)
+
+    def _nearby(self, center: tuple[float, float]) -> list[CatalogPoi]:
         response = self.http.request(
             "search",
             "POST",
@@ -505,7 +595,7 @@ class OrsCatalog:
         collections = body if isinstance(body, list) else [body]
         filtered: list[tuple[tuple[int, int, int, int, int], CatalogPoi]] = []
         fallback: list[CatalogPoi] = []
-        seen: set[str] = set()
+        seen: set[tuple[str, float, float]] = set()
         for idx, feature in enumerate(
             f for col in collections if isinstance(col, dict) for f in col.get("features", [])
         ):
@@ -513,11 +603,12 @@ class OrsCatalog:
             if not poi:
                 continue
             norm_name = normalize(poi.name)
-            if norm_name in seen:
+            identity = (norm_name, *(round(x, 3) for x in poi.coordinates))
+            if identity in seen:
                 continue
-            seen.add(norm_name)
+            seen.add(identity)
             fallback.append(poi)
-            if _is_low_quality_poi_name(poi.name):
+            if not poi.dining and _is_low_quality_poi_name(poi.name):
                 continue
             props = feature.get("properties", {})
             cat_names = {
@@ -535,19 +626,18 @@ class OrsCatalog:
             has_hours = 0 if poi.opening_hours else 1
             filtered.append(((is_sustenance_only, is_priority, diacritic_rank, has_hours, idx), poi))
         ors_pois = [poi for _, poi in sorted(filtered, key=lambda item: item[0])] if filtered else fallback
-        if not self.enable_regional_highlights:
-            return ors_pois
-        return self._merge_with_regional_highlights(place_id, ors_pois)
+        return ors_pois
 
     def _merge_with_regional_highlights(
-        self, place_id: str, ors_pois: list[CatalogPoi]
+        self, place_id: str, ors_pois: list[CatalogPoi], *, extended: bool = False
     ) -> list[CatalogPoi]:
         place = current_budget().cache.get(("place", place_id))
         if place is None:
             return ors_pois
-        regional = regional_highlights_for(place.name, place.province)
-        sightseeing_ors = [p for p in ors_pois if p.categories != ("food",)]
-        base_ors = sightseeing_ors if len(sightseeing_ors) + len(regional) >= 4 else ors_pois
+        regional = (regional_highlights_for(place.name, place.province, extended=True)
+                    if extended else regional_highlights_for(place.name, place.province))
+        dining = [p for p in ors_pois if p.dining or p.categories == ("food",)]
+        base_ors = [p for p in ors_pois if p not in dining]
         if len(regional) >= 4:
             base_ors = [
                 p
@@ -556,17 +646,19 @@ class OrsCatalog:
                 and not normalize(p.name).startswith(("tuong ", "tuong dai ", "cong vien "))
                 and normalize(p.name) != "to quoc ghi cong"
             ]
-        if not regional:
-            return base_ors
         merged: list[CatalogPoi] = []
-        seen_names: set[str] = set()
+        seen_ids: set[str] = set()
         # Prioritize curated iconic regional highlights ahead of supplementary live ORS POIs
-        for pool in (regional, base_ors):
+        for pool in (regional, base_ors, dining):
             for poi in pool:
                 key = normalize(poi.name)
-                if key in seen_names:
+                if poi.poi_id in seen_ids or any(
+                    normalize(p.name) == key
+                    and max(abs(a-b) for a,b in zip(p.coordinates, poi.coordinates)) < 0.002
+                    for p in merged
+                ):
                     continue
-                seen_names.add(key)
+                seen_ids.add(poi.poi_id)
                 merged.append(poi)
         return merged
 
@@ -586,6 +678,28 @@ class OrsCatalog:
         }
         if cat_names & {"park", "garden", "viewpoint"}:
             cat_set.add("nature")
+        if cat_names & {"sauna", "fitness_centre", "gym", "pitch", "swimming_pool",
+                        "parking", "nightclub", "karaoke_box", "sports_centre", "massage"}:
+            return None
+        dining = None
+        raw_hours = tags.get("opening_hours")
+        if "food" in cat_set:
+            norm = normalize(name)
+            if (norm.isdigit() or "karaoke" in norm or len(norm) < 3
+                    or norm in {"pho", "cafe", "banh mi", "restaurant", "ca phe"}
+                    or "bat dong san" in norm):
+                return None
+            if "cafe" in cat_names or norm.startswith(("cafe ", "coffee ", "ca phe ")):
+                dining = "cafe"
+            elif cat_names & {"restaurant", "fast_food", "food_court"}:
+                dining = "meal"
+            elif cat_names:
+                return None
+            # A partial weekly schedule is not evidence of daily availability.
+            if raw_hours and not re.fullmatch(
+                r"(?:Mo-Su +)?[0-9]{1,2}:[0-9]{2} *- *[0-9]{1,2}:[0-9]{2}|24/7", raw_hours.strip()
+            ):
+                raw_hours = None
         categories = tuple(sorted(cat_set))
         return CatalogPoi(
             poi_id=f"ORS-POI:{props.get('osm_type', 'n')}{props.get('osm_id', name)}",
@@ -595,7 +709,8 @@ class OrsCatalog:
             visit_minutes_range=POLICY_VISIT_RANGE,
             source_ids=(SOURCE_POI,),
             visit_minutes_note=POLICY_VISIT_NOTE,
-            opening_hours=_parse_osm_opening_hours(tags.get("opening_hours")),
+            opening_hours=_parse_osm_opening_hours(raw_hours),
+            dining=dining,
         )
 
     def _route(self, start: tuple[float, float], end: tuple[float, float], mode: str):
@@ -620,12 +735,18 @@ class OrsCatalog:
             summary = routes[0].get("summary", {}) if routes else {}
             if "duration" in summary and "distance" in summary:
                 seconds = float(summary["duration"])
+                # Reuse the encoded geometry from this directed, request-scoped estimate.
+                # A malformed optional path must never invalidate time and cost evidence.
+                path = routes[0].get("geometry")
+                if not isinstance(path, str) or not 4 <= len(path) <= 500_000:
+                    path = None
                 estimate = RouteEstimate(
                     distance_meters=round(float(summary["distance"])),
                     duration_minutes=MinuteRange(
                         lower=math.floor(seconds / 60), upper=math.ceil(seconds / 60)
                     ),
                     source_ids=(SOURCE_ROUTE,),
+                    route_polyline=path,
                 )
         cache[key] = estimate
         return estimate
@@ -645,7 +766,8 @@ class OrsCatalog:
         self, start: tuple[float, float], end: tuple[float, float], mode: str
     ) -> RouteEstimate | None:
         """Route a concrete coordinate pair using OpenRouteService directions."""
-        return self._route(start, end, mode)
+        pair = current_budget().cache.get(("matrix", PROFILES.get(mode), start, end))
+        return pair or self._route(start, end, mode)
 
     def sources(self, source_ids: set[str]) -> list[SourceRefV2]:
         kinds = {SOURCE_GEO: "geocoding", SOURCE_POI: "poi", SOURCE_ROUTE: "route"}

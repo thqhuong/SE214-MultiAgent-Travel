@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg } from '../types/plan';
+import { buildDayMapTimeline } from '../utils/itineraryClock';
+import { activityLabel, dayTotals, paceOptions } from '../utils/activities';
+import React, { useId, useMemo, useState } from 'react';
+import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
+import { ItineraryMap2D, type MapSelection } from './ItineraryMap2D';
 import {
-  Info,
   Clock,
   Bike,
   Car,
@@ -10,12 +12,53 @@ import {
   Plane,
   Footprints,
   Navigation,
-  CheckCircle2,
-  CircleAlert,
+  CalendarDays,
+  ChevronDown,
+  Landmark,
+  MapPin,
+  Utensils,
+  Armchair,
+  Wallet,
+  BookOpen,
   ChevronRight,
   Download,
   TriangleAlert,
+  Map as MapIcon,
+  List,
+  Check,
+  Sparkles,
 } from 'lucide-react';
+
+const COST_LABELS: Record<string, string> = {
+  'C-OUT': 'Di chuyển chiều đi',
+  'C-RETURN': 'Di chuyển chiều về',
+  'C-LOCAL': 'Di chuyển tại điểm đến',
+  'C-STAY': 'Lưu trú',
+  'C-FOOD': 'Ăn uống',
+  'C-ACTIVITY': 'Vé tham quan và trải nghiệm',
+  'C-OTHER': 'Chi phí khác',
+};
+
+const COST_CATEGORY_LABELS: Record<CostItem['category'], string> = {
+  transport: 'Di chuyển',
+  stay: 'Lưu trú',
+  food: 'Ăn uống',
+  activity: 'Tham quan và trải nghiệm',
+  other: 'Chi phí khác',
+};
+
+const COST_UNITS: Record<string, { quantity: string; price: string }> = {
+  group_leg: { quantity: 'chặng', price: 'chặng (cả nhóm)' },
+  person_leg: { quantity: 'chặng tính theo người', price: 'người mỗi chặng' },
+  group_trip: { quantity: 'chuyến', price: 'chuyến (cả nhóm)' },
+  room_night: { quantity: 'đêm phòng', price: 'đêm phòng' },
+  person_meal: { quantity: 'bữa ăn', price: 'bữa mỗi người' },
+  person_visit: { quantity: 'lượt tham quan', price: 'lượt mỗi người' },
+};
+
+function costLabel(id: string, item?: CostItem): string {
+  return COST_LABELS[id] || item?.name || (item && COST_CATEGORY_LABELS[item.category]) || 'Khoản chi phí';
+}
 
 const MODE_LABELS_VI: Record<string, string> = {
   car: 'Ô tô',
@@ -338,8 +381,10 @@ const findingGuidance: Record<string, string | undefined> = {
 };
 
 interface PlanResultViewProps {
+  initialDay?: number;
   plan: PlanResponse;
   request: PlanRequest;
+  controls: React.ReactNode;
   onEditCriteria: () => void;
   onExport: () => void;
   onQuickReplan?: (updated: PlanRequest) => void;
@@ -347,12 +392,59 @@ interface PlanResultViewProps {
   isRetainedPreviousPlan?: boolean;
 }
 
+function ResultDetails({ label, heading, summary, children }: {
+  label: string;
+  heading: React.ReactNode;
+  summary?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const panelId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const action = expanded ? 'Thu gọn' : 'Mở rộng';
+
+  return (
+    <>
+      <div className="result-details__head">
+        {heading}
+        {children && (
+          <button
+            type="button"
+            className="result-details__toggle"
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            aria-label={`${action} ${label}`}
+            title={`${action} ${label}`}
+            onClick={() => setExpanded(open => !open)}
+          >
+            <ChevronDown size={20} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {summary}
+      {children && <div id={panelId} hidden={!expanded} className="result-details__body">{children}</div>}
+    </>
+  );
+}
+
+function wishLineKind(text: string): 'confirmed' | 'gemini' | 'caveat' | 'preference' {
+  if (/^Đã (?:xếp|bỏ qua)\b/i.test(text)) return 'confirmed';
+  if (/^Gemini đã phân tích\b/i.test(text)) return 'gemini';
+  if (/^(?:Chưa |Lịch vẫn có |Một số điều kiện|Gemini chưa |Ghi chú có nội dung)/i.test(text)) {
+    return 'caveat';
+  }
+  return 'preference';
+}
+
+const timeIcons = { travel: Car, visits: Landmark, food: Utensils, rest: Armchair };
+
 export const PlanResultView: React.FC<PlanResultViewProps> = ({
   plan,
   request,
+  controls,
   onEditCriteria,
   onExport,
   onQuickReplan,
+  initialDay,
   isRecalculating = false,
   isRetainedPreviousPlan = false,
 }) => {
@@ -360,9 +452,27 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
     ...(plan.validation?.violations ?? []),
     ...(plan.validation?.unknowns ?? []),
   ];
-  const defaultDay = plan.days?.[0]?.day_number ?? 1;
+  const defaultDay = initialDay ?? plan.days?.[0]?.day_number ?? 1;
   const [activeDayNumber, setActiveDayNumber] = useState<number>(defaultDay);
+  const [viewMode, setViewMode] = useState<'visual2d' | 'list'>('visual2d');
   const [showSourcesDetails, setShowSourcesDetails] = useState<boolean>(false);
+  const [mapSelection, setMapSelection] = useState<MapSelection>(null);
+  const mapPane = React.useRef<HTMLElement>(null);
+  const [mapActiveStopId, setMapActiveStopId] = useState<string | null>(null);
+
+  const selectTimelineItem = (item: MapSelection) => {
+    setMapSelection(item);
+    if (window.matchMedia('(max-width: 1024px)').matches) {
+      mapPane.current?.scrollIntoView({ block: 'nearest' });
+    }
+  };
+
+  const handleSelectDay = (dayNum: number) => {
+    if (dayNum === activeDayNumber) return;
+    setActiveDayNumber(dayNum);
+    setMapSelection(null);
+    setMapActiveStopId(null);
+  };
 
   const activeDay = plan.days?.find((d) => d.day_number === activeDayNumber) || plan.days?.[0];
 
@@ -390,189 +500,475 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
   );
   const sameProvince = plan.resolved_locations?.relation === 'same_province';
   const isLiveMode = plan.data_mode === 'live';
-  const projectedDay = computeProjectedDayTimeline(activeDay, plan, request);
+  const usedFallback = isLiveMode && plan.warnings?.some(warning =>
+    ['MODEL_UNAVAILABLE', 'LLM_OUTPUT_INVALID_FALLBACK', 'LLM_FALLBACK_BEST_SAFE'].includes(warning.code));
+  const projectedDay = useMemo(
+    () => computeProjectedDayTimeline(activeDay, plan, request),
+    [activeDay, plan, request]
+  );
 
-  const feasibilityBadgeLabel = isLiveMode
-    ? plan.feasibility === 'feasible'
-      ? 'Lịch trình khả thi'
-      : plan.feasibility === 'infeasible'
-      ? 'Cần điều chỉnh'
-      : 'Khung giờ tham khảo'
-    : plan.feasibility === 'feasible'
-    ? 'Khả thi (Feasible)'
-    : plan.feasibility === 'infeasible'
-    ? 'Không khả thi (Infeasible)'
-    : 'Chưa xác minh (Unverified)';
+  const qa = new URLSearchParams(location.search).get('devtools') === '1';
+  const feasibilityBadgeLabel = {
+    feasible: 'Khả thi', infeasible: 'Không khả thi', unverified: 'Chưa xác minh',
+  }[plan.feasibility];
+  const statusBadgeLabel = {
+    complete: 'Dữ liệu đầy đủ', partial: 'Dữ liệu thiếu một phần', no_data: 'Chưa có dữ liệu',
+  }[plan.status];
+  const qaLabel = (value: string) => qa ? ' (' + value[0].toUpperCase() + value.slice(1) + ')' : '';
+  const hasMap = viewMode === 'visual2d' && !!activeDay;
+  const mapTimeline = useMemo(
+    () => hasMap ? buildDayMapTimeline(
+      activeDay, plan, projectedDay.stopClocks, projectedDay.legClocks, request.constraints.day_start
+    ) : null,
+    [hasMap, activeDay, plan, projectedDay, request.constraints.day_start]
+  );
+  const isNinhBinh = /ninh bình/i.test(destName);
 
-  const selectedIntercity = plan.transport?.intercity?.selected_mode;
-  const statusBadgeLabel = isLiveMode
-    ? plan.status === 'complete'
-      ? 'Thông tin đầy đủ'
-      : plan.status === 'partial'
-      ? selectedIntercity === 'motorbike'
-        ? 'Ước tính giờ tự lái'
-        : selectedIntercity === 'coach'
-        ? 'Cần xác nhận giờ xe khách'
-        : selectedIntercity === 'train'
-        ? 'Cần xác nhận giờ tàu hỏa'
-        : selectedIntercity === 'flight'
-        ? 'Cần xác nhận giờ bay'
-        : 'Cần xác nhận giờ thực tế'
-      : 'Chưa tìm thấy điểm phù hợp'
-    : plan.status === 'complete'
-    ? 'Dữ liệu đầy đủ (Complete)'
-    : plan.status === 'partial'
-    ? 'Dữ liệu thiếu một phần (Partial)'
-    : 'Không tìm thấy dữ liệu';
+  const preferenceResult = plan.explanations?.find(note => note.explanation_id === 'E-PREFERENCES');
+  const wishDetails = (plan.explanations ?? []).filter(note => note.explanation_id.startsWith('E-WISH-'));
+  const usedGeminiWish = wishDetails.some(line => line.text.startsWith('Gemini đã phân tích'));
+  const [freeDays, setFreeDays] = useState<number[]>([]);
+  const tripNotes = (plan.explanations ?? []).filter(note => note !== preferenceResult && !wishDetails.includes(note) && (
+    !note.explanation_id.startsWith('E-RAG-') ||
+    !note.citation_ids?.some(id => plan.rag_citations?.some(c => c.citation_id === id))
+  ));
+  const mealCount = plan.days.flatMap(d => d.stops).filter(s => s.purpose === 'meal').length;
+  const budgetSummary = (
+    <>
+      <p className="sidebar__sub">
+        Định mức {request.travelers} người &middot; {request.days} ngày
+        {plan.pace && <> · {paceOptions.find(p => p.value === plan.pace)?.label}</>}
+      </p>
 
-  return (
-    <div className="plan-result" aria-busy={isRecalculating}>
-      {/* 5. Banner Dữ liệu mẫu (Fixture) */}
-      {plan.data_mode === 'fixture' && (
-        <aside className="fixture-note">
-          <Info size={16} />
-          <span>
-            <strong>Dữ liệu mẫu (Fixture):</strong> Lịch trình dùng bộ dữ liệu mẫu dành cho phát triển và kiểm thử.
-          </span>
-        </aside>
-      )}
+      <section className="total">
+        <div className="total__head">
+          <span className="total__label">Dự toán chi phí</span>
+          {plan.budget?.within_budget === false ? (
+            <span className="chip chip--danger">Vượt ngân sách</span>
+          ) : plan.budget?.within_budget === true ? (
+            <span className="chip chip--ok">Trong ngân sách</span>
+          ) : (
+            <span className="chip chip--warn">Chưa đủ dữ liệu</span>
+          )}
+        </div>
 
-      {/* 6. Destination Dossier Hero Banner */}
-      <section className="hero">
-        <img
-          src="/images/ninh_binh_hero.jpg"
-          alt=""
-          className="hero__img"
-          onError={(e) => {
-            (e.target as HTMLElement).style.display = 'none';
-          }}
-        />
+        <div className="total__value money">
+          {formatRange(plan.budget?.total_range_vnd)}
+        </div>
 
-        <div className="hero__content">
-          <div>
-            <h1 className="hero__title" style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}>
-              {originName} &rarr; {destName}
-            </h1>
-            <div className="hero__meta">
-              <span>{plan.days?.length || request.days} Ngày Hành Trình</span>
-              <span>{request.travelers} Người</span>
-              <span>Ngân sách {formatVnd(request.budget_vnd)}</span>
-              <span>{request.trip_type === 'round_trip' ? 'Khứ hồi' : 'Một chiều'}</span>
-            </div>
-          </div>
-
-          <div className="hero__badges">
-            <span className="badge-glass">
-              {isLiveMode ? 'Dữ liệu trực tiếp' : 'Dữ liệu mẫu (Fixture)'}
-            </span>
-            {isRetainedPreviousPlan && (
-              <span className="badge-glass badge-glass--warn" title="Lượt tính mới bị lỗi nên hệ thống giữ nguyên kết quả trước đó">
-                <TriangleAlert size={13} />
-                Kết quả lượt tính trước đó
-              </span>
-            )}
-            <span className="badge-glass">{feasibilityBadgeLabel}</span>
-            <span className="badge-glass">{statusBadgeLabel}</span>
-          </div>
+        <div className="total__note">
+          <span>Ngân sách nhóm: <strong>{formatVnd(request.budget_vnd)}</strong></span>
+          {!plan.budget?.total_range_vnd && plan.budget?.items.some(item => item.amount_range_vnd != null) && (
+            <span>Tạm tính các khoản đã biết: {formatRange(plan.budget.known_subtotal_range_vnd)}</span>
+          )}
         </div>
       </section>
 
-      {/* Main Grid: Timeline on Left (1fr), Budget Dossier on Right (380px) */}
-      <div className="layout">
-        {/* LEFT COLUMN: Trip Overview, Day Selector & Timeline */}
-        <section style={{ minWidth: 0 }}>
-          {/* Tóm tắt phương tiện, điểm đón/trả & hướng dẫn lịch trình */}
-          <article className="trip-brief" aria-label="Phương tiện và hướng dẫn hành trình">
-            <div className="trip-brief__head">
-              <Navigation size={16} />
-              <h2>Phương tiện, điểm đón/trả &amp; khung giờ dự kiến</h2>
-            </div>
+      {/* Over-budget detailed alert box */}
+      {plan.budget?.within_budget === false && (
+        <div
+          style={{
+            marginTop: '12px',
+            padding: '10px 14px',
+            borderRadius: 'var(--radius-sm)',
+            background: '#FEF2F2',
+            border: '1px solid #FECACA',
+            color: '#991B1B',
+            fontSize: '13px',
+          }}
+        >
+          {plan.budget.total_range_vnd
+            ? 'Mức dự toán cao nhất là ' + formatVnd(plan.budget.total_range_vnd.upper)
+            : 'Riêng những khoản đã biết có giá từ ' + formatVnd(plan.budget.known_subtotal_range_vnd?.lower)}
+          , vượt ngân sách {formatVnd(request.budget_vnd)}. Hãy xem lại số ngày hoặc các khoản dự tính.
+        </div>
+      )}
 
-            <div className="trip-brief__modes">
-              {!sameProvince && (
-                <div className="trip-mode-pill">
-                  <span className="trip-mode-pill__icon">
-                    {renderModeIcon(plan.transport?.intercity?.selected_mode || 'car')}
-                  </span>
-                  <div>
-                    <div className="trip-mode-pill__title">
-                      Di chuyển liên tỉnh: <strong>{intercityLabel}</strong>
+      {/* Missing cost items alert box (Single unified warning area) */}
+      {plan.budget?.items.length > 0 && plan.budget.missing_cost_ids.length > 0 && (
+        <div className="alert-missing">
+          <strong>
+            <TriangleAlert size={15} />
+            Còn thiếu {plan.budget.missing_cost_ids.length} khoản chi phí bắt buộc:
+          </strong>
+          <ul>
+            {plan.budget.missing_cost_ids.map((id) => {
+              const missingItem = plan.budget?.items?.find((it) => it.cost_id === id);
+              return (
+                <li key={id}>
+                  {costLabel(id, missingItem)}: <em>Chưa có giá niêm yết</em>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+
+  const budgetLedgerCard = (
+    <div className="sidebar" id="ledger" tabIndex={-1}>
+      <ResultDetails
+        label="chi tiết chi phí"
+        heading={<h2 className="sidebar__title"><Wallet size={19} aria-hidden="true" />Bản kê chi phí toàn nhóm</h2>}
+        summary={budgetSummary}
+      >
+        {(mealCount > 0 || plan.budget?.items?.length > 0) && <>
+          {mealCount > 0 && <p className="meal-ledger">
+            Đã chọn quán cho {mealCount} bữa. Dự toán gồm {plan.budget.quantity_basis.person_meals} suất ăn cho cả nhóm.
+            {plan.days.some(d => d.stops.some(s => s.purpose === 'cafe')) && ' Cà phê được tính riêng ở chi phí khác.'}
+          </p>}
+          <div className="cost-list">
+            {plan.budget?.items?.map((item) => {
+              const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
+              const isNotApplicable = item.evidence_level === 'not_applicable';
+              const unit = COST_UNITS[item.unit];
+              const unitLabel = unit?.quantity ?? item.unit;
+              const quantityLabel = item.quantity != null && (unit || !/^\d/.test(unitLabel))
+                ? `${item.quantity.toLocaleString('vi-VN')} ${unitLabel}`
+                : unitLabel;
+
+              return (
+                <div key={item.cost_id} className="cost-row">
+                  <div style={{ minWidth: 0, flex: 1, paddingRight: '8px' }}>
+                    <div
+                      className="cost-row__name"
+                      style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
+                    >
+                      {costLabel(item.cost_id, item)}
                     </div>
-                    {plan.transport?.intercity?.reason && (
-                      <p className="trip-mode-pill__reason">{plan.transport.intercity.reason}</p>
+                    <span className="cost-row__sub">
+                      {quantityLabel}
+                      {unit && item.unit_price_range_vnd && !isUnavailable && !isNotApplicable && (
+                        <> · {formatRange(item.unit_price_range_vnd)}/{unit.price}</>
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="cost-row__price">
+                    {isUnavailable ? (
+                      <span className="chip--muted">
+                        Chưa có dữ liệu
+                      </span>
+                    ) : isNotApplicable ? (
+                      <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
+                        Không áp dụng (0đ)
+                      </span>
+                    ) : (
+                      formatRange(item.amount_range_vnd)
                     )}
                   </div>
                 </div>
-              )}
-
-              <div className="trip-mode-pill">
-                <span className="trip-mode-pill__icon">
-                  {renderModeIcon(plan.transport?.local?.selected_mode || 'car')}
-                </span>
-                <div>
-                  <div className="trip-mode-pill__title">
-                    Di chuyển tại {destName}: <strong>{localLabel}</strong>
-                  </div>
-                  {plan.transport?.local?.reason && (
-                    <p className="trip-mode-pill__reason">{plan.transport.local.reason}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {plan.explanations && plan.explanations.length > 0 && (
-              <ul className="trip-brief__notes">
-                {plan.explanations.map((exp) => (
-                  <li key={exp.explanation_id}>{exp.text}</li>
-                ))}
-              </ul>
-            )}
-          </article>
-
-          {/* 7. Day Tabs Navigation */}
-          <div className="day-tabs" role="group" aria-label="Chọn ngày trong lịch trình">
-            {plan.days?.map((day) => {
-              const title = getDayTitle(
-                day.day_number,
-                totalDays,
-                request.trip_type,
-                originName,
-                destName,
-                day.theme
-              );
-              return (
-                <button
-                  key={day.day_number}
-                  type="button"
-                  aria-pressed={activeDay?.day_number === day.day_number}
-                  className={`day-tab ${activeDay?.day_number === day.day_number ? 'is-active' : ''}`}
-                  onClick={() => setActiveDayNumber(day.day_number)}
-                >
-                  Ngày {day.day_number}
-                  {` · ${title}`}
-                </button>
               );
             })}
           </div>
+        </>}
+      </ResultDetails>
+
+      {(!!plan.warnings?.length || findings.length > 0) && (
+        <div className="validator">
+          <h3>Lưu ý cho chuyến đi</h3>
+          {plan.warnings?.length > 0 && <ul className="finding-list">
+            {plan.warnings.map((item, i) => <li key={i}>{item.message}</li>)}
+          </ul>}
+          {findings.length > 0 && (
+            <ul className="finding-list">
+              {findings.map((finding, index) => (
+                <li key={`${finding.code}-${index}`}>
+                  <strong>{finding.message}</strong>
+                  <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {/* Toggle Sources & Assumptions Details */}
+      <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
+        <button
+          type="button"
+          className="validator__toggle"
+          aria-expanded={showSourcesDetails}
+          onClick={() => setShowSourcesDetails(!showSourcesDetails)}
+        >
+          <ChevronRight
+            size={15}
+            style={{
+              transform: showSourcesDetails ? 'rotate(90deg)' : 'none',
+              transition: 'transform var(--t)',
+            }}
+          />
+          <span>{showSourcesDetails ? 'Thu gọn căn cứ & giả định' : 'Xem căn cứ nguồn & giả định'}</span>
+        </button>
+
+        {showSourcesDetails && (
+          <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
+            {plan.assumptions && plan.assumptions.length > 0 && (
+              <div style={{ marginBottom: '8px' }}>
+                <strong style={{ color: 'var(--ink)' }}>Giả định tính toán:</strong>
+                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                  {plan.assumptions.map((a) => (
+                    <li key={a.assumption_id} style={{ marginTop: '2px' }}>
+                      {a.text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {plan.sources && plan.sources.length > 0 && (
+              <div>
+                <strong style={{ color: 'var(--ink)' }}>Nguồn tham chiếu:</strong>
+                <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                  {plan.sources.map((s) => (
+                    <li key={s.id} style={{ marginTop: '2px' }}>
+                      {s.url && /^https?:\/\//i.test(s.url)
+                        ? <a href={s.url}>{s.attribution || s.provider}</a>
+                        : s.attribution || s.provider}
+                      {s.source_updated_at && ' · Cập nhật ' + new Date(s.source_updated_at).toLocaleDateString('vi-VN')}
+                      {s.retrieved_at && ' · Truy vấn ' + new Date(s.retrieved_at).toLocaleDateString('vi-VN')}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Export Action */}
+      <button className="btn-export" onClick={onExport} type="button">
+        <Download size={16} />
+        <span>Xuất hồ sơ hành trình (JSON)</span>
+      </button>
+    </div>
+  );
+
+  return (
+    <div
+      className={`plan-result ${hasMap ? 'plan-result--visual-2d' : ''}`}
+      aria-busy={isRecalculating}
+    >
+      <section className="route-header">
+        {isNinhBinh && <img src="/images/ninh_binh_hero.jpg" alt="" />}
+        <div>
+          <p>{request.trip_type === 'round_trip' ? 'Khứ hồi' : 'Một chiều'} · {request.days} ngày · {request.travelers} người</p>
+          <h1>{originName} → {destName}</h1>
+          <div className="hero__badges">
+            <span>{isLiveMode ? 'Dữ liệu trực tiếp' : 'Dữ liệu mẫu'}</span>
+            {usedFallback && <span role="status">Lịch dự phòng · Kiểm tra cảnh báo</span>}
+            <span>{feasibilityBadgeLabel}{qaLabel(plan.feasibility)}</span>
+            <span>{statusBadgeLabel}{qaLabel(plan.status)}</span>
+            {isRetainedPreviousPlan && <strong>Kết quả lượt tính trước đó</strong>}
+          </div>
+        </div>
+        <a href="#ledger" onClick={e => {
+          e.preventDefault();
+          document.getElementById('ledger')?.scrollIntoView({block: 'start'});
+          document.getElementById('ledger')?.focus({preventScroll: true});
+        }}>
+          <span>{plan.budget.total_range_vnd ? 'Dự toán cả nhóm' : 'Chưa đủ giá'} ↓</span>
+          <strong>{formatRange(plan.budget.total_range_vnd)}</strong>
+          <span>Ngân sách {formatVnd(request.budget_vnd)}</span>
+        </a>
+      </section>
+      {controls}
+      {preferenceResult && (wishDetails.length ? (
+        <details className="preference-summary wish-result">
+          <summary>
+            <span>
+              <strong className="wish-result__title">
+                {usedGeminiWish && <Sparkles size={15} className="wish-result__sparkle" aria-hidden="true" />}
+                Theo ghi chú của bạn
+              </strong>
+              {preferenceResult.text}
+            </span>
+            <ChevronDown aria-hidden="true" size={20} />
+          </summary>
+          <ul className="wish-result__list">
+            {wishDetails.map(line => {
+              const kind = wishLineKind(line.text);
+              return (
+                <li key={line.explanation_id} className={`wish-result__item wish-result__item--${kind}`}>
+                  {kind === 'confirmed' ? (
+                    <Check size={15} className="wish-result__icon wish-result__icon--ok" aria-hidden="true" />
+                  ) : kind === 'gemini' ? (
+                    <Sparkles size={14} className="wish-result__icon wish-result__icon--gemini" aria-hidden="true" />
+                  ) : kind === 'caveat' ? (
+                    <TriangleAlert size={14} className="wish-result__icon wish-result__icon--note" aria-hidden="true" />
+                  ) : (
+                    <span className="wish-result__dot" aria-hidden="true" />
+                  )}
+                  <span>{line.text}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <button type="button" className="wish-edit" onClick={onEditCriteria} disabled={isRecalculating}>
+            Sửa mong muốn
+          </button>
+        </details>
+      ) : (
+        <p className="preference-summary"><strong>Theo ghi chú của bạn</strong> {preferenceResult.text}</p>
+      ))}
+      {activeDay && <div className="result-navigation">
+        <div className="days-switch" role="group" aria-label="Chọn ngày trong lịch trình">
+          {plan.days.map(day => (
+            <button key={day.day_number} type="button" aria-pressed={activeDay.day_number === day.day_number}
+              className="day-tab" onClick={() => handleSelectDay(day.day_number)}>
+              <CalendarDays size={17} aria-hidden="true" />
+              Ngày {day.day_number}
+            </button>
+          ))}
+        </div>
+        <div className="result-view-switcher" role="tablist" aria-label="Chế độ hiển thị lịch trình"
+          onKeyDown={event => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const tabs = event.currentTarget.querySelectorAll('button');
+            const target = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : hasMap ? 1 : 0;
+            tabs[target].focus();
+            tabs[target].click();
+          }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'visual2d'}
+            tabIndex={hasMap ? 0 : -1}
+            data-testid="view-mode-visual2d"
+            className={`result-view-tab ${viewMode === 'visual2d' ? 'is-active' : ''}`}
+            onClick={() => setViewMode('visual2d')}
+          >
+            <MapIcon size={15} aria-hidden="true" />
+            Bản đồ 2D
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'list'}
+            tabIndex={hasMap ? -1 : 0}
+            data-testid="view-mode-list"
+            onClick={() => {
+              setMapSelection(null);
+              setMapActiveStopId(null);
+              setViewMode('list');
+            }}
+            className={`result-view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
+          >
+            <List size={15} aria-hidden="true" />
+            Danh sách
+          </button>
+        </div>
+      </div>}
+      {/* Main Grid: 50/50 trong chế độ Bản đồ 2D, hoặc (1fr | 380px) trong chế độ Danh sách */}
+      <div className={`layout ${hasMap ? 'layout--visual-2d' : ''}`}>
+        {/* The map follows the summary on small screens and stays beside the timeline on desktop. */}
+        <section style={{ minWidth: 0 }}>
+          {activeDay && <article className="trip-brief" aria-label="Phương tiện và hướng dẫn hành trình">
+            <ResultDetails
+              label="chi tiết hành trình"
+              heading={<h2><Navigation size={18} aria-hidden="true" />Phương tiện, điểm đón/trả &amp; khung giờ dự kiến</h2>}
+              summary={
+                <div className="trip-brief__modes">
+                  {!sameProvince && (
+                    <div className="trip-mode-pill">
+                      <span className="trip-mode-pill__icon">
+                        {renderModeIcon(plan.transport?.intercity?.selected_mode || 'car')}
+                      </span>
+                      <div className="trip-mode-pill__title">
+                        Di chuyển liên tỉnh: <strong>{intercityLabel}</strong>
+                      </div>
+                    </div>
+                  )}
+                  <div className="trip-mode-pill">
+                    <span className="trip-mode-pill__icon">
+                      {renderModeIcon(plan.transport?.local?.selected_mode || 'car')}
+                    </span>
+                    <div className="trip-mode-pill__title">
+                      Di chuyển tại {destName}: <strong>{localLabel}</strong>
+                    </div>
+                  </div>
+                </div>
+              }
+            >
+              {tripNotes.length > 0 && (
+                <ul className="trip-brief__notes">
+                  {tripNotes.map(note => <li key={note.explanation_id}>{note.text}</li>)}
+                </ul>
+              )}
+            </ResultDetails>
+          </article>}
 
           {activeDay && (
             <div>
-              <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--ink)', wordBreak: 'break-word' }}>
-                  Lịch trình Ngày {activeDay.day_number}:{' '}
-                  {getDayTitle(
-                    activeDay.day_number,
-                    totalDays,
-                    request.trip_type,
-                    originName,
-                    destName,
-                    activeDay.theme
+              <section className="day-summary" aria-labelledby="day-heading">
+                <div className="day-summary__head">
+                  <h2 id="day-heading">
+                    Ngày {activeDay.day_number} ·{' '}
+                    {getDayTitle(
+                      activeDay.day_number,
+                      totalDays,
+                      request.trip_type,
+                      originName,
+                      destName,
+                      activeDay.theme
+                    )}
+                  </h2>
+                  <span><MapPin size={16} aria-hidden="true" />{activeDay.stops.length} điểm dừng chân</span>
+                </div>
+                <dl className="day-totals" aria-label="Phân bổ thời gian trong ngày">
+                  {dayTotals(activeDay).map(({ key, label, value }) => {
+                    const Icon = timeIcons[key];
+                    return (
+                      <div key={key} className={`day-total day-total--${key}`}>
+                        <dt title={key === 'travel' ? 'Gồm thời gian dự phòng mỗi chặng' : undefined}>
+                          <Icon size={17} aria-hidden="true" />{label}
+                        </dt>
+                        <dd>{value}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              </section>
+              {activeDay.free_time_reason && (
+                <div className="free-time">
+                  {freeDays.includes(activeDay.day_number) ? 'Bạn đã chọn giữ thời gian tự do.' : activeDay.free_time_reason}
+                  {!!activeDay.available_extras?.length && onQuickReplan && (
+                    <div className="wish-options" aria-label="Điều chỉnh thời gian tự do" role="group">
+                      {!freeDays.includes(activeDay.day_number) && activeDay.available_extras.map(kind => (
+                        <button key={kind} type="button" disabled={isRecalculating} onClick={() => onQuickReplan({
+                          ...request, extra_activity: {
+                            day: activeDay.day_number, kind,
+                            baseline: plan.days.map(day => day.stops.flatMap(stop => stop.poi_id ? [{
+                              poi_id: stop.poi_id, visit_minutes: stop.visit_minutes,
+                              purpose: stop.purpose ?? 'visit', meal_slot: stop.meal_slot,
+                            }] : [])),
+                          },
+                        })}>
+                          {{ visit: 'Thêm điểm tham quan', cafe: 'Thêm cà phê', evening: 'Thêm hoạt động tối' }[kind]}
+                        </button>
+                      ))}
+                      <button type="button" className="wish-edit" disabled={isRecalculating} onClick={() =>
+                        setFreeDays(prev => prev.includes(activeDay.day_number)
+                          ? prev.filter(n => n !== activeDay.day_number) : [...prev, activeDay.day_number])}>
+                        {freeDays.includes(activeDay.day_number) ? 'Xem lại gợi ý' : 'Giữ thời gian tự do'}
+                      </button>
+                    </div>
                   )}
-                </h2>
-                <span style={{ fontSize: '13px', color: 'var(--ink-muted)' }}>
-                  {activeDay.stops?.length || 0} điểm dừng chân
-                </span>
-              </div>
+                </div>
+              )}
+
+              {mapTimeline && (
+                <aside ref={mapPane} className="visual-map-pane" style={{ minWidth: 0 }}>
+                  <ItineraryMap2D
+                    dayTimeline={mapTimeline}
+                    request={request}
+                    selection={mapSelection}
+                    onSelect={setMapSelection}
+                    onActiveStopChange={setMapActiveStopId}
+                  />
+                </aside>
+              )}
 
               {/* 8. Timeline Sequence (3 Columns: Time | Rail + Dot | Card) */}
               <ol className="timeline">
@@ -580,7 +976,9 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                   const connectingLeg = activeDay.legs?.find((l) => l.from_stop_id === stop.stop_id);
                   const isLastStop = idx === (activeDay.stops?.length || 0) - 1;
                   const stopType =
-                    stop.kind === 'origin_anchor'
+                    stop.purpose === 'meal' || stop.purpose === 'cafe' ? 'food'
+                      : stop.purpose === 'evening' ? 'evening'
+                      : stop.kind === 'origin_anchor'
                       ? 'depart'
                       : stop.kind === 'break'
                       ? 'food'
@@ -633,9 +1031,23 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                       connectingLeg.buffer_minutes === 0
                   );
 
+                  const isStopHighlighted = hasMap && (mapSelection
+                    ? mapSelection.kind === 'stop' && mapSelection.id === stop.stop_id
+                    : mapActiveStopId === stop.stop_id);
+
                   return (
                     <React.Fragment key={stop.stop_id}>
-                      <li className="tl-item" data-type={stopType}>
+                      <li
+                        className={`tl-item${isStopHighlighted ? ' is-map-highlighted' : ''}`}
+                        data-type={stopType}
+                      >
+                        {mapTimeline?.stops.some(entry => entry.stop.stop_id === stop.stop_id) && (
+                          <button type="button" className="timeline-map-target"
+                            aria-label={`Xem ${stop.name} trên bản đồ`}
+                            aria-pressed={mapSelection?.kind === 'stop' && mapSelection.id === stop.stop_id}
+                            onClick={() => selectTimelineItem({ kind: 'stop', id: stop.stop_id })}
+                          />
+                        )}
                         {/* Cột 1: Giờ */}
                         <div className={`tl-time ${isEstimatedClock ? 'tl-time--estimated' : ''}`}>
                           <strong>
@@ -645,7 +1057,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                                 : 'Theo lịch hãng')}
                           </strong>
                           <span>
-                            {shownArrLabel ? timeSubLabel : 'Chưa gắn giờ thực'}
+                            {shownArrLabel ? timeSubLabel : 'Chưa xác định giờ'}
                           </span>
                         </div>
 
@@ -700,11 +1112,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
 
                             <span className={`tag tag--${stopType}`}>
                               {stop.kind === 'poi'
-                                ? 'Tham quan'
+                                ? activityLabel(stop)
                                 : stop.kind === 'stay_area_anchor'
                                 ? 'Lưu trú'
                                 : stop.kind === 'break'
-                                ? 'Nghỉ ngơi / Ăn uống'
+                                ? 'Nghỉ tại chỗ'
                                 : stop.kind === 'origin_anchor'
                                 ? idx === 0
                                   ? 'Xuất phát'
@@ -730,18 +1142,22 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                                 </b>
                               )}
                             </span>
-                            {stop.source_ids && stop.source_ids.length > 0 && (
-                              <span className="source">
-                                Căn cứ: {stop.source_ids.join(', ')}
-                              </span>
-                            )}
                           </footer>
                         </article>
                       </li>
 
                       {/* Đoạn di chuyển kết nối (Leg) */}
                       {connectingLeg && !isLastStop && (
-                        <li className="tl-move">
+                        <li
+                          className={`tl-move${mapSelection?.kind === 'leg' && mapSelection.id === connectingLeg.leg_id ? ' is-map-highlighted' : ''}`}
+                        >
+                          {mapTimeline?.legs.some(entry => entry.leg.leg_id === connectingLeg.leg_id && !entry.isSameLocationZeroMove) && (
+                            <button type="button" className="timeline-map-target"
+                              aria-label={`Xem chặng từ ${stop.name} đến ${activeDay.stops[idx + 1].name} trên bản đồ`}
+                              aria-pressed={mapSelection?.kind === 'leg' && mapSelection.id === connectingLeg.leg_id}
+                              onClick={() => selectTimelineItem({ kind: 'leg', id: connectingLeg.leg_id })}
+                            />
+                          )}
                           <div className="tl-time" />
                           <div className="tl-rail tl-rail--dashed" />
                           <div className="tl-move__body">
@@ -831,30 +1247,37 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               className="card"
               style={{ padding: '40px', textAlign: 'center', backgroundColor: 'var(--surface-alt)' }}
             >
-              <h3 style={{ fontSize: '1.125rem', color: 'var(--ink)', marginBottom: '8px' }}>
-                Không tìm thấy danh mục điểm dừng phù hợp
-              </h3>
+              <h2>Chưa có lịch trình phù hợp</h2>
+              <section aria-label="Bản đồ hành trình 2D">
+                <p>Chưa có lộ trình tọa độ cho ngày này.</p>
+              </section>
               <p style={{ fontSize: '0.875rem', color: 'var(--ink-2)', maxWidth: '44ch', margin: '0 auto 16px' }}>
-                Khu vực địa danh này chưa có đủ dữ liệu POI hoặc tuyến đường được kiểm định. Bạn có thể chọn các địa
-                danh lân cận để được tư vấn lịch trình tốt nhất.
+                Chưa đủ dữ liệu về điểm tham quan hoặc tuyến đường ở đây. Thử một địa danh lân cận hoặc điều chỉnh yêu cầu.
               </p>
               <button className="btn-secondary" onClick={onEditCriteria} type="button">
                 Đổi địa danh khác
               </button>
             </div>
           )}
+          {hasMap && (
+            <div className="visual-left-budget">
+              {budgetLedgerCard}
+            </div>
+          )}
+
           <section className="citations" aria-labelledby="citation-heading">
-            <h2 id="citation-heading">Trích dẫn hướng dẫn du lịch</h2>
+            <h2 id="citation-heading"><BookOpen size={19} aria-hidden="true" />Trích dẫn hướng dẫn du lịch</h2>
             {plan.rag_citations?.length ? (
               <ul>
                 {plan.rag_citations.map((citation) => (
                   <li key={citation.citation_id}>
-                    <h3>{citation.title}</h3>
-                    <blockquote>{citation.excerpt}</blockquote>
-                    <p>Nguồn: {citation.source_url && /^https?:\/\//i.test(citation.source_url)
-                      ? <a href={citation.source_url} aria-label={`Nguồn của ${citation.title}`}>{citation.source_url}</a>
-                      : citation.document_id}</p>
-                    <p>Giấy phép: {citation.license}</p>
+                    <ResultDetails label={citation.title} heading={<h3>{citation.title}</h3>}>
+                      <blockquote>{citation.excerpt}</blockquote>
+                      <p>{citation.source_url && /^https?:\/\//i.test(citation.source_url)
+                        ? <a href={citation.source_url}>Nguồn của {citation.title}</a>
+                        : citation.document_id}</p>
+                      <p>Giấy phép: {citation.license}</p>
+                    </ResultDetails>
                   </li>
                 ))}
               </ul>
@@ -864,213 +1287,11 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           </section>
         </section>
 
-        {/* 9. RIGHT COLUMN: Group Budget Ledger & Verification Audit */}
-        <aside style={{ minWidth: 0 }}>
-          <div className="sidebar">
-            <h2 className="sidebar__title">Bản Kê Chi Phí Toàn Nhóm</h2>
-            <p className="sidebar__sub">
-              Định mức {request.travelers} người &middot; {request.days} ngày
-            </p>
-
-            {/* Total Budget Hero Box — Tinh gọn, hiện đại, không rối */}
-            <section className="total">
-              <div className="total__head">
-                <span className="total__label">Dự toán chi phí</span>
-                {plan.budget?.within_budget === false ? (
-                  <span className="chip chip--danger">⚠️ Vượt ngân sách</span>
-                ) : plan.budget?.within_budget === true ? (
-                  <span className="chip chip--ok">✓ Trong ngân sách</span>
-                ) : (
-                  <span className="chip chip--warn">Chưa đủ dữ liệu</span>
-                )}
-              </div>
-
-              <div className="total__value money">
-                {formatRange(plan.budget?.total_range_vnd)}
-              </div>
-
-              <div className="total__note">
-                <span>Ngân sách nhóm: <strong>{formatVnd(request.budget_vnd)}</strong></span>
-                {!plan.budget?.total_range_vnd && plan.budget?.items.some(item => item.amount_range_vnd != null) && (
-                  <span>Tạm tính các khoản đã biết: {formatRange(plan.budget.known_subtotal_range_vnd)}</span>
-                )}
-              </div>
-            </section>
-
-            {/* Over-budget detailed alert box */}
-            {plan.budget?.within_budget === false && (
-              <div
-                style={{
-                  marginTop: '12px',
-                  padding: '10px 14px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  color: '#991B1B',
-                  fontSize: '13px',
-                }}
-              >
-                <strong>⚠️ Cảnh báo chi phí:</strong> Tổng dự toán cận trên (
-                {formatVnd(plan.budget?.total_range_vnd?.upper ?? plan.budget?.known_subtotal_range_vnd?.upper)}) đã vượt quá ngân sách{' '}
-                {formatVnd(request.budget_vnd)} do nhóm thiết lập.
-              </div>
-            )}
-
-            {/* Missing cost items alert box (Single unified warning area) */}
-            {plan.budget?.items.length > 0 && plan.budget.missing_cost_ids.length > 0 && (
-              <div className="alert-missing">
-                <strong>
-                  <TriangleAlert size={15} />
-                  Còn thiếu {plan.budget.missing_cost_ids.length} khoản chi phí bắt buộc:
-                </strong>
-                <ul>
-                  {plan.budget.missing_cost_ids.map((id) => {
-                    const missingItem = plan.budget?.items?.find((it) => it.cost_id === id);
-                    return (
-                      <li key={id}>
-                        {missingItem?.name || missingItem?.category || id}: <em>Chưa có giá niêm yết</em>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-
-            {/* Itemized Expenses List */}
-            <div className="cost-list">
-              {plan.budget?.items?.map((item) => {
-                const isUnavailable = item.evidence_level === 'unavailable' || item.amount_range_vnd === null;
-                const isNotApplicable = item.evidence_level === 'not_applicable' || item.quantity === 0;
-
-                return (
-                  <div key={item.cost_id} className="cost-row">
-                    <div style={{ minWidth: 0, flex: 1, paddingRight: '8px' }}>
-                      <div
-                        className="cost-row__name"
-                        style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
-                      >
-                        {item.name || item.category}
-                      </div>
-                      <span className="cost-row__sub">
-                        {item.quantity !== null && item.quantity !== undefined
-                          ? `${item.quantity} ${item.unit}`
-                          : item.unit}
-                      </span>
-                    </div>
-
-                    <div className="cost-row__price">
-                      {isUnavailable ? (
-                        <span className="chip--muted">
-                          Chưa có dữ liệu
-                        </span>
-                      ) : isNotApplicable ? (
-                        <span style={{ color: 'var(--ink-muted)', fontSize: '12.5px' }}>
-                          Không áp dụng (0đ)
-                        </span>
-                      ) : (
-                        formatRange(item.amount_range_vnd)
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 10. Validation & Audit Verification Box (PlanValidator) */}
-            <div className="validator">
-              <div className="validator__head">
-                <h3>Kết quả kiểm định</h3>
-                <small>PlanValidator</small>
-              </div>
-
-              <div className="check">
-                {plan.budget?.within_budget === true ? (
-                  <CheckCircle2 size={18} style={{ color: 'var(--ok)' }} />
-                ) : (
-                  <CircleAlert size={18} style={{ color: 'var(--accent)' }} />
-                )}
-                <div>
-                  <b>Ngân sách nhóm:</b>{' '}
-                  <span>
-                    {plan.budget?.within_budget === true
-                      ? 'Thỏa mãn hạn mức ngân sách'
-                      : plan.budget?.within_budget === false
-                      ? 'Cần điều chỉnh thêm ngân sách'
-                      : 'Chưa đủ căn cứ chi phí'}
-                  </span>
-                </div>
-              </div>
-
-              {findings.length > 0 ? (
-                <ul className="finding-list">
-                  {findings.map((finding, index) => (
-                    <li key={`${finding.code}-${index}`}>
-                      <strong>{finding.message}</strong>
-                      <p>{findingGuidance[finding.code] ?? finding.requirement ?? 'Rà soát điều kiện chuyến đi rồi tính lại lịch trình.'}</p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p>Kết quả không ghi nhận vấn đề kiểm định cụ thể.</p>
-              )}
-
-              {/* Toggle Sources & Assumptions Details */}
-              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--line)' }}>
-                <button
-                  type="button"
-                  className="validator__toggle"
-                  aria-expanded={showSourcesDetails}
-                  onClick={() => setShowSourcesDetails(!showSourcesDetails)}
-                >
-                  <ChevronRight
-                    size={15}
-                    style={{
-                      transform: showSourcesDetails ? 'rotate(90deg)' : 'none',
-                      transition: 'transform var(--t)',
-                    }}
-                  />
-                  <span>{showSourcesDetails ? 'Thu gọn căn cứ & giả định' : 'Xem căn cứ nguồn & giả định'}</span>
-                </button>
-
-                {showSourcesDetails && (
-                  <div style={{ marginTop: '8px', fontSize: '12.5px', color: 'var(--ink-2)' }}>
-                    {plan.assumptions && plan.assumptions.length > 0 && (
-                      <div style={{ marginBottom: '8px' }}>
-                        <strong style={{ color: 'var(--ink)' }}>Giả định tính toán:</strong>
-                        <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                          {plan.assumptions.map((a) => (
-                            <li key={a.assumption_id} style={{ marginTop: '2px' }}>
-                              {a.text}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {plan.sources && plan.sources.length > 0 && (
-                      <div>
-                        <strong style={{ color: 'var(--ink)' }}>Nguồn tham chiếu:</strong>
-                        <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                          {plan.sources.map((s) => (
-                            <li key={s.id} style={{ marginTop: '2px' }}>
-                              {s.attribution || s.provider} {s.url ? `(${s.url})` : ''}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Export Action */}
-            <button className="btn-export" onClick={onExport} type="button">
-              <Download size={16} />
-              <span>Xuất hồ sơ hành trình (JSON)</span>
-            </button>
-          </div>
-        </aside>
+        {!hasMap && (
+          <aside style={{ minWidth: 0 }}>
+            {budgetLedgerCard}
+          </aside>
+        )}
       </div>
     </div>
   );

@@ -16,6 +16,13 @@ from typing import Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.live_itinerary import improve_live, restore_schedule
+from app.agents.preference_interpreter import (
+    Interpretation,
+    PreferenceInterpreter,
+    apply_intent,
+    describe_intent,
+)
 from app.core.budget import current_budget, ensure_request_scope
 from app.core.budget_v2 import (
     SOURCE_USER_PRICE,
@@ -30,6 +37,7 @@ from app.core.errors import (
     ProviderQuotaExhausted,
     ProviderTimeout,
     ProviderUnavailable,
+    ResourceBudgetExhausted,
 )
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
@@ -38,7 +46,9 @@ from app.core.timeline_v2 import (
     rank_and_lock_pois,
     select_intercity_mode,
     select_local_mode,
+    to_minutes,
 )
+from app.core.trip_preferences import personalize, preference_summary
 from app.core.validator_v2 import PlanValidationOutcome, PlanValidatorV2
 from app.core.vn_regional_pois import SOURCE_VN_GUIDE_POI, vn_guide_poi_source_ref
 from app.core.vn_transport_hubs import (
@@ -180,6 +190,12 @@ class ResourceLedgerV2:
         if simulated:
             self.simulated_http_calls += count
 
+    def total_http_calls(self) -> int:
+        """Count model attempts once, including adapters that only report to the ledger."""
+        budget = current_budget()
+        shared = min(self.model_calls, budget.model_calls)
+        return self.external_http_calls + budget.external_http_calls - shared
+
     def record_poi_query(self, count: int = 1, *, simulated: bool = False) -> None:
         if count < 0:
             raise ValueError("POI query count increment must be non-negative")
@@ -268,6 +284,9 @@ class POISelectionBundle:
     catalog: PlaceCatalog | None = None
     eval_mode: EvalMode | None = None
     rag_advisories: tuple[ChunkRef, ...] = ()
+    dining: tuple[CatalogPoi, ...] = ()
+    preference_matches: tuple[CatalogPoi, ...] = ()
+    interpretation: Interpretation = field(default_factory=Interpretation)
 
 
 class POIAgentV2:
@@ -276,7 +295,10 @@ class POIAgentV2:
     def __init__(self, catalog: PlaceCatalog) -> None:
         self.catalog = catalog
 
-    def prepare(self, request: PlanRequestV2) -> POISelectionBundle:
+    def prepare(
+        self, request: PlanRequestV2, interpreter: PreferenceInterpreter | None = None,
+        ledger: ResourceLedgerV2 | None = None,
+    ) -> POISelectionBundle:
         origin = self.catalog.resolve(request.origin, field="origin")
         destination = self.catalog.resolve(request.destination, field="destination")
         resolved_locations = ResolvedLocationsV2(
@@ -290,9 +312,35 @@ class POIAgentV2:
             intercity=select_intercity_mode(self.catalog, request, origin, destination),
             local=select_local_mode(self.catalog, request, destination),
         )
-        raw_pois = self.catalog.list_pois(destination.place_id)
+        discover = getattr(self.catalog, "discover", None)
+        places = (discover(destination.place_id, request.days) if callable(discover)
+                  else self.catalog.list_pois(destination.place_id))
+        parsed = Interpretation()
+        if request.interpret_with_gemini and request.preference_note:
+            parsed = (interpreter.interpret(request.preference_note, request.days, places, ledger)
+                      if interpreter and ledger and self.catalog.data_mode == "live"
+                      else Interpretation("fallback"))
+        raw_pois = (apply_intent(places, parsed) if parsed.intent
+                    else personalize(places, request.preference_note))
         ranked_pois, poi_registry = rank_and_lock_pois(raw_pois, list(request.interests))
+        dining = tuple(p for p in ranked_pois if p.dining)
+        if self.catalog.data_mode == "live":
+            ranked_pois = [p for p in ranked_pois if not p.dining and p.categories != ("food",)]
+        matches = tuple(p for p in raw_pois if p.preference_score)
+        if matches:
+            # Keep a usable pool for sparse destinations. A negative preference
+            # can never force an empty day or invalidate a required meal.
+            alternatives = [p for p in ranked_pois if p.preference_score >= 0]
+            if len(alternatives) >= request.days:
+                ranked_pois = alternatives
+            dining = tuple(p for p in dining if p.preference_score >= 0)
+        prime = getattr(self.catalog, "prime_matrix", None)
+        if callable(prime) and request.days >= 3 and destination.coordinates:
+            prime(destination.coordinates, transport.local.selected_mode, ranked_pois, dining)
         return POISelectionBundle(
+            interpretation=parsed,
+            dining=dining,
+            preference_matches=matches,
             origin=origin,
             destination=destination,
             resolved_locations=resolved_locations,
@@ -437,6 +485,7 @@ class CoordinatorPlanServiceV2:
         rag_retriever: RAGRetrieverPortV2 | None = None,
         max_repair_rounds: int | None = None,
         emit_model_warning: bool = False,
+        preference_interpreter: PreferenceInterpreter | None = None,
     ) -> None:
         self.catalog = catalog
         if cost_catalog is None and use_default_cost_catalog and catalog.data_mode == "fixture":
@@ -454,6 +503,7 @@ class CoordinatorPlanServiceV2:
             self.max_repair_rounds = MAX_REPAIR_ROUNDS
         else:
             self.max_repair_rounds = max(0, min(MAX_REPAIR_ROUNDS, max_repair_rounds))
+        self.preference_interpreter = preference_interpreter
         self.emit_model_warning = emit_model_warning
         self.graph = self._build_graph()
 
@@ -496,7 +546,8 @@ class CoordinatorPlanServiceV2:
     def _node_poi_agent(self, state: CoordinatorStateV2) -> dict:
         request = state["request"]
         ledger = state["ledger"]
-        bundle = replace(self.poi_agent.prepare(request), eval_mode=self.eval_mode)
+        interpreter = self.preference_interpreter if self.eval_mode == "M1" else None
+        bundle = replace(self.poi_agent.prepare(request, interpreter, ledger), eval_mode=self.eval_mode)
         if not bundle.ranked_pois:
             return {
                 "poi_bundle": bundle,
@@ -563,9 +614,13 @@ class CoordinatorPlanServiceV2:
         attempt = state.get("attempt_index", 0)
         repair_req = state.get("repair_request")
 
+        if request.extra_activity and self.catalog.data_mode == "live":
+            return {"current_schedule": restore_schedule(request, bundle)}
+
         if (
             self.eval_mode in ("L", "M0", "M1")
             and self.llm_planner is not None
+            and not bundle.interpretation.provider_failed
             and ledger.can_make_model_call()
         ):
             try:
@@ -579,6 +634,7 @@ class CoordinatorPlanServiceV2:
                 return {"current_schedule": schedule_res}
             except (
                 ProviderNotConfigured,
+                ResourceBudgetExhausted,
                 ProviderQuotaExhausted,
                 ProviderUnavailable,
                 ProviderTimeout,
@@ -599,6 +655,11 @@ class CoordinatorPlanServiceV2:
                 }
 
         extra_warning = None
+        if bundle.interpretation.provider_failed:
+            extra_warning = WarningV2(
+                code="MODEL_UNAVAILABLE",
+                message="Gemini tạm thời chưa khả dụng. VietRoute đã lập lịch từ danh mục địa điểm.",
+            )
         if (
             self.emit_model_warning
             and self.eval_mode in ("L", "M0", "M1")
@@ -687,19 +748,11 @@ class CoordinatorPlanServiceV2:
         )
         return {"current_budget": budget_res}
 
-    def _node_validator(self, state: CoordinatorStateV2) -> dict:
-        request = state["request"]
-        ledger = state["ledger"]
-        bundle = state["poi_bundle"]
-        attempt = state.get("attempt_index", 0)
-        schedule_res = state["current_schedule"]
-        budget_res = state["current_budget"]
-        seen_fingerprints = set(state.get("seen_fingerprints", set()))
-        best_valid = state.get("best_valid")
-        best_diagnostic = state.get("best_diagnostic")
-        prev_candidate = state.get("last_candidate")
-
-        candidate_id = f"CP-{attempt + 1}"
+    def _evaluate(
+        self, request: PlanRequestV2, bundle: POISelectionBundle,
+        schedule_res: TimelineScheduleResult, budget_res: BudgetCalculationResult,
+        candidate_id: str, attempt: int,
+    ) -> EvaluatedCandidate:
         sources = self._collect_sources(schedule_res, budget_res, bundle)
         assumptions = self._collect_assumptions(schedule_res, budget_res)
         explanations = list(schedule_res.explanations)
@@ -723,10 +776,8 @@ class CoordinatorPlanServiceV2:
         )
 
         fp = candidate_fingerprint(schedule_res.days, schedule_res.transport)
-        is_duplicate_fp = fp in seen_fingerprints
-        seen_fingerprints.add(fp)
 
-        evaluated = EvaluatedCandidate(
+        return EvaluatedCandidate(
             candidate_id=candidate_id,
             attempt_index=attempt,
             fingerprint=fp,
@@ -738,6 +789,43 @@ class CoordinatorPlanServiceV2:
             warnings=warnings,
             outcome=outcome,
         )
+
+    def _node_validator(self, state: CoordinatorStateV2) -> dict:
+        request = state["request"]
+        ledger = state["ledger"]
+        bundle = state["poi_bundle"]
+        attempt = state.get("attempt_index", 0)
+        schedule_res = state["current_schedule"]
+        budget_res = state["current_budget"]
+        seen_fingerprints = set(state.get("seen_fingerprints", set()))
+        best_valid = state.get("best_valid")
+        best_diagnostic = state.get("best_diagnostic")
+        prev_candidate = state.get("last_candidate")
+
+        candidate_id = f"CP-{attempt + 1}"
+
+        def evaluate(schedule: TimelineScheduleResult) -> EvaluatedCandidate:
+            cost = budget_res if schedule is schedule_res else self.budget_agent.evaluate(
+                request=request, resolved_locations=bundle.resolved_locations,
+                transport=schedule.transport, days=schedule.days,
+            )
+            return self._evaluate(request, bundle, schedule, cost, candidate_id, attempt)
+
+        evaluated = evaluate(schedule_res)
+        # A valid repair can still use the remaining allowance for optional stops.
+        if (
+            self.catalog.data_mode == "live"
+            and self.eval_mode == "M1"
+            and (attempt == 0 or evaluated.outcome.report.feasibility == "feasible")
+        ):
+            evaluated = improve_live(request, bundle, evaluated, evaluate, ledger)
+        schedule_res = evaluated.schedule_result
+        budget_res = evaluated.budget_result
+        outcome = evaluated.outcome
+        warnings = evaluated.warnings
+        fp = evaluated.fingerprint
+        is_duplicate_fp = fp in seen_fingerprints
+        seen_fingerprints.add(fp)
         warning_codes = tuple(w.code for w in warnings)
         attempt_trace = AttemptTrace(
             attempt_index=attempt,
@@ -786,6 +874,12 @@ class CoordinatorPlanServiceV2:
                 "attempt_traces": attempt_traces,
                 "should_repair": False,
                 "termination_reason": "accepted",
+            }
+
+        if request.extra_activity:
+            return {
+                "last_candidate": evaluated, "attempt_traces": attempt_traces,
+                "should_repair": False, "termination_reason": "no_progress",
             }
 
         # Check if this repair attempt failed to make progress over the previous attempt
@@ -978,7 +1072,42 @@ class CoordinatorPlanServiceV2:
             rag_citations = []
 
         total = chosen.budget_result.budget.total_range_vnd
-        chosen_pois = chosen.schedule_result.scheduled_pois
+        chosen_pois = [p for p in chosen.schedule_result.scheduled_pois if not p.dining]
+        if self.catalog.data_mode == "live":
+            for day in chosen.schedule_result.days:
+                last = day.stops[-1] if day.stops else None
+                if not last or not last.arrival_time:
+                    continue
+                gap = to_minutes(request.constraints.day_end) - to_minutes(last.arrival_time)
+                if last.kind == "origin_anchor" and gap > 90:
+                    day.free_time_reason = f"Dự kiến về đến {bundle.origin.name} lúc {last.arrival_time}."
+                elif gap > 90:
+                    day.free_time_reason = (
+                        f"Bạn còn {gap // 60} giờ {gap % 60:02d} phút tự do đến "
+                        f"{request.constraints.day_end}."
+                    )
+                    used = {s.poi_id for d in chosen.schedule_result.days for s in d.stops if s.poi_id}
+                    venues = [p for p in bundle.ranked_pois if p.poi_id not in used and p.preference_score >= 0]
+                    if total and total.upper >= request.budget_vnd:
+                        day.free_time_reason = "Dự toán đã chạm ngân sách của nhóm."
+                    elif chosen.outcome.report.feasibility == "feasible":
+                        if venues:
+                            day.available_extras.append("visit")
+                        if any(p.dining == "cafe" and p.opening_hours and p.poi_id not in used
+                               for p in bundle.dining) and last.arrival_time < "17:00":
+                            day.available_extras.append("cafe")
+                        if request.constraints.day_end >= "19:00" and any(
+                            p.opening_hours and p.opening_hours[-5:] >= "19:00" for p in venues
+                        ):
+                            day.available_extras.append("evening")
+                        if not venues:
+                            day.free_time_reason = "Chưa tìm thấy thêm điểm tham quan phù hợp trong khu vực."
+                        elif all(p.opening_hours and p.opening_hours[-5:] <= last.arrival_time
+                                 for p in venues):
+                            day.free_time_reason = "Các điểm tham quan còn lại đã đóng cửa vào giờ này."
+                            day.available_extras = [x for x in day.available_extras if x == "cafe"]
+                    if bundle.interpretation.intent and bundle.interpretation.intent.afternoon == "slow":
+                        day.free_time_reason = "Bạn có thể dành thời gian còn lại để nghỉ ngơi theo mong muốn."
         geo_source_ids = sorted({*bundle.origin.source_ids, *bundle.destination.source_ids})
         if self.catalog.data_mode == "live":
             orig_display = vi_place_display_name(bundle.origin.name)
@@ -1034,11 +1163,28 @@ class CoordinatorPlanServiceV2:
             else []
         )
         explanations = [summary_exp, *chosen.explanations, *rag_explanations]
+        if request.preference_note:
+            scheduled = {
+                stop.poi_id for day in chosen.schedule_result.days for stop in day.stops
+                if stop.poi_id
+            }
+            explanations.append(Explanation(
+                explanation_id="E-PREFERENCES",
+                text=preference_summary(bundle.preference_matches, scheduled),
+            ))
+            details = describe_intent(bundle.interpretation, bundle.preference_matches,
+                                      chosen.schedule_result.days)
+            for index, line in enumerate(details):
+                explanations.append(Explanation(explanation_id=f"E-WISH-{index}", text=line))
+        draw = getattr(self.catalog, "draw_accepted_days", None)
+        if callable(draw) and chosen.outcome.report.feasibility == "feasible":
+            draw(chosen.schedule_result.days)
         usage = self._merged_resource_usage(
             ledger, repair_rounds=ledger.repair_rounds, termination_reason=termination_reason
         )
 
         response = PlanResponseV2(
+            pace=request.pace if self.catalog.data_mode == "live" else None,
             request_id=request_id,
             generated_at=datetime.now(UTC),
             status=chosen.outcome.status,
@@ -1123,6 +1269,7 @@ class CoordinatorPlanServiceV2:
         ]
         usage = self._merged_resource_usage(ledger, repair_rounds=0, termination_reason="no_data")
         return PlanResponseV2(
+            pace=request.pace if self.catalog.data_mode == "live" else None,
             request_id=request_id,
             generated_at=datetime.now(UTC),
             status="no_data",
@@ -1146,10 +1293,8 @@ class CoordinatorPlanServiceV2:
         ledger: ResourceLedgerV2, *, repair_rounds: int, termination_reason: str
     ) -> ResourceUsage:
         req_budget = current_budget()
-        non_model_ledger_http = max(0, ledger.external_http_calls - ledger.model_calls)
-        non_model_budget_http = max(0, req_budget.external_http_calls - req_budget.model_calls)
         merged_model_calls = max(ledger.model_calls, req_budget.model_calls)
-        merged_http_calls = non_model_ledger_http + non_model_budget_http + merged_model_calls
+        merged_http_calls = ledger.total_http_calls()
         merged_tokens = max(ledger.total_tokens, req_budget.total_tokens)
         return ResourceUsage(
             external_http_calls=merged_http_calls,

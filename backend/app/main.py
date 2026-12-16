@@ -20,6 +20,7 @@ from app.agents.coordinator_v2 import (
 from app.agents.draft_plan_v2 import PlanBuilderV2
 from app.agents.llm_planner_v2 import LLMPlanningAgentV2, TextModelPlanningClient
 from app.agents.planning_graph import PlanService
+from app.agents.preference_interpreter import PreferenceInterpreter
 from app.api import v2
 from app.config import Settings
 from app.core.admission_v2 import PlanAdmissionController
@@ -87,6 +88,7 @@ def create_app(
                 provider_http("openrouteservice", {"Authorization": settings.ors_api_key}),
                 base_url=settings.ors_base_url,
                 enable_regional_highlights=True,
+                enable_trip_matrix=settings.enable_trip_matrix,
             )
         else:
             catalog_v2 = UnconfiguredLiveCatalog()
@@ -142,11 +144,17 @@ def create_app(
         if cost_catalog_v2 is not None
         else (LiveReferenceCostCatalog() if settings.data_mode == "live" else None)
     )
+    app.state.preference_interpreter = (
+        PreferenceInterpreter(text_model)
+        if settings.enable_preference_interpreter and settings.data_mode == "live"
+        and not isinstance(text_model, DisabledTextModel) and plan_builder_v2 is None else None
+    )
     app.state.plan_builder_v2 = plan_builder_v2 or CoordinatorPlanServiceV2(
         catalog_v2,
         cost_catalog=active_cost_catalog,
         max_pois_per_day=3,
         llm_planner=active_llm_planner,
+        preference_interpreter=app.state.preference_interpreter,
         rag_retriever=active_rag,
     )
     controller = admission_v2 or PlanAdmissionController(max_concurrent_plans=2)

@@ -43,6 +43,8 @@ class CatalogPoi:
     # Public timing assumption when the range is a policy estimate, not provider evidence.
     visit_minutes_note: str | None = None
     opening_hours: str | None = None
+    dining: str | None = None
+    preference_score: int = 0  # Only set on request-local copies after discovery.
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,7 @@ class RouteEstimate:
     distance_meters: int
     duration_minutes: MinuteRange
     source_ids: tuple[str, ...]
+    route_polyline: str | None = None
 
 
 class PlaceCatalog(Protocol):

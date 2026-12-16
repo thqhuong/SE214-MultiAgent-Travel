@@ -1,4 +1,4 @@
-import { PlanRequest } from '../types/plan';
+import { PlanRequest, PREFERENCE_NOTE_LIMIT } from '../types/plan';
 
 export type FieldErrors = Partial<Record<string, string>>;
 
@@ -56,6 +56,11 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
   const budget = request.budget_vnd;
   if (!Number.isInteger(budget) || budget <= 0) {
     errors.budget_vnd = 'Ngân sách phải là số tiền nguyên dương (VND).';
+  }
+
+  const note = request.preference_note?.trim();
+  if (note && (note.length > PREFERENCE_NOTE_LIMIT || /@|https?:\/\/|www\.|\d{7}|\d(?:[\s().-]*\d){8}|(?:số nhà|địa chỉ|dia chi|so nha)\s*:?\s*\d/iu.test(note))) {
+    errors.preference_note = `Ghi chú tối đa ${PREFERENCE_NOTE_LIMIT} ký tự. Bỏ thông tin liên hệ, địa chỉ riêng và liên kết.`;
   }
 
   // 6. Interests

@@ -1,0 +1,149 @@
+/* Keep the itinerary, price and map controls visible even on narrow screens. */
+.route-header { background: #093c32; color: white; position: relative; isolation: isolate; border-radius: 16px;
+  display: flex; padding: 28px; justify-content: space-between; align-items: center; gap: 20px 32px; flex-wrap: wrap; margin-bottom: 16px; }
+.route-header img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; opacity: .31; z-index: -1; }
+.route-header p, .route-header a span { font-size: 14px; }
+.route-header h1 { color: white; font-weight: 600; font-size: clamp(28px, 2.6vw, 42px); margin: 8px 0 12px; letter-spacing: -.025em; }
+.route-header .hero__badges { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; justify-content: flex-start; align-items: center; max-width: none; flex-direction: row; }
+.route-header .hero__badges span { padding: 4px 8px; border: 1px solid #ffffff60; border-radius: 6px; }
+.route-header a { display: grid; gap: 4px; color: inherit; text-decoration: none; }
+.route-header a:hover span:first-child { text-decoration: underline; }
+.route-header a:focus-visible { outline-color: white; }
+.route-header a strong { font-size: clamp(20px, 1.6vw, 28px); font-weight: 600; }
+.plan-result .quickbar { position: static; padding: 12px 16px; box-shadow: none; }
+.quickbar__fields .field-inline { min-height: 44px; }
+.field-inline:focus-within { outline: 2px solid var(--primary); }
+.plan-result .quickbar__fields { gap: 8px; }
+.plan-result .btn-primary, .plan-result .btn-secondary, .btn, .btn-export, .validator__toggle, .result-view-tab {
+  box-shadow: none; border-radius: 8px; min-height: 44px;
+}
+.result-navigation { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.plan-result .result-view-switcher { padding: 3px; margin: 0; background: var(--surface-alt); border-color: var(--line); }
+.plan-result .result-view-tab { font-size: 14px; padding: 8px 12px; }
+.plan-result .result-view-tab.is-active { background: white; color: var(--primary-ink); box-shadow: 0 1px 3px #093c3226; }
+.days-switch { display: flex; gap: 8px; flex-wrap: wrap; }
+.days-switch .day-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px;
+  min-height: 46px; border-radius: 10px; font-size: 16px; font-weight: 700; border-color: var(--line-strong);
+}
+.days-switch .day-tab:hover { background: var(--primary-soft); border-color: var(--primary); }
+.days-switch .day-tab[aria-pressed=true] { background: var(--primary); color: white; border-color: var(--primary); }
+
+.day-summary { margin-bottom: 20px; background: var(--surface); border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--line); }
+.day-summary__head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px;
+  padding: 14px 18px; color: white; background: #0b5043; border-radius: var(--radius) var(--radius) 0 0;
+}
+.day-summary__head h2 { margin: 0; color: inherit; font-size: clamp(18px, 1.35vw, 22px); line-height: 1.4; overflow-wrap: anywhere; }
+.day-summary__head span { display: inline-flex; align-items: center; gap: 5px; color: #d5f9e9; font-size: 14px; font-weight: 600; }
+.day-totals { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding-block: 16px; row-gap: 16px; font-variant-numeric: tabular-nums; }
+.day-total { padding-inline: clamp(10px, 1.2vw, 20px); }
+.day-total + .day-total { border-left: 1px solid var(--line); }
+.day-total dt { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); font-size: 14px; }
+.day-total dd { margin: 4px 0 0; color: var(--ink); font-size: clamp(18px, 1.35vw, 22px); font-weight: 750; line-height: 1.3; }
+.day-total--travel svg { color: #265eaf; }
+.day-total--visits svg { color: var(--primary); }
+.day-total--food svg { color: #b14a06; }
+.day-total--rest svg { color: #6852a1; }
+
+.result-details__head { display: flex; gap: 12px; justify-content: space-between; align-items: center; }
+.result-details__head h2, .citations > h2 { display: flex; gap: 9px; align-items: center; margin: 0; font-size: 17px; line-height: 1.4; }
+.result-details__head h2 svg, .citations > h2 svg { color: var(--primary); flex: none; }
+.result-details__toggle {
+  display: grid; place-items: center; flex: 0 0 44px; min-height: 44px; cursor: pointer;
+  background: var(--primary-soft); border: 0; border-radius: 50%; color: var(--primary-ink);
+}
+.result-details__toggle:hover { background: #ceefe3; }
+.result-details__toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .result-details__toggle svg { transition: transform var(--t) var(--ease); }
+}
+.plan-result .trip-brief__modes { margin-top: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.plan-result .trip-mode-pill__title { font-size: 14px; }
+.plan-result .citations li { padding: 10px 16px; border-radius: var(--radius); }
+.plan-result .citations h3 { overflow-wrap: anywhere; line-height: 1.5; }
+.plan-result .meal-ledger { margin-block: 14px 0; color: var(--ink-2); font-size: 14px; }
+.plan-result .validator__toggle { margin-top: 0; }
+
+/* A native button covers each row without wrapping the independent replan action. */
+.tl-item, .tl-move { position: relative; }
+.timeline-map-target { position: absolute; inset: 0; background: transparent; border: 0; border-radius: var(--radius); cursor: pointer; z-index: 1; }
+.tl-early-tip__btn { position: relative; z-index: 2; }
+.plan-result .tl-card:hover { transform: none; }
+.timeline-map-target:hover ~ .tl-card { border-color: var(--primary); }
+.timeline-map-target:hover ~ .tl-move__body { color: var(--primary-ink); text-decoration: underline; text-underline-offset: 3px; }
+.timeline-map-target:focus-visible, .result-details__toggle:focus-visible, .day-tab:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+@media (max-width: 620px), (min-width: 1025px) and (max-width: 1210px) {
+  .result-navigation { gap: 10px; }
+  .days-switch .day-tab { font-size: 15px; padding-inline: 12px; }
+  .day-summary__head { padding: 12px 14px; }
+  .day-totals { grid-template-columns: 1fr 1fr; }
+  .day-total { padding-inline: 14px; }
+  .day-total:nth-child(odd) { border-left: 0; }
+  .result-details__head h2 { font-size: 16px; }
+}
+.plan-result .trip-brief, .plan-result .tl-card, .plan-result .sidebar { box-shadow: none; border: 1px solid var(--line); }
+.plan-result .trip-brief { padding: 16px; }
+.plan-result .tl-item.is-map-highlighted .tl-card { background: #effbf6; border-color: var(--primary); }
+.plan-result .tl-card__foot { border: 0; margin-top: 8px; padding-top: 4px; }
+.plan-result .tl-card__head { flex-wrap: wrap; }
+.plan-result .tl-card__head h3 { font-size: 16px; font-weight: 600; }
+.plan-result .tl-card__head > * { min-width: 0; }
+.plan-result .total { background: #eff9f5; border-color: #c9e1d9; }
+.plan-result .total__value { white-space: normal; text-wrap: balance; line-height: 1.4; color: var(--primary-ink); font-size: 21px; }
+.plan-result .cost-row__price { white-space: normal; max-width: 48%; text-align: right; text-wrap: balance; }
+.plan-result .cost-row__sub { color: var(--ink-muted); }
+.plan-result .citations a { color: var(--primary-ink); }
+.plan-result .sidebar { scroll-margin-top: 48px; }
+.map2d-card .map2d-stage { min-height: 270px; }
+.map2d-card .map2d-head__title { white-space: normal; }
+.map2d-card .map2d-basemap-btn, .map2d-card .map2d-btn-ghost, .map2d-card .map2d-speed-btn, .map2d-card .map2d-play-btn { min-height: 36px; }
+.map2d-card .map2d-speed-btn, .map2d-card .map2d-play-btn { min-width: 36px; }
+.map2d-card .map2d-head, .map2d-card .map2d-legend { flex: none; }
+.map2d-card .map2d-legend { flex-wrap: wrap; }
+.map2d-card .map2d-hud-top { flex-wrap: wrap; }
+.map2d-card .map2d-activity { flex: 1 1 100px; }
+@media(max-width: 1024px) {
+  .plan-result .visual-map-pane, .plan-result .visual-map-pane .map2d-card { height: auto; min-height: 0; }
+  .plan-result .visual-map-pane { margin-bottom: 20px; scroll-margin-top: 116px; }
+  .map2d-card .map2d-stage { flex: none; height: clamp(360px, 48vh, 510px); }
+}
+@media(min-width: 1025px) {
+  .plan-result--visual-2d .route-header { padding: 20px; gap: 12px; }
+  .plan-result--visual-2d .route-header a { width: 100%; display: flex; align-items: center; flex-wrap: wrap; column-gap: 16px; }
+  .plan-result--visual-2d .map2d-card { overflow-y: auto; }
+}
+@media(max-width: 700px), (min-width: 1025px) and (max-width: 1210px) {
+  .plan-result .quickbar__fields { flex-wrap: wrap; }
+  .plan-result .cost-row { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .plan-result .cost-row__price { max-width: 100%; text-align: left; }
+  .plan-result .total__head { flex-wrap: wrap; }
+  .map2d-card .map2d-btn-ghost, .map2d-card .map2d-basemap-btn { min-height: 44px; }
+  .map2d-card .map2d-speed-btn, .map2d-card .map2d-play-btn { min-height: 44px; min-width: 44px; }
+}
+@media(max-width: 620px) {
+  .route-header { padding: 16px; }
+  .plan-result .quickbar__fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
+  .plan-result .quickbar__fields > * { min-width: 0; width: 100%; max-width: none; padding: 6px 8px; }
+  .plan-result .field-inline { flex-wrap: nowrap; gap: 4px; font-size: 13px; }
+  .plan-result .field-inline input { min-width: 0; flex: 1; }
+  .plan-result .field-inline svg { display: none; }
+  .plan-result .field-inline:first-child { grid-column: span 2; }
+  .plan-result .field-inline span { white-space: nowrap; }
+  .plan-result .result-view-tab { font-size: 13px; }
+  .plan-result .tl-card { padding: 12px; }
+  .plan-result .tl-move__body { flex-wrap: wrap; }
+  .plan-result .tl-item, .plan-result .tl-move { grid-template-columns: 52px 16px minmax(0,1fr); column-gap: 6px; }
+  .plan-result .tl-card__foot { align-items: start; flex-direction: column; }
+  .plan-result .sidebar { padding: 16px; }
+  .map2d-card .map2d-head { padding: 12px 8px; }
+  .map2d-card .map2d-basemap-btn { padding-inline: 6px; }
+  .map2d-card .map2d-legend { gap: 8px; }
+}
+
+@media(max-width: 620px) {
+  .plan-result .tl-card__head { flex-direction: column; align-items: start; gap: 8px; }
+  .plan-result .tl-card__head > div { width: 100%; }
+  .map2d-card .map2d-activity__title, .map2d-card .map2d-activity__sub { white-space: normal; line-height: 1.35; }
+}

@@ -57,7 +57,21 @@ export interface PriceAssumptions {
 
 export type InterestTag = 'nature' | 'culture' | 'food' | 'family' | 'relaxation' | 'adventure';
 
+export type Pace = 'relaxed' | 'balanced' | 'intensive';
+
+export const PREFERENCE_NOTE_LIMIT = 300;
+
+export type ExtraKind = 'visit' | 'cafe' | 'evening';
+
 export interface PlanRequest {
+  interpret_with_gemini?: boolean;
+  extra_activity?: {
+    day: number;
+    kind: ExtraKind;
+    baseline: { poi_id: string; visit_minutes: number; purpose: NonNullable<Stop['purpose']>; meal_slot?: Stop['meal_slot'] }[][];
+  };
+  preference_note?: string;
+  pace?: Pace;
   origin: PlaceQuery;
   destination: PlaceQuery;
   trip_type: TripType;
@@ -92,6 +106,8 @@ export interface ModeSelection {
 export type StopKind = 'origin_anchor' | 'destination_anchor' | 'stay_area_anchor' | 'poi' | 'break';
 
 export interface Stop {
+  purpose?: 'visit' | 'meal' | 'cafe' | 'evening';
+  meal_slot?: 'breakfast' | 'lunch' | 'dinner';
   stop_id: string;
   kind: StopKind;
   place_id: string | null;
@@ -109,6 +125,7 @@ export interface Stop {
 }
 
 export interface Leg {
+  route_polyline?: string | null;
   leg_id: string;
   from_stop_id: string;
   to_stop_id: string;
@@ -125,6 +142,8 @@ export interface Leg {
 }
 
 export interface ItineraryDay {
+  available_extras?: ExtraKind[];
+  free_time_reason?: string;
   day_number: number;
   date: string | null;
   theme?: string;
@@ -254,6 +273,7 @@ export interface ResourceUsage {
 }
 
 export interface PlanResponse {
+  pace?: Pace;
   request_id: string;
   generated_at: string;
   timezone: string;

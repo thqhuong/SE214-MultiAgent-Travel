@@ -25,9 +25,14 @@ export type MockScenario =
   | 'race_fast';
 
 export interface CapabilitiesResponse {
+  supports_pace?: boolean;
+  supports_preference_note?: boolean;
+  supports_gemini_preferences?: boolean;
+  supports_extra_activity?: boolean;
   status: 'ok';
   data_mode: DataMode;
   checked_at: string;
+  providers?: Array<{ name: string; status: 'configured' | 'unavailable' }>;
   intercity_modes: Array<{ mode: string; capability: string }>;
   local_modes: Array<{ mode: string; capability: string }>;
   limits: {
@@ -43,10 +48,17 @@ export interface BackendConnection {
   state: 'ready' | 'limited' | 'offline';
   message: string;
   dataMode?: DataMode;
+  providerHint?: string;
 }
+
+const BACKEND_HEALTH_TIMEOUT_MS = 40_000;
 
 class PlanService {
   private apiBaseUrl = '';
+  public supportsPace = false;
+  public supportsPreferenceNote = false;
+  public supportsGeminiPreferences = false;
+  public supportsExtraActivity = false;
   private invalidApiBaseUrl = false;
   private useMock: boolean = false;
   private currentScenario: MockScenario = 'complete_feasible';
@@ -72,6 +84,10 @@ class PlanService {
   }
 
   public setApiBaseUrl(url: string): void {
+    this.supportsPace = false;
+    this.supportsPreferenceNote = false;
+    this.supportsGeminiPreferences = false;
+    this.supportsExtraActivity = false;
     this.apiBaseUrl = '';
     this.invalidApiBaseUrl = false;
     if (!url.trim()) return;
@@ -106,9 +122,9 @@ class PlanService {
    * Health check and capabilities handshake with Backend
    */
   public async checkBackendHealth(signal?: AbortSignal): Promise<BackendConnection> {
+    const timeoutSignal = AbortSignal.timeout(BACKEND_HEALTH_TIMEOUT_MS);
     try {
       const url = this.apiUrl('/api/v2/capabilities');
-      const timeoutSignal = AbortSignal.timeout(4000);
       const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
       const res = await fetch(url, { method: 'GET', signal: requestSignal });
       if (!res.ok) {
@@ -123,15 +139,28 @@ class PlanService {
       ) {
         return { state: 'offline', message: 'Backend trả thông tin năng lực không hợp lệ.' };
       }
+      this.supportsPace = data.supports_pace === true;
+      this.supportsPreferenceNote = data.supports_preference_note === true;
+      this.supportsGeminiPreferences = data.supports_gemini_preferences === true && this.supportsPreferenceNote;
+      this.supportsExtraActivity = data.supports_extra_activity === true;
       const hasRoutes = [...data.intercity_modes, ...data.local_modes]
         .some(({ capability }) => capability === 'supported');
+      const configured = (name: string) =>
+        data.providers?.some(provider => provider.name === name && provider.status === 'configured');
+      const providerHint = data.data_mode !== 'live' || !data.providers ? undefined
+        : !configured('openrouteservice') ? 'Chưa kết nối nguồn địa danh ORS'
+        : !configured('gemini') ? 'Gemini chưa sẵn sàng · Dùng lịch dự phòng' : undefined;
       return {
-        state: hasRoutes ? 'ready' : 'limited',
+        providerHint,
+        state: hasRoutes && !providerHint ? 'ready' : 'limited',
         message: hasRoutes ? 'Backend sẵn sàng' : 'Backend đã kết nối nhưng chưa báo phương tiện nào có dữ liệu tuyến.',
         dataMode: data.data_mode,
       };
     } catch (err: any) {
       if (signal?.aborted) return { state: 'offline', message: 'Đã hủy kiểm tra backend' };
+      if (timeoutSignal.aborted) {
+        return { state: 'offline', message: 'Máy chủ chưa phản hồi sau 40 giây. Bạn có thể kiểm tra lại.' };
+      }
       return { state: 'offline', message: err?.message || 'Không thể kết nối Backend' };
     }
   }
@@ -203,7 +232,7 @@ class PlanService {
   /**
    * Search places for autocompletion
    */
-  public async searchPlaces(query: string): Promise<Array<{ place_id: string; name: string; province: string }>> {
+  public async searchPlaces(query: string, signal?: AbortSignal): Promise<Array<{ place_id: string; name: string; province: string }>> {
     const q = query.trim().toLowerCase();
     if (this.useMock) {
       const mockPlaces = [
@@ -223,7 +252,10 @@ class PlanService {
 
     let res: Response;
     try {
-      res = await fetch(this.apiUrl(`/api/v2/places/search?q=${encodeURIComponent(query)}&limit=5`));
+      const timeout = AbortSignal.timeout(10_000);
+      res = await fetch(this.apiUrl(`/api/v2/places/search?q=${encodeURIComponent(query.trim())}&limit=5`), {
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
     } catch (networkErr: any) {
       throw new Error(`Không thể kết nối tìm kiếm địa danh: ${networkErr?.message || 'Lỗi mạng'}`);
     }
@@ -361,13 +393,24 @@ class PlanService {
     let res: Response;
     const timeoutSignal = AbortSignal.timeout(95_000);
     const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    const trimmedNote = this.supportsPreferenceNote ? request.preference_note?.trim() || undefined : undefined;
+    const interpretWithGemini =
+      this.supportsGeminiPreferences && trimmedNote && request.interpret_with_gemini !== false
+        ? true
+        : undefined;
     try {
       res = await fetch(this.apiUrl('/api/v2/plans'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(request),
+        body: JSON.stringify({
+          ...request,
+          pace: this.supportsPace ? request.pace : undefined,
+          interpret_with_gemini: interpretWithGemini,
+          extra_activity: this.supportsExtraActivity ? request.extra_activity : undefined,
+          preference_note: trimmedNote,
+        }),
         signal: requestSignal,
       });
     } catch (networkErr: any) {

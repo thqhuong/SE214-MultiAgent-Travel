@@ -1,6 +1,7 @@
+import { VietRouteMark } from './Icons';
 import React from 'react';
 import { BackendConnection, MockScenario } from '../services/planService';
-import { Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowRight, Loader2, Menu, RefreshCw, X } from 'lucide-react';
 
 export interface BackendStatus extends BackendConnection {
   isChecking: boolean;
@@ -13,6 +14,9 @@ interface NavbarProps {
   onRefreshBackendStatus: () => void;
   currentScenario: MockScenario;
   onScenarioChange: (scenario: MockScenario) => void;
+  home: boolean;
+  devTools: boolean;
+  onHome: () => void;
   onReset: () => void;
 }
 
@@ -23,22 +27,41 @@ export const Navbar: React.FC<NavbarProps> = ({
   onRefreshBackendStatus,
   currentScenario,
   onScenarioChange,
-  onReset,
+  home, devTools, onHome, onReset,
 }) => {
+  const [open, setOpen] = React.useState(false);
+  const toggle = React.useRef<HTMLButtonElement>(null);
+  const start = () => { setOpen(false); onReset(); };
   return (
-    <header className="app-header">
-      <div className="app-header__inner">
-        <div className="navbar-brand" onClick={onReset} title="Trang chủ SE214">
-          <div className="brand-monogram">
-            <span>S</span>
-          </div>
-          <div>
-            <div className="brand-title">SE214 Travel Planner</div>
-            <span className="brand-subtitle">Multi-Agent Architecture &middot; Vietnam Itineraries</span>
-          </div>
+    <>
+      <a href="#content" className="skip">Đến nội dung chính</a>
+      <header className="mast" onKeyDown={e => {
+        if (e.key === 'Escape' && open) { setOpen(false); toggle.current?.focus(); }
+      }}>
+        <div className="wrap">
+          <button className="wordmark" onClick={() => { setOpen(false); onHome(); }} aria-label="VietRoute, trang chủ">
+            <VietRouteMark size={32} />VietRoute
+          </button>
+          {home && <>
+            <button className="menu-toggle" ref={toggle} aria-label="Danh mục" aria-expanded={open}
+              aria-controls="links" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
+            <nav id="links" className={open ? 'opened' : ''} onClick={() => setOpen(false)}>
+              <a href="#sample">Lịch trình mẫu</a>
+              <a href="#guide">Cách sử dụng</a>
+              <a href="#faq">Hỏi đáp</a>
+            </nav>
+          </>}
+          {!home && !devTools && <div className="connection" role="status">
+            {backendStatus.isChecking ? 'Đang kết nối · Máy chủ có thể đang khởi động'
+              : backendStatus.state === 'offline' ? 'Chưa kết nối máy chủ'
+              : backendStatus.state === 'limited' ? backendStatus.providerHint || 'Dữ liệu tuyến hạn chế'
+              : backendStatus.dataMode === 'fixture' ? 'Dữ liệu mẫu' : 'Dữ liệu trực tiếp'}
+            <button onClick={onRefreshBackendStatus} aria-label="Kiểm tra lại kết nối" disabled={backendStatus.isChecking}><RefreshCw size={15}/></button>
+          </div>}
+          <button className="action" onClick={start}>{home ? 'Lên lịch trình' : 'Nhập lại'} <ArrowRight size={17}/></button>
         </div>
-
-        <div className="navbar-actions">
+      </header>
+      {!home && devTools && <div className="qa-controls">
           {/* Mode Switcher: Backend vs Mock */}
           <div className="mode-toggle-group" title="Chuyển đổi giữa chế độ gọi Backend /api/v2 thật và dữ liệu mẫu">
             <button
@@ -46,7 +69,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`mode-toggle-btn ${dataSourceMode === 'backend' ? 'active' : ''}`}
               onClick={() => onDataSourceModeChange('backend')}
             >
-              <span style={{ fontSize: '0.625rem' }}>🟢</span>
               Backend API (/api/v2)
             </button>
             <button
@@ -54,7 +76,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               className={`mode-toggle-btn ${dataSourceMode === 'mock' ? 'active' : ''}`}
               onClick={() => onDataSourceModeChange('mock')}
             >
-              <span style={{ fontSize: '0.625rem' }}>🟡</span>
               Dữ liệu mẫu
             </button>
           </div>
@@ -63,9 +84,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           {dataSourceMode === 'backend' && (
             <div className="backend-status-container" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               {backendStatus.isChecking ? (
-                <span className="badge badge-neutral" style={{ fontSize: '0.75rem' }}>
+                <span className="badge badge-neutral" role="status" style={{ fontSize: '0.75rem', whiteSpace: 'normal' }}>
                   <Loader2 size={12} className="animate-spin" />
-                  Đang kiểm tra...
+                  Đang kết nối · Máy chủ có thể đang khởi động
                 </span>
               ) : backendStatus.state === 'ready' ? (
                 <span
@@ -84,6 +105,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="badge badge-infeasible"
                   style={{ fontSize: '0.75rem', cursor: 'pointer' }}
                   title={`${backendStatus.message} - Bấm để thử kết nối lại`}
+                  role="status"
                   onClick={onRefreshBackendStatus}
                 >
                   ▲ Backend: Chưa kết nối
@@ -94,6 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 className="btn-ghost"
                 onClick={onRefreshBackendStatus}
+                disabled={backendStatus.isChecking}
                 title="Kiểm tra lại kết nối backend"
                 aria-label="Kiểm tra lại kết nối backend"
                 style={{ padding: '6px 8px', fontSize: '12px' }}
@@ -107,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {dataSourceMode === 'mock' && (
             <div className="scenario-bar">
               <span className="scenario-label">Kịch bản:</span>
-              <select
+              <select aria-label="Kịch bản kiểm thử"
                 className="scenario-select"
                 value={currentScenario}
                 onChange={(e) => onScenarioChange(e.target.value as MockScenario)}
@@ -139,13 +162,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </select>
             </div>
           )}
-
-          <button className="btn-ghost" onClick={onReset} type="button">
-            <RotateCcw size={16} />
-            <span>Nhập lại</span>
-          </button>
-        </div>
-      </div>
-    </header>
+      </div>}
+    </>
   );
 };

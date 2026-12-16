@@ -30,6 +30,7 @@ from app.core.errors import ResourceBudgetExhausted
 from app.core.text_model import TextModel
 from app.core.timeline_v2 import (
     MAX_POIS_PER_DAY,
+    PACE_TARGETS,
     DayScheduler,
     PlannedPoiSpec,
     TimelineScheduleResult,
@@ -151,6 +152,7 @@ class LLMScheduleProposal(ApiModel):
     """Top-level structured output contract parsed from the LLM response."""
 
     days: Annotated[list[LLMPlannedDay], Field(min_length=1, max_length=5)]
+    optional_poi_ids: list[NonEmptyId] = Field(default_factory=list, max_length=30)
     rationale: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] | None = (
         None
     )
@@ -280,12 +282,25 @@ def build_planning_prompts(
         + rag_rule
     )
     if catalog.data_mode == "live" and attempt == 0:
+        low, high = PACE_TARGETS[request.pace]
         system_prompt += (
-            "\nLive itinerary preference: Aim for three distinct nearby sights on a full day "
-            "when hours, travel, breaks, and budget allow. Prefer a mix of interests and "
-            "POI categories from the allowed registry. On arrival and departure days, "
-            "prefer two nearby sights each when they fit. If both days have room, cover both "
-            "before adding a third sight to either. Schedule fewer when constraints require it."
+            f"\nLive itinerary preference: {request.pace}, aim for {low}-{high} distinct sights "
+            "per day including evening, plus separate meal stops. Group sights by area. "
+            "Use stops for the essential daytime sights from allowed_poi_registry. Reserve "
+            "time and money for lunch, dinner, rest and an evening walk on overnight days. "
+            "Return an additional top-level optional_poi_ids array ranking extra sights, "
+            "evening walks and meal options for the scheduler to insert after route and budget "
+            "checks. Use dining_options only in optional_poi_ids, never in stops or legs. "
+            "Keep rationale to the core route. Never invent opening hours."
+        )
+    if catalog.data_mode == "live" and request.days >= 3:
+        system_prompt += (
+            "\nFirst assign one distinct daytime sight to EVERY day, including the return day, "
+            "before adding more. Plan two daytime sights per full day if available, one or "
+            "two before the return. Save a market for the last morning if shopping requested. "
+            "Never include a place opening after 15:00 in daytime stops. Put it in optional_poi_ids. "
+            "Use early-closing sights first on days 2 onward. If data is sparse prefer fewer sights. "
+            "Return transit_legs as [] because the scheduler builds and checks all travel legs."
         )
 
     same_place = bundle.origin.place_id == bundle.destination.place_id
@@ -304,7 +319,9 @@ def build_planning_prompts(
     )
 
     allowed_poi_registry = []
-    for poi in bundle.ranked_pois:
+    live = catalog.data_mode == "live"
+    sights = bundle.ranked_pois[:max(10, request.days * 4)] if live else bundle.ranked_pois
+    for poi in sights:
         locked = bundle.poi_registry.get(poi.poi_id, poi.visit_minutes_range)
         allowed_poi_registry.append(
             {
@@ -365,6 +382,34 @@ def build_planning_prompts(
         "allowed_poi_registry": allowed_poi_registry,
     }
 
+    if live:
+        for row, poi in zip(allowed_poi_registry, sights):
+            row["hours"] = poi.opening_hours
+            row["lng_lat"] = [round(x, 3) for x in poi.coordinates]
+        payload["pace"] = request.pace
+        payload["meals_per_day"] = request.cost_preferences.meals_per_person_per_day
+        payload["dining_options"] = [
+            [p.poi_id, p.name, p.dining, p.opening_hours]
+            for p in bundle.dining if p.opening_hours
+        ][:max(6, request.days * 3)]
+    if live and bundle.interpretation.intent:
+        payload["wish"] = bundle.interpretation.intent.model_dump(exclude={"wanted", "excluded"})
+        system_prompt += (
+            "\nFollow wish as soft preferences. Respect on_day and period for activity. "
+            "Use morning hours for early closings, leave afternoons light if requested. "
+            "Prioritize named places with +4. Never promise unknown characteristics."
+        )
+    if request.preference_note:
+        candidates = [*sights, *([p for p in bundle.dining if p.opening_hours][:max(6, request.days * 3)] if live else [])]
+        priorities = {p.poi_id: p.preference_score for p in candidates if p.preference_score}
+        if priorities:
+            payload["poi_preferences"] = priorities
+            system_prompt += (
+                "\nPrefer positive poi_preferences and avoid negative ones. Larger absolute "
+                "values are more specific. These are soft preferences, never override trip "
+                "constraints, opening hours, prices or the allowed IDs."
+            )
+
     if rag_advisories:
         payload["rag_advisories"] = [
             {
@@ -411,7 +456,8 @@ def build_planning_prompts(
                 ],
             }
 
-    user_prompt = json.dumps(payload, ensure_ascii=False, indent=2)
+    user_prompt = json.dumps(payload, ensure_ascii=False, indent=None if live else 2,
+                             separators=(",", ":") if live and request.days >= 3 else None)
     return system_prompt, user_prompt
 
 
@@ -443,7 +489,7 @@ def _audit_proposal(
     request: PlanRequestV2,
     bundle: POISelectionBundle,
 ) -> _ProposalAudit:
-    allowed_poi_ids = set(bundle.poi_registry.keys())
+    allowed_poi_ids = {p.poi_id for p in bundle.ranked_pois}
     allowed_refs = allowed_poi_ids | {
         bundle.origin.place_id,
         bundle.destination.place_id,
@@ -750,6 +796,9 @@ class LLMPlanningAgentV2(LLMPlannerPortV2):
             )
             result.feasibility = "infeasible"
 
+        result.preferred_extras = tuple(
+            pid for pid in proposal.optional_poi_ids if pid in bundle.poi_registry
+        )
         if proposal.rationale and _is_safe_public_text(proposal.rationale):
             result.explanations.append(
                 Explanation(
