@@ -50,6 +50,10 @@ from app.eval.cases_v1 import (
     load_eval_catalog,
     load_eval_cost_catalog,
 )
+from app.eval.rag_budget_analyzer import (
+    analyze_rag_and_budget_records,
+    render_rag_budget_report_markdown,
+)
 from app.eval.rubric_export import (
     RubricExportResult,
     aggregate_rubric_scores,
@@ -421,6 +425,8 @@ def _build_plan_snapshot(request: PlanRequestV2, response: PlanResponseV2) -> di
                 else None
             ),
             "within_budget": response.budget.within_budget,
+            "quantity_basis": response.budget.quantity_basis.model_dump(),
+            "items": [item.model_dump(mode="json") for item in response.budget.items],
         },
         "explanations": [
             {"explanation_id": exp.explanation_id, "text": exp.text}
@@ -869,6 +875,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--rubric-csv", type=Path, action="append", default=[])
     p_analyze.add_argument("--unblind-key", type=Path, default=None)
 
+    p_rag_budget = sub.add_parser(
+        "analyze-rag-budget",
+        help="Analyze RAG Recall@3, Abstention (C-12), Budget Coverage & V-06 from JSONL.",
+    )
+    p_rag_budget.add_argument("--input", type=Path, required=True)
+    p_rag_budget.add_argument("--output-dir", type=Path, default=None)
+    p_rag_budget.add_argument("--top-k", type=int, default=3)
+
     p_rubric = sub.add_parser("export-rubric", help="Export blind 0..4 rubric sheets.")
     p_rubric.add_argument("--input", type=Path, required=True)
     p_rubric.add_argument("--output-dir", type=Path, required=True)
@@ -1026,6 +1040,33 @@ def main(argv: list[str] | None = None) -> int:
         report_path = out_dir / "timeline_repair_report.md"
         report_path.write_text(render_timeline_analysis_markdown(analysis), encoding="utf-8")
         print(f"[OK] Analysis written to {summary_path} and {report_path}")
+        return 0
+
+    if args.command == "analyze-rag-budget":
+        records = load_jsonl_records(args.input)
+        manifest_ver = (
+            json.loads(MANIFEST_PATH.read_text(encoding="utf-8")).get("manifest_version")
+            if MANIFEST_PATH.is_file()
+            else None
+        )
+        analysis = analyze_rag_and_budget_records(
+            records,
+            manifest_version=manifest_ver,
+            top_k=args.top_k,
+        )
+        out_dir = args.output_dir or args.input.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        summary_path = out_dir / "rag_budget_summary.json"
+        summary_path.write_text(
+            json.dumps(analysis, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        report_path = out_dir / "rag_budget_report.md"
+        report_path.write_text(
+            render_rag_budget_report_markdown(analysis),
+            encoding="utf-8",
+        )
+        print(f"[OK] RAG & Budget analysis written to {summary_path} and {report_path}")
         return 0
 
     if args.command == "export-rubric":
