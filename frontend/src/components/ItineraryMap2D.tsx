@@ -25,7 +25,7 @@ interface ItineraryMap2DProps {
   onActiveStopChange?: (stopId: string | null) => void;
 }
 
-type BasemapStyle = 'streets' | 'voyager' | 'satellite';
+type BasemapStyle = 'streets' | 'satellite';
 
 function getTileConfig(
   style: BasemapStyle,
@@ -41,14 +41,6 @@ function getTileConfig(
     return {
       url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       attribution: '&copy; Esri World Imagery',
-    };
-  }
-
-  if (style === 'voyager') {
-    return {
-      url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
     };
   }
 
@@ -687,13 +679,6 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
               onClick={() => setBasemapStyle('streets')}
             >
               Đường phố
-            </button>
-            <button
-              type="button"
-              className={`map2d-basemap-btn ${basemapStyle === 'voyager' ? 'is-active' : ''}`}
-              onClick={() => setBasemapStyle('voyager')}
-            >
-              Sáng gọn
             </button>
             <button
               type="button"
