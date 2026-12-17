@@ -35,5 +35,4 @@ Repo hiện có thiết kế v1 và mã backend spike. Giao diện, dữ liệu 
 - [Danh mục nguồn dữ liệu du lịch v0 (P0-05)](docs/data/source-inventory-v0.md)
 - [Ghi chú đồ thị LangGraph v0 (P1-02)](docs/architecture/agent-handoff-v0.md)
 - [Hướng dẫn chạy backend spike](backend/README.md)
-- [Seminar Testing and Maintenance](https://github.com/thqhuong/SE214-Seminar-Testing-Maintenance)
 
