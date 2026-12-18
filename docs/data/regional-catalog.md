@@ -1,6 +1,6 @@
 # Danh mục bổ sung cho chuyến 3–5 ngày
 
-Bản xem thử SCRUM-52 dùng [dữ liệu có cấu trúc](../../backend/app/core/regional_catalog.py) để bổ sung cho sáu điểm ban đầu mỗi vùng. Chỉ bật khi triển khai có `SE214_TRIP_MATRIX=1` và chạy live. Các điểm khác ở Việt Nam tiếp tục dùng ORS. Dữ liệu mẫu, kho RAG và danh sách ca đánh giá không thay đổi.
+Bản xem thử SCRUM-52 dùng [dữ liệu có cấu trúc](../../backend/app/core/regional_catalog.py) để bổ sung cho sáu điểm ban đầu mỗi vùng. Mặc định bật khi chạy live, tắt bằng `SE214_TRIP_MATRIX=0`. Các điểm khác ở Việt Nam tiếp tục dùng ORS. Dữ liệu mẫu, kho RAG và danh sách ca đánh giá không thay đổi.
 
 | Vùng | Tổng điểm tham quan biên soạn | Quán ăn và cà phê bổ sung |
 | --- | ---: | ---: |

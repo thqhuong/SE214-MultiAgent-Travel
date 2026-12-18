@@ -336,3 +336,30 @@ def test_note_is_optional_and_not_serialized_or_logged(client):
     model = PlanRequestV2.model_validate(body | {"preference_note": "  PRIVATE_CANARY  "})
     assert model.preference_note == "PRIVATE_CANARY"
     assert "PRIVATE_CANARY" not in model.model_dump_json() + repr(model)
+
+
+def test_intercity_departure_may_precede_day_start_and_is_omitted_when_unset():
+    window = {"day_start": "07:30", "day_end": "21:00"}
+    unset = PlanRequestV2.model_validate(plan_body(constraints=window)).constraints
+    assert unset.intercity_departure_time is None
+    assert "intercity_departure_time" not in unset.model_dump()
+    early = PlanRequestV2.model_validate(
+        plan_body(constraints=window | {"intercity_departure_time": "05:30"})
+    ).constraints
+    assert early.model_dump()["intercity_departure_time"] == "05:30"
+
+
+@pytest.mark.parametrize("value", ["21:00", "21:30", "5:30"])
+def test_invalid_intercity_departure_is_rejected(client, value):
+    body = plan_body(
+        constraints={
+            "day_start": "07:30",
+            "day_end": "21:00",
+            "intercity_departure_time": value,
+        }
+    )
+    response = client.post("/api/v2/plans", json=body)
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "INVALID_INPUT"
+    assert "giờ đi liên tỉnh" in error["details"]["field_errors"][0]["message"]

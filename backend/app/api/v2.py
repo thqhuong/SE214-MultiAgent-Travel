@@ -28,8 +28,8 @@ FIELD_HINTS = {
     "preference_note": "Ghi chú tối đa 300 ký tự. Bỏ thông tin liên hệ, địa chỉ riêng và liên kết.",
     "interests": "Sở thích tối đa 5 mục, không trùng, thuộc danh sách hỗ trợ.",
     "transport": "Phương tiện không hợp lệ; 'other' cần nhãn 2–40 ký tự, không chứa liên hệ.",
-    "constraints": "Khung giờ HH:mm (bắt đầu trước kết thúc), giới hạn di chuyển 30–720 phút, "
-    "buffer 0–60 phút, nghỉ 0–180 phút.",
+    "constraints": "Khung giờ HH:mm (bắt đầu và giờ đi liên tỉnh trước kết thúc), "
+    "giới hạn di chuyển 30–720 phút, buffer 0–60 phút, nghỉ 0–180 phút.",
     "cost_preferences": "Số người/phòng 1–4, số bữa/người/ngày 1–3.",
     "price_assumptions": "Giá giả định cần cận nguyên ≥ 0, lower ≤ upper và mô tả 2–200 ký tự.",
     "start_date": "Ngày bắt đầu phải theo dạng YYYY-MM-DD và ngày cuối chuyến không được "

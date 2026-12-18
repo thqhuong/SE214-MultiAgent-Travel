@@ -43,6 +43,7 @@ PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, kh�
 | constraints field | Ràng buộc | Mặc định |
 | --- | --- | --- |
 | day_start, day_end | HH:mm; start<end, cùng ngày | 07:00, 21:00 |
+| intercity_departure_time | null hoặc HH:mm, trước day_end; được sớm hơn day_start, chỉ áp dụng cho chặng liên tỉnh ngày 1 | null (bỏ khỏi JSON) |
 | max_daily_travel_minutes | integer 30–720; kiểm upper+buffer | 240 |
 | transfer_buffer_minutes | integer 0–60; mỗi leg có di chuyển, same_location dùng 0 | 15 |
 | min_break_minutes_per_day | integer 0–180 | 60 |
@@ -92,7 +93,7 @@ PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, kh�
 
 ResolvedPlace=`{place_id,name,province,country_code:"VN",coordinates,source_ids}`. ModeSelection=`{requested_mode,selected_mode,route_support,reason}`; selected_mode cụ thể; route_support=`supported|unavailable|not_applicable` (intercity không cần chặng có thể not_applicable). Không đổi requested_mode cụ thể.
 
-ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,visit_minutes_range:null|{lower,upper},opening_hours:null|string,source_ids,assumption_ids}`. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
+ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,visit_minutes_range:null|{lower,upper},opening_hours:null|string,source_ids,assumption_ids}`, thêm `estimated_cost_per_person_vnd`, `estimated_cost_group_vnd` (`{lower,upper}`) và `cost_note` (string), bỏ khỏi JSON khi null. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
 
 POI stop bắt buộc có visit_minutes_range integer 1–480/lower≤upper, bằng range trong registry PoiCandidate và có source/timing assumption. visit_minutes phải thuộc range; non-POI range=null. Chọn dwell trong range được phép, đổi minimum/range không được. Thiếu căn cứ thì preparation khóa policy estimate 30–120 phút trước planning, không model tự chọn cận. Vi phạm sinh POI_VISIT_DURATION_OUT_OF_RANGE/POI_VISIT_RANGE_CHANGED và reject candidate, không trả partial/unverified để hợp thức hóa POI 0 phút. Fixture dwell n có range {n,n}; cận mặc định không xác nhận thời lượng thực ngoài đời.
 
