@@ -17,10 +17,42 @@ from app.models.contracts_v2 import MinuteRange, SourceRefV2
 
 SOURCE_VN_GUIDE_POI = "S-VN-GUIDE-POI"
 _POLICY_VISIT_RANGE = MinuteRange(lower=30, upper=120)
+_LARGE_COMPLEX_VISIT_RANGE = MinuteRange(lower=30, upper=150)
 _CATALOG_NOTE = (
     "Điểm tham quan nổi bật địa phương kèm tọa độ tham chiếu để OpenRouteService tính quãng đường; "
     "thời lượng tham khảo 30–120 phút. Giờ hoạt động cần xác nhận trước khi đi."
 )
+_LARGE_COMPLEX_CATALOG_NOTE = (
+    "Điểm tham quan/quần thể rộng nổi bật địa phương kèm tọa độ tham chiếu để OpenRouteService "
+    "tính quãng đường; thời lượng tham khảo 30–150 phút. Giờ hoạt động cần xác nhận trước khi đi."
+)
+_GROUP3_LARGE_KEYWORDS = (
+    "khu du lich",
+    "trang an",
+    "tam coc",
+    "bai dinh",
+    "ngu hanh son",
+    "cho noi",
+    "lang du lich",
+    "my khanh",
+    "ba na",
+    "rung dua",
+    "bai bien",
+    "thung nham",
+    "ban cat cat",
+    "fansipan",
+    "co do hoa lu",
+    "thien vien",
+    "dai noi",
+)
+
+
+def poi_visit_range_for_name(name: str) -> tuple[MinuteRange, str]:
+    """Return locked visit_minutes_range and note suited to the sight's scale."""
+    norm = normalize(name)
+    if any(kw in norm for kw in _GROUP3_LARGE_KEYWORDS):
+        return _LARGE_COMPLEX_VISIT_RANGE, _LARGE_COMPLEX_CATALOG_NOTE
+    return _POLICY_VISIT_RANGE, _CATALOG_NOTE
 
 # Tuple fields: (slug, name, (lon, lat), categories, opening_hours)
 _PoiSpec = tuple[str, str, tuple[float, float], tuple[str, ...], str | None]
@@ -154,19 +186,21 @@ def regional_highlights_for(place_name: str, province: str, *, extended: bool = 
     records = list(_REGIONAL_POIS[key])
     if extended:
         records.extend(row[:5] for row in SIGHTS.get(key, ()))
-    sights = [
-        CatalogPoi(
-            poi_id=f"VN-GUIDE:{slug}",
-            name=name,
-            coordinates=coords,
-            categories=categories,
-            visit_minutes_range=_POLICY_VISIT_RANGE,
-            source_ids=(SOURCE_VN_GUIDE_POI,),
-            visit_minutes_note=_CATALOG_NOTE,
-            opening_hours=opening_hours,
+    sights = []
+    for slug, name, coords, categories, opening_hours in records:
+        visit_range, visit_note = poi_visit_range_for_name(name)
+        sights.append(
+            CatalogPoi(
+                poi_id=f"VN-GUIDE:{slug}",
+                name=name,
+                coordinates=coords,
+                categories=categories,
+                visit_minutes_range=visit_range,
+                source_ids=(SOURCE_VN_GUIDE_POI,),
+                visit_minutes_note=visit_note,
+                opening_hours=opening_hours,
+            )
         )
-        for slug, name, coords, categories, opening_hours in records
-    ]
     if extended:
         sights.extend(
             CatalogPoi(

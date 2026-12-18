@@ -419,3 +419,219 @@ def test_heuristic_scheduler_waits_for_poi_opening_hours():
     assert poi_stop.departure_time == "10:30"
     assert res.feasibility == "feasible"
     assert not any(v.code == "POI_OUTSIDE_OPENING_HOURS" for v in res.violations)
+
+
+def test_pace_targets_and_category_visit_durations():
+    """SCRUM-60: PACE_TARGETS bumped +1 and POI dwell tuned by category/group."""
+    from app.core.timeline_v2 import (
+        MAX_POIS_PER_DAY,
+        PACE_TARGETS,
+        recommended_live_visit_minutes,
+    )
+    from app.core.vn_regional_pois import regional_highlights_for
+
+    assert MAX_POIS_PER_DAY == 3
+    assert PACE_TARGETS == {"relaxed": (3, 4), "balanced": (4, 5), "intensive": (5, 6)}
+
+    can_tho = {p.poi_id: p for p in regional_highlights_for("Cần Thơ", "Cần Thơ", extended=True)}
+    assert can_tho["VN-GUIDE:cho-noi-cai-rang"].visit_minutes_range.upper == 150
+    assert can_tho["VN-GUIDE:lang-du-lich-my-khanh"].visit_minutes_range.upper == 150
+    assert can_tho["VN-GUIDE:chua-ong-can-tho"].visit_minutes_range.upper == 120
+
+    assert recommended_live_visit_minutes(can_tho["VN-GUIDE:chua-ong-can-tho"]) == 60
+    assert recommended_live_visit_minutes(can_tho["VN-GUIDE:hu-tieu"]) == 90
+    assert recommended_live_visit_minutes(can_tho["VN-GUIDE:cho-noi-cai-rang"]) == 120
+    assert recommended_live_visit_minutes(can_tho["VN-GUIDE:lang-du-lich-my-khanh"]) == 120
+
+
+def test_intercity_departure_time_for_cross_province_day1_and_validator():
+    """SCRUM-60: Day 1 cross-province uses intercity_departure_time; Day 2+ uses day_start."""
+    from app.core.validator_v2 import PlanValidatorV2
+    from app.models.contracts_v2 import TripConstraintsV2
+
+    catalog = FixtureCatalog()
+    req = make_request(
+        days=2,
+        constraints={
+            "day_start": "07:30",
+            "day_end": "21:00",
+            "max_daily_travel_minutes": 360,
+            "transfer_buffer_minutes": 15,
+            "min_break_minutes_per_day": 60,
+        },
+    )
+    if "intercity_departure_time" in TripConstraintsV2.model_fields:
+        req = make_request(
+            days=2,
+            constraints={
+                "day_start": "07:30",
+                "day_end": "21:00",
+                "intercity_departure_time": "06:00",
+                "max_daily_travel_minutes": 360,
+                "transfer_buffer_minutes": 15,
+                "min_break_minutes_per_day": 60,
+            },
+        )
+    else:
+        object.__setattr__(req.constraints, "intercity_departure_time", "06:00")
+
+    agent = PlanningAgentV2(catalog, adaptive_trim=True)
+    res = agent.plan_days(req)
+    assert res.feasibility == "feasible"
+    assert res.days[0].stops[0].departure_time == "06:00"
+    assert res.days[0].legs[0].departure_time == "06:00"
+    assert res.days[1].stops[0].departure_time == "07:30"
+
+    resolved = ResolvedLocationsV2(
+        origin=res.origin, destination=res.destination, relation="cross_province"
+    )
+    val = agent.validator.validate(req, resolved, res.days, poi_registry=res.poi_registry)
+    assert val.feasibility == "feasible"
+    assert val.violations == []
+
+    # Same-place trips keep day_start even if intercity_departure_time is set.
+    same_req = make_request(
+        origin={"query": "Hải Châu", "province": "Đà Nẵng"},
+        destination={"query": "Hải Châu", "province": "Đà Nẵng"},
+        days=1,
+        constraints={
+            "day_start": "07:30",
+            "day_end": "21:00",
+            "max_daily_travel_minutes": 360,
+            "transfer_buffer_minutes": 15,
+            "min_break_minutes_per_day": 60,
+        },
+    )
+    object.__setattr__(same_req.constraints, "intercity_departure_time", "06:00")
+    same_res = agent.plan_days(same_req)
+    assert same_res.days[0].stops[0].departure_time == "07:30"
+
+    # Invalid intercity_departure_time >= day_end is caught by PlanValidatorV2.
+    bad_req = make_request(days=2)
+    object.__setattr__(bad_req.constraints, "intercity_departure_time", "22:00")
+    from app.core.budget_v2 import BudgetCalculator, FixtureCostCatalog
+
+    budget = BudgetCalculator(FixtureCostCatalog()).calculate(
+        request=bad_req,
+        resolved_locations=resolved,
+        transport=res.transport,
+        days=res.days,
+    ).budget
+    bad_outcome = PlanValidatorV2().validate(
+        candidate_id="CP-BAD",
+        request=bad_req,
+        resolved_locations=resolved,
+        transport=res.transport,
+        days=res.days,
+        budget=budget,
+        poi_registry=res.poi_registry,
+        sources=[],
+        assumptions=[],
+    )
+    assert any(v.code == "DAY_WINDOW_EXCEEDED" for v in bad_outcome.report.violations)
+
+
+def test_live_lunch_covers_min_break_and_no_early_morning_break():
+    """SCRUM-60: Lunch covers min_break; without lunch, break waits until >= 10:30."""
+    from app.core.catalog_v2 import CatalogPoi
+    from app.core.timeline_v2 import DayScheduler, PlannedPoiSpec, TimelineValidator
+    from app.models.contracts_v2 import (
+        ModeSelection,
+        ResolvedPlaceV2,
+        TransportSelection,
+    )
+
+    class MiniLiveCatalog(FixtureCatalog):
+        data_mode = "live"
+
+        def point_route(self, a, b, mode):
+            return RouteEstimate(
+                distance_meters=3000,
+                duration_minutes=MinuteRange(lower=10, upper=15),
+                source_ids=("S-ORS-ROUTE",),
+            )
+
+    cat = MiniLiveCatalog()
+    dest = ResolvedPlaceV2(
+        place_id="ORS:ct", name="Cần Thơ", province="Cần Thơ",
+        coordinates=(105.78, 10.03), source_ids=["S-ORS-GEO"],
+    )
+    transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="car", selected_mode="car", route_support="supported", reason="ok"
+        ),
+        local=ModeSelection(
+            requested_mode="car", selected_mode="car", route_support="supported", reason="ok"
+        ),
+    )
+    p1 = CatalogPoi(
+        poi_id="P1", name="Chùa Ông", coordinates=(105.78, 10.03),
+        categories=("culture",), visit_minutes_range=MinuteRange(lower=30, upper=120),
+        source_ids=("S-VN-GUIDE-POI",),
+    )
+    p2 = CatalogPoi(
+        poi_id="P2", name="Bảo tàng Cần Thơ", coordinates=(105.79, 10.04),
+        categories=("culture",), visit_minutes_range=MinuteRange(lower=30, upper=120),
+        source_ids=("S-VN-GUIDE-POI",),
+    )
+    lunch = CatalogPoi(
+        poi_id="M1", name="Lẩu Nướng 51", coordinates=(105.76, 10.02),
+        categories=("food",), visit_minutes_range=MinuteRange(lower=30, upper=120),
+        source_ids=("S-VN-GUIDE-POI",), opening_hours="09:00-23:00", dining="meal",
+    )
+    req = make_request(
+        days=1,
+        origin={"query": "Cần Thơ", "province": "Cần Thơ"},
+        destination={"query": "Cần Thơ", "province": "Cần Thơ"},
+        constraints={
+            "day_start": "07:30",
+            "day_end": "21:00",
+            "max_daily_travel_minutes": 360,
+            "transfer_buffer_minutes": 15,
+            "min_break_minutes_per_day": 60,
+        },
+    )
+    reg = {
+        p1.poi_id: p1.visit_minutes_range,
+        p2.poi_id: p2.visit_minutes_range,
+        lunch.poi_id: lunch.visit_minutes_range,
+    }
+    res_with_lunch = DayScheduler(cat, adaptive_trim=False).schedule_day_plan(
+        req,
+        origin=dest,
+        destination=dest,
+        transport=transport,
+        ranked_pois=[p1, p2, lunch],
+        poi_registry=reg,
+        day_specs=[[
+            PlannedPoiSpec("P1", p1, 60, purpose="visit"),
+            PlannedPoiSpec("P2", p2, 90, purpose="visit"),
+            PlannedPoiSpec("M1", lunch, 75, purpose="meal", meal_slot="lunch"),
+        ]],
+    )
+    assert not any(s.kind == "break" for s in res_with_lunch.days[0].stops)
+    val = TimelineValidator().validate(
+        req,
+        ResolvedLocationsV2(origin=dest, destination=dest, relation="same_province"),
+        res_with_lunch.days,
+        poi_registry=reg,
+    )
+    assert val.feasibility == "feasible"
+    assert val.violations == []
+
+    # Without lunch: morning break is deferred past 10:30 (not right after P1 at 09:00).
+    res_no_lunch = DayScheduler(cat, adaptive_trim=False).schedule_day_plan(
+        req,
+        origin=dest,
+        destination=dest,
+        transport=transport,
+        ranked_pois=[p1, p2],
+        poi_registry={"P1": p1.visit_minutes_range, "P2": p2.visit_minutes_range},
+        day_specs=[[
+            PlannedPoiSpec("P1", p1, 60, purpose="visit"),
+            PlannedPoiSpec("P2", p2, 90, purpose="visit"),
+        ]],
+    )
+    breaks = [s for s in res_no_lunch.days[0].stops if s.kind == "break"]
+    assert len(breaks) == 1
+    assert breaks[0].arrival_time >= "10:30"

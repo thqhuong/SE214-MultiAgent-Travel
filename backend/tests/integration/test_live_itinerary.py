@@ -533,3 +533,168 @@ def test_interpreter_stays_off_by_default_and_when_backend_flag_disabled():
             assert res.status_code == 200
             assert model_flag_off.schema_calls == 0
             assert note.lower() not in ("".join(model_flag_off.prompts) + res.text).lower()
+
+
+@pytest.mark.parametrize("pace", ["relaxed", "balanced"])
+def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pace):
+    """SCRUM-60: TP.HCM -> Cần Thơ 5d starts Day1 06:00, Day2-5 07:30, keeps meals & afternoon return."""
+    from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
+    from app.agents.llm_planner_v2 import LLMPlanningAgentV2, TextModelPlanningClient
+    from app.core.live_reference_costs import LiveReferenceCostCatalog
+    from app.models.contracts_v2 import PlanRequestV2
+
+    class CanThoModel:
+        name = "scripted-can-tho"
+
+        def generate(self, prompt, **kwargs):
+            days = [
+                {"day_number": 1, "stops": [{"poi_id": "VN-GUIDE:ben-ninh-kieu", "visit_minutes": 60}]},
+                {
+                    "day_number": 2,
+                    "stops": [
+                        {"poi_id": "VN-GUIDE:cho-noi-cai-rang", "visit_minutes": 120},
+                        {"poi_id": "VN-GUIDE:lo-hu-tieu", "visit_minutes": 90},
+                    ],
+                },
+                {
+                    "day_number": 3,
+                    "stops": [
+                        {"poi_id": "VN-GUIDE:lang-du-lich-my-khanh", "visit_minutes": 120},
+                        {"poi_id": "VN-GUIDE:nha-co-binh-thuy", "visit_minutes": 60},
+                    ],
+                },
+                {
+                    "day_number": 4,
+                    "stops": [
+                        {"poi_id": "VN-GUIDE:thien-vien-phuong-nam", "visit_minutes": 120},
+                        {"poi_id": "VN-GUIDE:bao-tang-hcm", "visit_minutes": 90},
+                    ],
+                },
+                {"day_number": 5, "stops": [{"poi_id": "VN-GUIDE:chua-ong-can-tho", "visit_minutes": 60}]},
+            ]
+            return ModelResult(json.dumps({"days": days}), 1000, 300)
+
+    def can_tho_provider(req):
+        if "pelias" in req.url.path:
+            hcm = req.url.params["text"].startswith("TP")
+            name = "TP. Hồ Chí Minh" if hcm else "Cần Thơ"
+            pt = [106.695, 10.777] if hcm else [105.788, 10.033]
+            return httpx.Response(
+                200,
+                json={
+                    "features": [
+                        {
+                            "geometry": {"type": "Point", "coordinates": pt},
+                            "properties": {
+                                "gid": "g:" + name,
+                                "name": name,
+                                "region": name,
+                                "country_a": "VNM",
+                            },
+                        }
+                    ]
+                },
+            )
+        if "openpoiservice" in req.url.path:
+            return httpx.Response(200, json={"features": []})
+        if "/matrix/" in req.url.path:
+            pts = json.loads(req.content)["locations"]
+            return httpx.Response(
+                200,
+                json={
+                    "durations": [[900 for _ in pts] for _ in pts],
+                    "distances": [[4000 for _ in pts] for _ in pts],
+                },
+            )
+        if "/geojson" in req.url.path:
+            path = json.loads(req.content)["coordinates"]
+            return httpx.Response(
+                200,
+                json={
+                    "features": [
+                        {
+                            "geometry": {"coordinates": path},
+                            "properties": {"way_points": list(range(len(path)))},
+                        }
+                    ]
+                },
+            )
+        pts = json.loads(req.content)["coordinates"]
+        inter = abs(pts[0][0] - pts[1][0]) > 0.4
+        return httpx.Response(
+            200,
+            json={
+                "routes": [
+                    {
+                        "summary": {
+                            "distance": 165000 if inter else 4000,
+                            "duration": 8400 if inter else 900,
+                        }
+                    }
+                ]
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(can_tho_provider)) as client:
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            enable_regional_highlights=True,
+            enable_trip_matrix=True,
+        )
+        service = CoordinatorPlanServiceV2(
+            catalog,
+            cost_catalog=LiveReferenceCostCatalog(),
+            llm_planner=LLMPlanningAgentV2(catalog, TextModelPlanningClient(CanThoModel())),
+        )
+        req = PlanRequestV2.model_validate(
+            {
+                "origin": {"query": "TP. Hồ Chí Minh", "province": "TP. Hồ Chí Minh"},
+                "destination": {"query": "Cần Thơ", "province": "Cần Thơ"},
+                "trip_type": "round_trip",
+                "days": 5,
+                "travelers": 4,
+                "budget_vnd": 40_000_000,
+                "pace": pace,
+                "interests": ["culture", "food", "nature"],
+                "transport": {"intercity": {"preference": "car"}, "local": {"preference": "car"}},
+                "constraints": {
+                    "day_start": "07:30",
+                    "day_end": "21:00",
+                    "max_daily_travel_minutes": 360,
+                    "transfer_buffer_minutes": 15,
+                    "min_break_minutes_per_day": 60,
+                },
+                "cost_preferences": {"room_people": 2, "meals_per_person_per_day": 3},
+            }
+        )
+        object.__setattr__(req.constraints, "intercity_departure_time", "06:00")
+        plan_res = service.plan(req, request_id=f"scrum60-{pace}")
+
+    assert plan_res.feasibility == "feasible"
+    assert plan_res.status == "complete"
+    assert plan_res.resource_usage.external_http_calls <= 32
+    assert plan_res.days[0].stops[0].departure_time == "06:00"
+    for day in plan_res.days[1:]:
+        assert day.stops[0].departure_time == "07:30"
+
+    min_middle_sights = 3 if pace == "relaxed" else 4
+    for day in plan_res.days[1:4]:
+        sights = [s for s in day.stops if s.kind == "poi" and s.purpose in ("visit", "evening", None)]
+        meal_minutes = sum(s.visit_minutes for s in day.stops if s.purpose in ("meal", "cafe"))
+        assert len(sights) >= min_middle_sights
+        assert meal_minutes > 0
+        assert not any(
+            s.kind == "break" and s.arrival_time is not None and s.arrival_time < "10:30"
+            for s in day.stops
+        )
+
+    day5 = plan_res.days[4]
+    day5_meal_minutes = sum(s.visit_minutes for s in day5.stops if s.purpose in ("meal", "cafe"))
+    assert day5_meal_minutes > 0
+    assert any(s.meal_slot == "lunch" for s in day5.stops)
+    assert not any(
+        s.kind == "break" and s.arrival_time is not None and s.arrival_time < "10:30"
+        for s in day5.stops
+    )
+    assert day5.stops[-1].arrival_time is not None
+    assert "13:00" < day5.stops[-1].arrival_time <= "20:30"

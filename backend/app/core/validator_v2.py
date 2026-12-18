@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.core.budget_v2 import BudgetCalculator
-from app.core.timeline_v2 import TimelineValidator
+from app.core.timeline_v2 import TimelineValidator, to_minutes
 from app.models.contracts_v2 import (
     Assumption,
     BudgetSummaryV2,
@@ -91,6 +91,20 @@ class PlanValidatorV2:
         unknowns: list[UnknownRequirement] = list(extra_unknowns or [])
 
         # 1. Timeline & locked POI dwell validation
+        intercity_dep = getattr(request.constraints, "intercity_departure_time", None)
+        if intercity_dep and to_minutes(intercity_dep) >= to_minutes(request.constraints.day_end):
+            violations.append(
+                Violation(
+                    code="DAY_WINDOW_EXCEEDED",
+                    affected_refs=["D1"],
+                    observed={"intercity_departure_time": intercity_dep},
+                    limit={"day_end": request.constraints.day_end},
+                    message=(
+                        "Giờ xuất phát liên tỉnh Ngày 1 phải sớm hơn giờ kết thúc ngày "
+                        f"({request.constraints.day_end})."
+                    ),
+                )
+            )
         timeline_res = self.timeline_validator.validate(
             request,
             resolved_locations,
