@@ -114,6 +114,15 @@
             "upper": 90
           },
           "opening_hours": null,
+          "estimated_cost_per_person_vnd": {
+            "lower": 100000,
+            "upper": 100000
+          },
+          "estimated_cost_group_vnd": {
+            "lower": 200000,
+            "upper": 200000
+          },
+          "cost_note": "Vé tham khảo",
           "source_ids": [
             "S-FX-POI"
           ],
@@ -159,6 +168,15 @@
             "upper": 90
           },
           "opening_hours": null,
+          "estimated_cost_per_person_vnd": {
+            "lower": 100000,
+            "upper": 100000
+          },
+          "estimated_cost_group_vnd": {
+            "lower": 200000,
+            "upper": 200000
+          },
+          "cost_note": "Vé tham khảo",
           "source_ids": [
             "S-FX-POI"
           ],
@@ -351,6 +369,15 @@
             "upper": 120
           },
           "opening_hours": null,
+          "estimated_cost_per_person_vnd": {
+            "lower": 100000,
+            "upper": 100000
+          },
+          "estimated_cost_group_vnd": {
+            "lower": 200000,
+            "upper": 200000
+          },
+          "cost_note": "Vé tham khảo",
           "source_ids": [
             "S-FX-POI"
           ],
@@ -396,6 +423,15 @@
             "upper": 60
           },
           "opening_hours": null,
+          "estimated_cost_per_person_vnd": {
+            "lower": 0,
+            "upper": 0
+          },
+          "estimated_cost_group_vnd": {
+            "lower": 0,
+            "upper": 0
+          },
+          "cost_note": "Miễn phí vào cổng",
           "source_ids": [
             "S-FX-POI"
           ],
