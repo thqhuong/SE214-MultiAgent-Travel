@@ -1,7 +1,7 @@
 import { buildDayMapTimeline } from '../utils/itineraryClock';
 import { activityLabel, dayTotals, paceOptions } from '../utils/activities';
 import React, { useId, useMemo, useState } from 'react';
-import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem } from '../types/plan';
+import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, CostItem, MoneyRange } from '../types/plan';
 import { ItineraryMap2D, type MapSelection } from './ItineraryMap2D';
 import {
   Clock,
@@ -55,6 +55,35 @@ const COST_UNITS: Record<string, { quantity: string; price: string }> = {
   person_meal: { quantity: 'bữa ăn', price: 'bữa mỗi người' },
   person_visit: { quantity: 'lượt tham quan', price: 'lượt mỗi người' },
 };
+
+type PricedStop = Stop & {
+  estimated_cost_per_person_vnd?: MoneyRange | null;
+  estimated_cost_group_vnd?: MoneyRange | null;
+  cost_note?: string | null;
+};
+
+const budgetGroups = [
+  ['Lưu trú', 'C-STAY'],
+  ['Ăn uống', 'C-FOOD'],
+  ['Di chuyển', 'C-OUT', 'C-RETURN', 'C-LOCAL'],
+  ['Vé tham quan', 'C-ACTIVITY'],
+] as const;
+
+function validRange(range?: MoneyRange | null): range is MoneyRange {
+  return !!range && Number.isFinite(range.lower) && Number.isFinite(range.upper)
+    && range.lower >= 0 && range.upper >= range.lower;
+}
+
+function groupAmount(items: CostItem[], ids: readonly string[]): MoneyRange | null {
+  const sum = { lower: 0, upper: 0 };
+  for (const id of ids) {
+    const item = items.find(entry => entry.cost_id === id);
+    if (!item || item.evidence_level === 'unavailable' || !validRange(item.amount_range_vnd)) return null;
+    sum.lower += item.amount_range_vnd.lower;
+    sum.upper += item.amount_range_vnd.upper;
+  }
+  return sum;
+}
 
 function costLabel(id: string, item?: CostItem): string {
   return COST_LABELS[id] || item?.name || (item && COST_CATEGORY_LABELS[item.category]) || 'Khoản chi phí';
@@ -533,6 +562,27 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
     !note.citation_ids?.some(id => plan.rag_citations?.some(c => c.citation_id === id))
   ));
   const mealCount = plan.days.flatMap(d => d.stops).filter(s => s.purpose === 'meal').length;
+  const renderStopPrice = (stop: PricedStop) => {
+    if (stop.kind !== 'poi') return null;
+    const person = stop.estimated_cost_per_person_vnd;
+    const group = stop.estimated_cost_group_vnd;
+    const note = stop.cost_note?.trim();
+    let price: string;
+    if ((validRange(person) && person.upper === 0) || note?.toLowerCase().includes('miễn phí')) {
+      price = 'Chi phí dự kiến: Miễn phí vào cổng';
+    } else if (validRange(person)) {
+      price = `Dự kiến: ${formatRange(person)}/người`;
+      if (validRange(group)) price += ` · ${formatRange(group)} (nhóm ${request.travelers} người)`;
+    } else if (validRange(group)) {
+      price = `Dự kiến cả nhóm: ${formatRange(group)}`;
+    } else if (note) {
+      price = note;
+    } else {
+      return null;
+    }
+    return <p className="tl-card__price" title={note || undefined}>{price}</p>;
+  };
+
   const budgetSummary = (
     <>
       <p className="sidebar__sub">
@@ -563,6 +613,18 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
           )}
         </div>
       </section>
+
+      <dl className="budget-groups">
+        {budgetGroups.map(([label, ...ids]) => {
+          const amount = groupAmount(plan.budget?.items ?? [], ids);
+          return (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{amount ? formatRange(amount) : 'Chưa đủ dữ liệu'}</dd>
+            </div>
+          );
+        })}
+      </dl>
 
       {/* Over-budget detailed alert box */}
       {plan.budget?.within_budget === false && (
@@ -1143,6 +1205,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                               )}
                             </span>
                           </footer>
+                          {renderStopPrice(stop)}
                         </article>
                       </li>
 
