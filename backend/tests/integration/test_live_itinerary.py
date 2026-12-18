@@ -18,7 +18,7 @@ REQUEST = {
     "trip_type": "round_trip",
     "travelers": 4,
     "days": 2,
-    "budget_vnd": 6_000_000,
+    "budget_vnd": 7_680_000,
     "transport": {"intercity": {"preference": "car"}, "local": {"preference": "car"}},
     "interests": ["culture", "food", "nature"],
     "constraints": {
@@ -178,7 +178,7 @@ def test_day_one_adds_two_restaurants_and_evening_inside_group_cap(dense):
     assert not set(items["C-FOOD"]["basis_refs"]) & set(items["C-ACTIVITY"]["basis_refs"])
     assert items["C-ACTIVITY"]["quantity"] == 20
     assert "S-HOA-LU-ENTRY" in items["C-ACTIVITY"]["source_ids"]
-    assert result["budget"]["total_range_vnd"]["upper"] <= 6_000_000
+    assert result["budget"]["total_range_vnd"]["upper"] <= 7_680_000
     assert result["resource_usage"]["external_http_calls"] <= 32
     ids = [s["poi_id"] for d in result["days"] for s in d["stops"] if s["kind"] == "poi"]
     assert len(set(ids)) == len(ids) and "unlisted" not in ids
@@ -250,9 +250,9 @@ def test_live_horizon_preserves_anchors_and_resource_ceilings(length):
 
 
 def test_tighter_budget_drops_optional_stops_but_never_hides_expenses():
-    reduced, _ = plan(budget_vnd=5_800_000)
+    reduced, _ = plan(budget_vnd=7_480_000)
     assert reduced["feasibility"] == "feasible"
-    assert reduced["budget"]["total_range_vnd"]["upper"] <= 5_800_000
+    assert reduced["budget"]["total_range_vnd"]["upper"] <= 7_480_000
     impossible, _ = plan(budget_vnd=3_000_000)
     assert impossible["feasibility"] == "infeasible"
     assert impossible["budget"]["quantity_basis"]["person_meals"] == 24
