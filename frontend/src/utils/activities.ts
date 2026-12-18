@@ -1,9 +1,9 @@
 import type { ItineraryDay, Stop } from '../types/plan';
 
 export const paceOptions = [
-  { value: 'relaxed', label: 'Thư thả', range: '2–3' },
-  { value: 'balanced', label: 'Cân bằng', range: '3–4' },
-  { value: 'intensive', label: 'Khám phá tối đa', range: '4–5' },
+  { value: 'relaxed', label: 'Thư thả', range: '3–4' },
+  { value: 'balanced', label: 'Cân bằng', range: '4–5' },
+  { value: 'intensive', label: 'Khám phá tối đa', range: '5–6' },
 ] as const;
 
 export function activityLabel(stop: Stop) {

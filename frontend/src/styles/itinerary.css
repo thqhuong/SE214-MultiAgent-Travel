@@ -147,3 +147,28 @@
   .plan-result .tl-card__head > div { width: 100%; }
   .map2d-card .map2d-activity__title, .map2d-card .map2d-activity__sub { white-space: normal; line-height: 1.35; }
 }
+
+.tl-card__price {
+  margin: 5px 0 0;
+  color: #065f46;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.budget-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #475569;
+}
+.budget-groups dd {
+  margin: 2px 0 0;
+  color: #0f513f;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
