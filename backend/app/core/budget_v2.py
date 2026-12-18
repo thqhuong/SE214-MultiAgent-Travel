@@ -7,6 +7,7 @@ arithmetic, and performs conservative budget comparison per docs/srs/trip-domain
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from app.models.contracts_v2 import (
     QuantityBasis,
     ResolvedLocationsV2,
     SourceRefV2,
+    Stop,
     TransportSelection,
     UnknownRequirement,
     Violation,
@@ -111,6 +113,34 @@ class BudgetCalculationResult:
 
 def _is_zero_distance_local_leg(leg: Leg) -> bool:
     return leg.distance_meters == 0 or "A-SAME-LOCATION" in leg.assumption_ids
+
+
+def _assign_stop_cost(
+    stop: Stop,
+    per_person: MoneyRange | None,
+    group: MoneyRange | None,
+    cost_note: str | None,
+) -> None:
+    """Attach estimated cost fields onto a Stop when the model defines them (SCRUM-59/61)."""
+    fields = getattr(type(stop), "model_fields", {})
+    if "estimated_cost_per_person_vnd" in fields:
+        stop.estimated_cost_per_person_vnd = per_person
+    if "estimated_cost_group_vnd" in fields:
+        stop.estimated_cost_group_vnd = group
+    if "cost_note" in fields:
+        stop.cost_note = cost_note
+
+
+def _activity_price_supports_poi_name(cost_catalog: CostCatalog | None) -> bool:
+    if cost_catalog is None:
+        return False
+    try:
+        params = inspect.signature(cost_catalog.activity_price).parameters
+    except (TypeError, ValueError):
+        return False
+    return "poi_name" in params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    )
 
 
 @cache
@@ -802,6 +832,8 @@ class BudgetCalculator:
             if request.price_assumptions
             else None
         )
+        meal_unit_range: MoneyRange | None = None
+        meal_cost_note: str | None = None
         if user_food:
             source_ids.add(SOURCE_USER_PRICE)
             aid = record_assumption(
@@ -810,6 +842,8 @@ class BudgetCalculator:
                 user_food.assumption,
                 (SOURCE_USER_PRICE,),
             )
+            meal_unit_range = user_food.range_vnd
+            meal_cost_note = "Theo đơn giá bạn nhập"
             amount = self.multiply_money_range(person_meals, user_food.range_vnd)
             items.append(
                 CostItem(
@@ -835,6 +869,8 @@ class BudgetCalculator:
                     quote.assumption_text or "Định mức bữa ăn tiêu chuẩn ước tính.",
                     quote.source_ids,
                 )
+                meal_unit_range = quote.unit_price_range_vnd
+                meal_cost_note = "Bữa ăn tham khảo"
                 amount = self.multiply_money_range(person_meals, quote.unit_price_range_vnd)
                 items.append(
                     CostItem(
@@ -864,8 +900,23 @@ class BudgetCalculator:
                     )
                 )
 
+        # Attach meal stop estimated costs from the exact same quote as C-FOOD
+        for day in days:
+            for stop in day.stops:
+                if stop.kind == "poi" and stop.purpose == "meal":
+                    if meal_unit_range is not None:
+                        _assign_stop_cost(
+                            stop,
+                            meal_unit_range,
+                            self.multiply_money_range(request.travelers, meal_unit_range),
+                            meal_cost_note,
+                        )
+                    else:
+                        _assign_stop_cost(stop, None, None, None)
+
         # 6. C-ACTIVITY
         poi_stop_quotes: list[tuple[str, str, int, int]] = []
+        supports_poi_name = _activity_price_supports_poi_name(self.cost_catalog)
         if not days or not poi_stops:
             items.append(
                 CostItem(
@@ -881,23 +932,40 @@ class BudgetCalculator:
         else:
             activity_quantity = float(request.travelers * len(poi_stops))
             if self.cost_catalog:
-                # Accumulate quotes across all POI stops
+                # Accumulate quotes across all POI stops (single source of truth for Stop & C-ACTIVITY)
                 all_quoted = True
                 poi_quotes: list[PriceQuote] = []
                 for day in days:
                     for stop in day.stops:
                         if stop.stop_id in poi_stops and stop.poi_id:
-                            pq = self.cost_catalog.activity_price(stop.poi_id, dest_id)
+                            if supports_poi_name:
+                                pq = self.cost_catalog.activity_price(  # type: ignore[call-arg]
+                                    stop.poi_id, dest_id, poi_name=stop.name
+                                )
+                            else:
+                                pq = self.cost_catalog.activity_price(stop.poi_id, dest_id)
                             if pq is None or pq.unit_price_range_vnd is None:
                                 all_quoted = False
-                                break
+                                _assign_stop_cost(stop, None, None, None)
+                                continue
+                            unit_range = pq.unit_price_range_vnd
+                            group_range = self.multiply_money_range(request.travelers, unit_range)
+                            if stop.poi_id == "VN-GUIDE:pho-co-hoa-lu" and unit_range == MoneyRange(
+                                lower=0, upper=0
+                            ):
+                                stop_note = "Dạo phố cổ miễn phí (chưa gồm thuyền, mua sắm)"
+                            elif unit_range.lower == 0 and unit_range.upper == 0:
+                                stop_note = "Miễn phí vào cổng"
+                            else:
+                                stop_note = "Vé tham khảo"
+                            _assign_stop_cost(stop, unit_range, group_range, stop_note)
                             poi_quotes.append(pq)
                             poi_stop_quotes.append(
                                 (
                                     stop.poi_id,
                                     stop.stop_id,
-                                    pq.unit_price_range_vnd.upper,
-                                    math.ceil(request.travelers * pq.unit_price_range_vnd.upper),
+                                    unit_range.upper,
+                                    group_range.upper,
                                 )
                             )
                 if all_quoted and len(poi_quotes) == len(poi_stops):
@@ -958,6 +1026,10 @@ class BudgetCalculator:
                         )
                     )
             else:
+                for day in days:
+                    for stop in day.stops:
+                        if stop.stop_id in poi_stops:
+                            _assign_stop_cost(stop, None, None, None)
                 items.append(
                     CostItem(
                         cost_id="C-ACTIVITY",
@@ -971,15 +1043,19 @@ class BudgetCalculator:
                 )
 
         # 7. C-OTHER
+        cafe_unit_range: MoneyRange | None = None
         if self.cost_catalog:
             quote = self.cost_catalog.other_price(dest_id)
             if cafes:
                 # Only a dedicated estimate can replace an explicitly inapplicable extra item.
                 price = getattr(self.cost_catalog, "cafe_price", None)
-                quote = (
-                    price(dest_id, request.travelers * len(cafes))
-                    if price and quote and quote.evidence_level == "not_applicable" else None
-                )
+                if price and quote and quote.evidence_level == "not_applicable":
+                    quote = price(dest_id, request.travelers * len(cafes))
+                    single_serving = price(dest_id, 1)
+                    if single_serving and single_serving.unit_price_range_vnd:
+                        cafe_unit_range = single_serving.unit_price_range_vnd
+                else:
+                    quote = None
             if quote and quote.evidence_level == "not_applicable":
                 aid = record_assumption(
                     quote.assumption_id or "A-NO-OTHER",
@@ -1046,6 +1122,20 @@ class BudgetCalculator:
                     evidence_level="unavailable",
                 )
             )
+
+        # Attach cafe stop estimated costs from the exact same allowance as C-OTHER
+        for day in days:
+            for stop in day.stops:
+                if stop.kind == "poi" and stop.purpose == "cafe":
+                    if cafe_unit_range is not None:
+                        _assign_stop_cost(
+                            stop,
+                            cafe_unit_range,
+                            self.multiply_money_range(request.travelers, cafe_unit_range),
+                            "Cà phê & nghỉ ngơi tham khảo",
+                        )
+                    else:
+                        _assign_stop_cost(stop, None, None, None)
 
         # Evaluate Totals and Budget Invariants
         missing = [item.cost_id for item in items if item.evidence_level == "unavailable"]

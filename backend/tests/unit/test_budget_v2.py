@@ -733,3 +733,224 @@ def test_upper_budget_repair_hints_preserve_mandatory_obligations():
     # Paid POIs appear before free POI (FX-NB-P3)
     assert hints.poi_cost_drivers[-1].poi_id == "FX-NB-P3"
     assert hints.poi_cost_drivers[-1].group_upper_vnd == 0
+
+
+# ---------- SCRUM-61: Stop-level estimated costs matching BudgetSummaryV2 ----------
+
+
+def _make_costed_stop_cls():
+    """Return Stop (if SCRUM-59 fields exist) or a compatible Stop subclass for unit tests."""
+    from app.models.contracts_v2 import Stop
+
+    if "estimated_cost_per_person_vnd" in Stop.model_fields:
+        return Stop
+
+    class _CostedStop(Stop):
+        estimated_cost_per_person_vnd: MoneyRange | None = None
+        estimated_cost_group_vnd: MoneyRange | None = None
+        cost_note: str | None = None
+
+    return _CostedStop
+
+
+def _sample_resolved_and_transport():
+    from app.models.contracts_v2 import (
+        ModeSelection,
+        ResolvedLocationsV2,
+        ResolvedPlaceV2,
+        TransportSelection,
+    )
+
+    resolved = ResolvedLocationsV2(
+        origin=ResolvedPlaceV2(
+            place_id="PL-HCM",
+            name="TP. Hồ Chí Minh",
+            province="TP. Hồ Chí Minh",
+            coordinates=(106.7, 10.77),
+            source_ids=["S-GEO"],
+        ),
+        destination=ResolvedPlaceV2(
+            place_id="PL-CT",
+            name="Cần Thơ",
+            province="Cần Thơ",
+            coordinates=(105.78, 10.03),
+            source_ids=["S-GEO"],
+        ),
+        relation="cross_province",
+    )
+    transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="car",
+            selected_mode="car",
+            route_support="supported",
+            reason="Ô tô liên tỉnh.",
+        ),
+        local=ModeSelection(
+            requested_mode="motorbike",
+            selected_mode="motorbike",
+            route_support="supported",
+            reason="Xe máy nội vùng.",
+        ),
+    )
+    return resolved, transport
+
+
+def test_stop_estimated_costs_match_budget_manifest_100_percent():
+    from app.core.live_reference_costs import LiveReferenceCostCatalog
+    from app.models.contracts_v2 import ItineraryDayV2
+
+    CostedStop = _make_costed_stop_cls()
+    calc = BudgetCalculator(LiveReferenceCostCatalog())
+    resolved, transport = _sample_resolved_and_transport()
+
+    paid_stop = CostedStop(
+        stop_id="D1-S1",
+        kind="poi",
+        purpose="visit",
+        poi_id="VN-GUIDE:nha-co-binh-thuy",
+        name="Nhà cổ Bình Thủy",
+        visit_minutes=60,
+    )
+    free_stop = CostedStop(
+        stop_id="D1-S2",
+        kind="poi",
+        purpose="evening",
+        poi_id="VN-GUIDE:ben-ninh-kieu",
+        name="Bến Ninh Kiều",
+        visit_minutes=60,
+    )
+    meal_stop = CostedStop(
+        stop_id="D1-S3",
+        kind="poi",
+        purpose="meal",
+        meal_slot="lunch",
+        poi_id="VN-MEAL:1",
+        name="Bánh xèo Cà Mau",
+        visit_minutes=60,
+    )
+    cafe_stop = CostedStop(
+        stop_id="D1-S4",
+        kind="poi",
+        purpose="cafe",
+        poi_id="VN-MEAL:2",
+        name="Cà phê Pha Lê",
+        visit_minutes=45,
+    )
+    days = [
+        ItineraryDayV2(
+            day_number=1,
+            stops=[paid_stop, free_stop, meal_stop, cafe_stop],
+            legs=[],
+        )
+    ]
+
+    req = sample_request(days=1, travelers=3, budget_vnd=10_000_000)
+    res = calc.calculate(request=req, resolved_locations=resolved, transport=transport, days=days)
+    by_id = {item.cost_id: item for item in res.budget.items}
+
+    # Paid activity stop
+    assert paid_stop.estimated_cost_per_person_vnd == MoneyRange(lower=15_000, upper=20_000)
+    assert paid_stop.estimated_cost_group_vnd == MoneyRange(lower=45_000, upper=60_000)
+    assert paid_stop.cost_note == "Vé tham khảo"
+
+    # Free activity stop
+    assert free_stop.estimated_cost_per_person_vnd == MoneyRange(lower=0, upper=0)
+    assert free_stop.estimated_cost_group_vnd == MoneyRange(lower=0, upper=0)
+    assert free_stop.cost_note == "Miễn phí vào cổng"
+
+    # Sum of activity stop group costs == C-ACTIVITY 100%
+    activity_sum_lower = (
+        paid_stop.estimated_cost_group_vnd.lower + free_stop.estimated_cost_group_vnd.lower
+    )
+    activity_sum_upper = (
+        paid_stop.estimated_cost_group_vnd.upper + free_stop.estimated_cost_group_vnd.upper
+    )
+    assert by_id["C-ACTIVITY"].amount_range_vnd == MoneyRange(
+        lower=activity_sum_lower, upper=activity_sum_upper
+    )
+
+    # Meal stop matches C-FOOD unit price
+    assert meal_stop.estimated_cost_per_person_vnd == by_id["C-FOOD"].unit_price_range_vnd
+    assert meal_stop.estimated_cost_group_vnd == MoneyRange(lower=180_000, upper=270_000)
+    assert meal_stop.cost_note == "Bữa ăn tham khảo"
+
+    # Cafe stop matches C-OTHER (1 cafe * 3 travelers)
+    assert cafe_stop.estimated_cost_per_person_vnd == MoneyRange(lower=60_000, upper=90_000)
+    assert cafe_stop.estimated_cost_group_vnd == by_id["C-OTHER"].amount_range_vnd
+    assert cafe_stop.cost_note == "Cà phê & nghỉ ngơi tham khảo"
+
+
+def test_stop_meal_cost_uses_user_price_assumption_note():
+    from app.core.live_reference_costs import LiveReferenceCostCatalog
+    from app.models.contracts_v2 import ItineraryDayV2
+
+    CostedStop = _make_costed_stop_cls()
+    calc = BudgetCalculator(LiveReferenceCostCatalog())
+    resolved, transport = _sample_resolved_and_transport()
+
+    meal_stop = CostedStop(
+        stop_id="D1-S1",
+        kind="poi",
+        purpose="meal",
+        meal_slot="dinner",
+        poi_id="VN-MEAL:99",
+        name="Quán ăn địa phương",
+        visit_minutes=60,
+    )
+    days = [ItineraryDayV2(day_number=1, stops=[meal_stop], legs=[])]
+    prices = PriceAssumptions(
+        food_per_person_meal_vnd=UserPrice(
+            range_vnd=MoneyRange(lower=120_000, upper=150_000),
+            assumption="Đoàn ăn đặc sản 120k-150k/người/bữa",
+        )
+    )
+    req = sample_request(days=1, travelers=2, budget_vnd=10_000_000, price_assumptions=prices)
+    res = calc.calculate(request=req, resolved_locations=resolved, transport=transport, days=days)
+    by_id = {item.cost_id: item for item in res.budget.items}
+
+    assert meal_stop.estimated_cost_per_person_vnd == MoneyRange(lower=120_000, upper=150_000)
+    assert meal_stop.estimated_cost_group_vnd == MoneyRange(lower=240_000, upper=300_000)
+    assert meal_stop.cost_note == "Theo đơn giá bạn nhập"
+    assert by_id["C-FOOD"].unit_price_range_vnd == meal_stop.estimated_cost_per_person_vnd
+
+
+def test_missing_price_quotes_keep_stop_costs_as_none_never_zero():
+    from app.models.contracts_v2 import ItineraryDayV2
+
+    CostedStop = _make_costed_stop_cls()
+    calc = BudgetCalculator(cost_catalog=None)
+    resolved, transport = _sample_resolved_and_transport()
+
+    visit_stop = CostedStop(
+        stop_id="D1-S1",
+        kind="poi",
+        purpose="visit",
+        poi_id="FX-NB-P1",
+        name="Điểm chưa có giá",
+        visit_minutes=60,
+    )
+    meal_stop = CostedStop(
+        stop_id="D1-S2",
+        kind="poi",
+        purpose="meal",
+        poi_id="VN-MEAL:1",
+        name="Quán chưa có giá",
+        visit_minutes=60,
+    )
+    cafe_stop = CostedStop(
+        stop_id="D1-S3",
+        kind="poi",
+        purpose="cafe",
+        poi_id="VN-MEAL:2",
+        name="Quán cafe chưa có giá",
+        visit_minutes=45,
+    )
+    days = [ItineraryDayV2(day_number=1, stops=[visit_stop, meal_stop, cafe_stop], legs=[])]
+    req = sample_request(days=1, travelers=2, budget_vnd=5_000_000)
+    res = calc.calculate(request=req, resolved_locations=resolved, transport=transport, days=days)
+
+    assert res.budget.manifest_complete is False
+    for stop in (visit_stop, meal_stop, cafe_stop):
+        assert stop.estimated_cost_per_person_vnd is None
+        assert stop.estimated_cost_group_vnd is None
+        assert stop.cost_note is None

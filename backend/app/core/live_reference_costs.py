@@ -10,12 +10,209 @@ Optional cafe stops use a separate conservative allowance.
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import UTC, datetime
 
 from app.core.budget_v2 import PriceQuote
 from app.models.contracts_v2 import MoneyRange, SourceRefV2
 
 SOURCE_VN_REF_PRICE = "S-VN-REF-PRICE"
+
+_FREE_ENTRY_ASSUMPTION = "Miễn phí vào cổng (chưa gồm gửi xe, thuyền hoặc mua sắm)."
+
+# Curated VN landmarks with well-known conservative reference ticket prices (VND/person).
+# Kept strictly as `evidence_level="estimate"` with `source_ids=(SOURCE_VN_REF_PRICE,)`.
+_REFERENCE_TICKET_PRICES: dict[str, tuple[MoneyRange, str]] = {
+    "VN-GUIDE:nha-co-binh-thuy": (
+        MoneyRange(lower=15_000, upper=20_000),
+        "Vé tham khảo vào cổng Nhà cổ Bình Thủy (15.000–20.000đ/người); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:lang-du-lich-my-khanh": (
+        MoneyRange(lower=100_000, upper=140_000),
+        "Vé tham khảo vào cổng Làng du lịch sinh thái Mỹ Khánh (100.000–140.000đ/người); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:trang-an": (
+        MoneyRange(lower=250_000, upper=250_000),
+        "Vé tham khảo tuyến đò Khu du lịch sinh thái Tràng An (250.000đ/người lớn); xác minh tại bến.",
+    ),
+    "VN-GUIDE:tam-coc": (
+        MoneyRange(lower=250_000, upper=250_000),
+        "Vé tham khảo danh thắng và đò Tam Cốc – Bích Động (250.000đ/người lớn); xác minh tại bến.",
+    ),
+    "VN-GUIDE:hang-mua": (
+        MoneyRange(lower=100_000, upper=100_000),
+        "Vé tham khảo vào cổng Hang Múa (100.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:co-do-hoa-lu": (
+        MoneyRange(lower=20_000, upper=20_000),
+        "Vé tham khảo Khu di tích Cố đô Hoa Lư (20.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:ngu-hanh-son": (
+        MoneyRange(lower=40_000, upper=55_000),
+        "Vé tham khảo Danh thắng Ngũ Hành Sơn (40.000–55.000đ/người, tùy thang máy/động); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:bao-tang-cham": (
+        MoneyRange(lower=60_000, upper=60_000),
+        "Vé tham khảo Bảo tàng Điêu khắc Chăm Đà Nẵng (60.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:dinh-doc-lap": (
+        MoneyRange(lower=40_000, upper=65_000),
+        "Vé tham khảo Dinh Độc Lập (40.000–65.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:bao-tang-chung-tich": (
+        MoneyRange(lower=40_000, upper=40_000),
+        "Vé tham khảo Bảo tàng Chứng tích Chiến tranh (40.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:dai-noi-hue": (
+        MoneyRange(lower=200_000, upper=200_000),
+        "Vé tham khảo Đại Nội Huế – Hoàng thành (200.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:lang-khai-dinh": (
+        MoneyRange(lower=150_000, upper=150_000),
+        "Vé tham khảo Lăng Khải Định (150.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:van-mieu": (
+        MoneyRange(lower=70_000, upper=70_000),
+        "Vé tham khảo Văn Miếu – Quốc Tử Giám (70.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:hoang-thanh-thang-long": (
+        MoneyRange(lower=100_000, upper=100_000),
+        "Vé tham khảo Hoàng thành Thăng Long (100.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:bao-tang-dan-toc-hoc": (
+        MoneyRange(lower=40_000, upper=40_000),
+        "Vé tham khảo Bảo tàng Dân tộc học Việt Nam (40.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:thap-ba-ponagar": (
+        MoneyRange(lower=30_000, upper=30_000),
+        "Vé tham khảo Tháp Bà Ponagar (30.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:vien-hai-duong-hoc": (
+        MoneyRange(lower=40_000, upper=40_000),
+        "Vé tham khảo Viện Hải dương học Nha Trang (40.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:vuon-hoa-da-lat": (
+        MoneyRange(lower=100_000, upper=100_000),
+        "Vé tham khảo Vườn hoa Thành phố Đà Lạt (100.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:dinh-bao-dai": (
+        MoneyRange(lower=40_000, upper=50_000),
+        "Vé tham khảo Dinh Bảo Đại (40.000–50.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:ban-cat-cat": (
+        MoneyRange(lower=150_000, upper=150_000),
+        "Vé tham khảo Bản Cát Cát (150.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:nui-ham-rong": (
+        MoneyRange(lower=70_000, upper=70_000),
+        "Vé tham khảo Khu du lịch Núi Hàm Rồng (70.000đ/người lớn); xác minh tại cổng.",
+    ),
+    "VN-GUIDE:bao-tang-quang-ninh": (
+        MoneyRange(lower=40_000, upper=40_000),
+        "Vé tham khảo Bảo tàng Quảng Ninh (40.000đ/người lớn); xác minh tại cổng.",
+    ),
+}
+
+# Public spaces, religious sites, markets, parks, and beaches with free gate entry.
+_FREE_ENTRY_POI_IDS: frozenset[str] = frozenset(
+    {
+        # Cần Thơ
+        "VN-GUIDE:ben-ninh-kieu",
+        "VN-GUIDE:cau-di-bo",
+        "VN-GUIDE:chua-ong-can-tho",
+        "VN-GUIDE:phat-hoc",
+        "VN-GUIDE:chinh-toa-ct",
+        "VN-GUIDE:cho-co-can-tho",
+        "VN-GUIDE:cho-xuan-khanh",
+        "VN-GUIDE:cho-tay-do",
+        "VN-GUIDE:luu-huu-phuoc",
+        "VN-GUIDE:hung-vuong",
+        "VN-GUIDE:an-binh",
+        "VN-GUIDE:dinh-tan-an",
+        "VN-GUIDE:dinh-binh-thuy",
+        "VN-GUIDE:nam-nha",
+        "VN-GUIDE:munirensay",
+        "VN-GUIDE:thien-vien-phuong-nam",
+        "VN-GUIDE:hung-ct",
+        # Đà Nẵng & Hội An
+        "VN-GUIDE:bien-my-khe",
+        "VN-GUIDE:bien-son-tra",
+        "VN-GUIDE:bien-an-bang",
+        "VN-GUIDE:cau-rong",
+        "VN-GUIDE:cau-tinh-yeu",
+        "VN-GUIDE:song-han",
+        "VN-GUIDE:cho-han",
+        "VN-GUIDE:cho-con",
+        "VN-GUIDE:cho-son-tra",
+        "VN-GUIDE:nha-tho-con-ga",
+        "VN-GUIDE:chua-linh-ung",
+        "VN-GUIDE:pho-da",
+        "VN-GUIDE:phuoc-ninh",
+        "VN-GUIDE:apec",
+        "VN-GUIDE:bien-dong",
+        "VN-GUIDE:ho-nghinh",
+        # Hà Nội, TP.HCM, Huế, Đà Lạt, Sa Pa, Hạ Long, Nha Trang, Phú Quốc, Ninh Bình
+        "VN-GUIDE:ho-hoan-kiem",
+        "VN-GUIDE:buu-dien-trung-tam",
+        "VN-GUIDE:ben-bach-dang",
+        "VN-GUIDE:chua-thien-mu",
+        "VN-GUIDE:cau-trang-tien",
+        "VN-GUIDE:ho-xuan-huong",
+        "VN-GUIDE:thien-vien-truc-lam",
+        "VN-GUIDE:nha-tho-da-sapa",
+        "VN-GUIDE:cong-vien-hoa-ha-long",
+        "VN-GUIDE:chua-long-son",
+        "VN-GUIDE:bai-bien-tran-phu",
+        "VN-GUIDE:dinh-cau",
+        "VN-GUIDE:chua-ho-quoc",
+        "VN-GUIDE:bai-sao",
+        "VN-GUIDE:phat-diem",
+        "VN-GUIDE:thuy-son",
+        "VN-GUIDE:nha-tho-nb",
+        "VN-GUIDE:cho-nam-tang",
+    }
+)
+
+_FREE_ENTRY_NAME_KEYWORDS: tuple[str, ...] = (
+    "chua ",
+    "nha tho ",
+    "thien vien ",
+    "dinh than ",
+    "ben ninh kieu",
+    "cau di bo ninh kieu",
+    "cho co can tho",
+    "cho han",
+    "cho con",
+    "cho dem ",
+    "cong vien ",
+    "bai bien ",
+    "pho co hoa lu",
+    "ho hoan kiem",
+    "cau rong",
+    "cau tinh yeu",
+    "cau trang tien",
+    "ho xuan huong",
+    "ben bach dang",
+    "duong di bo ",
+    "quang truong ",
+)
+
+
+def _normalize_vi(text: str) -> str:
+    folded = text.replace("đ", "d").replace("Đ", "d")
+    stripped = "".join(
+        ch for ch in unicodedata.normalize("NFKD", folded) if not unicodedata.combining(ch)
+    )
+    return " ".join(stripped.lower().split())
+
+
+def _is_free_entry_name(name: str | None) -> bool:
+    if not name:
+        return False
+    norm = _normalize_vi(name)
+    if norm.startswith("cho ") and not norm.startswith("cho noi"):
+        return True
+    return any(kw in norm for kw in _FREE_ENTRY_NAME_KEYWORDS)
 
 _INTERCITY_QUOTES: dict[str, tuple[str, MoneyRange, str]] = {
     "car": (
@@ -160,8 +357,15 @@ class LiveReferenceCostCatalog:
             ),
         )
 
-    def activity_price(self, poi_id: str, place_id: str) -> PriceQuote | None:
-        """Return conservative Vietnam reference ticket estimate so live budgets remain complete."""
+    def activity_price(
+        self,
+        poi_id: str,
+        place_id: str,
+        *,
+        poi_name: str | None = None,
+    ) -> PriceQuote | None:
+        """Return tiered Vietnam reference ticket estimates (free / curated / OSM fallback)."""
+        del place_id
         if poi_id == "VN-GUIDE:pho-co-hoa-lu":
             return PriceQuote(
                 unit="person_visit",
@@ -171,17 +375,36 @@ class LiveReferenceCostCatalog:
                 assumption_id="A-HOA-LU-ENTRY",
                 assumption_text="Dạo phố cổ miễn phí theo Sở Du lịch Ninh Bình. Không gồm vé thuyền, mua sắm hay dịch vụ.",
             )
-        del poi_id, place_id
+        ticket_spec = _REFERENCE_TICKET_PRICES.get(poi_id)
+        if ticket_spec is not None:
+            unit_range, note = ticket_spec
+            slug = poi_id.split(":", 1)[-1].upper().replace("-", "_")
+            return PriceQuote(
+                unit="person_visit",
+                unit_price_range_vnd=unit_range,
+                evidence_level="estimate",
+                source_ids=(SOURCE_VN_REF_PRICE,),
+                assumption_id=f"A-REF-TICKET-{slug}",
+                assumption_text=note,
+            )
+        if poi_id in _FREE_ENTRY_POI_IDS or (
+            not poi_id.startswith("VN-GUIDE:") and _is_free_entry_name(poi_name)
+        ):
+            return PriceQuote(
+                unit="person_visit",
+                unit_price_range_vnd=MoneyRange(lower=0, upper=0),
+                evidence_level="estimate",
+                source_ids=(SOURCE_VN_REF_PRICE,),
+                assumption_id="A-REF-ACTIVITY-FREE",
+                assumption_text=_FREE_ENTRY_ASSUMPTION,
+            )
         return PriceQuote(
             unit="person_visit",
             unit_price_range_vnd=MoneyRange(lower=0, upper=50_000),
             evidence_level="estimate",
             source_ids=(SOURCE_VN_REF_PRICE,),
             assumption_id="A-REF-ACTIVITY",
-            assumption_text=(
-                "Ước tính tham khảo vé tham quan điểm du lịch nội địa Việt Nam "
-                "(0–50.000đ/người-lượt); xác minh giá niêm yết tại cổng."
-            ),
+            assumption_text="Vé tham quan ước tính tham khảo tại điểm du lịch nội địa Việt Nam.",
         )
 
     def cafe_price(self, place_id: str, servings: int) -> PriceQuote:
