@@ -10,9 +10,10 @@ shared request resource accounting (`ResourceLedgerV2`).
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Literal, Protocol, TypedDict
+from typing import Any, Literal, Protocol, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
@@ -450,6 +451,8 @@ class CoordinatorStateV2(TypedDict, total=False):
     request: PlanRequestV2
     request_id: str
     ledger: ResourceLedgerV2
+    event_callback: Callable[[dict[str, Any]], None] | None
+    event_seq: list[int]
     poi_bundle: POISelectionBundle
     rag_citations: list[ChunkRef]
     attempt_index: int
@@ -543,11 +546,91 @@ class CoordinatorPlanServiceV2:
             return "planning_agent"
         return "finalize"
 
+    @staticmethod
+    def _emit_event(
+        state: CoordinatorStateV2,
+        *,
+        stage: Literal[
+            "coordinator", "poi", "rag", "planning", "budget", "validator", "repair", "improve"
+        ],
+        from_agent: Literal[
+            "CoordinatorAgent",
+            "POIAgent",
+            "RAGRetriever",
+            "PlanningAgent",
+            "BudgetAgent",
+            "PlanValidator",
+        ],
+        to_agent: Literal[
+            "POIAgent",
+            "RAGRetriever",
+            "PlanningAgent",
+            "BudgetAgent",
+            "PlanValidator",
+            "CoordinatorAgent",
+        ],
+        status: Literal["running", "done", "retry", "fallback"],
+        message: str,
+        metrics: dict[str, Any] | None = None,
+    ) -> None:
+        """Safely invoke the optional event callback without leaking private inputs (V-04)."""
+        callback = state.get("event_callback")
+        if callback is None:
+            return
+        seq_box = state.get("event_seq")
+        if seq_box is None:
+            seq = 1
+        else:
+            seq_box[0] += 1
+            seq = seq_box[0]
+        ledger = state.get("ledger")
+        elapsed_ms = ledger.elapsed_ms() if ledger is not None else 0
+        payload: dict[str, Any] = {
+            "step_id": f"evt-{seq}",
+            "stage": stage,
+            "from_agent": from_agent,
+            "to_agent": to_agent,
+            "status": status,
+            "message": message,
+            "metrics": dict(metrics) if metrics else {},
+            "elapsed_ms": elapsed_ms,
+        }
+        try:
+            callback(payload)
+        except Exception:  # noqa: BLE001
+            # Event listeners must never break the planning pipeline.
+            return
+
     def _node_poi_agent(self, state: CoordinatorStateV2) -> dict:
         request = state["request"]
         ledger = state["ledger"]
+        self._emit_event(
+            state,
+            stage="poi",
+            from_agent="CoordinatorAgent",
+            to_agent="POIAgent",
+            status="running",
+            message="Đang định vị địa danh và tìm điểm tham quan, quán ăn...",
+            metrics={"destination": request.destination.query},
+        )
         interpreter = self.preference_interpreter if self.eval_mode == "M1" else None
         bundle = replace(self.poi_agent.prepare(request, interpreter, ledger), eval_mode=self.eval_mode)
+        self._emit_event(
+            state,
+            stage="poi",
+            from_agent="POIAgent",
+            to_agent="CoordinatorAgent",
+            status="done",
+            message=(
+                f"Đã định vị {bundle.destination.name}: tìm thấy {len(bundle.ranked_pois)} "
+                f"điểm tham quan và {len(bundle.dining)} quán ăn/cà phê."
+            ),
+            metrics={
+                "destination": bundle.destination.name,
+                "poi_count": len(bundle.ranked_pois),
+                "dining_count": len(bundle.dining),
+            },
+        )
         if not bundle.ranked_pois:
             return {
                 "poi_bundle": bundle,
@@ -563,6 +646,15 @@ class CoordinatorPlanServiceV2:
             )
             if rag_citations:
                 bundle = replace(bundle, rag_advisories=tuple(rag_citations))
+            self._emit_event(
+                state,
+                stage="rag",
+                from_agent="CoordinatorAgent",
+                to_agent="RAGRetriever",
+                status="done",
+                message=f"Đã truy xuất {len(rag_citations)} trích dẫn du lịch từ SQLite FTS5.",
+                metrics={"citation_count": len(rag_citations)},
+            )
         return {
             "poi_bundle": bundle,
             "rag_citations": rag_citations,
@@ -612,10 +704,38 @@ class CoordinatorPlanServiceV2:
         bundle = state["poi_bundle"]
         ledger = state["ledger"]
         attempt = state.get("attempt_index", 0)
+        attempt_num = attempt + 1
         repair_req = state.get("repair_request")
 
+        self._emit_event(
+            state,
+            stage="planning",
+            from_agent="CoordinatorAgent",
+            to_agent="PlanningAgent",
+            status="running",
+            message=f"Đang tổng hợp lịch trình (lần thử #{attempt_num})...",
+            metrics={"attempt": attempt_num, "is_repair": repair_req is not None},
+        )
+
         if request.extra_activity and self.catalog.data_mode == "live":
-            return {"current_schedule": restore_schedule(request, bundle)}
+            schedule_res = restore_schedule(request, bundle)
+            self._emit_event(
+                state,
+                stage="planning",
+                from_agent="PlanningAgent",
+                to_agent="CoordinatorAgent",
+                status="done",
+                message=(
+                    f"Đã khôi phục lịch trình và bổ sung hoạt động "
+                    f"({len(schedule_res.scheduled_pois)} điểm)."
+                ),
+                metrics={
+                    "attempt": attempt_num,
+                    "scheduled_poi_count": len(schedule_res.scheduled_pois),
+                    "used_llm": False,
+                },
+            )
+            return {"current_schedule": schedule_res}
 
         if (
             self.eval_mode in ("L", "M0", "M1")
@@ -631,6 +751,28 @@ class CoordinatorPlanServiceV2:
                     repair_request=repair_req,
                     ledger=ledger,
                 )
+                used_fallback = any(
+                    w.code in FALLBACK_WARNING_CODES for w in schedule_res.warnings
+                )
+                self._emit_event(
+                    state,
+                    stage="planning",
+                    from_agent="PlanningAgent",
+                    to_agent="CoordinatorAgent",
+                    status="fallback" if used_fallback else "done",
+                    message=(
+                        f"Đã chuyển sang bộ lập lịch heuristic an toàn "
+                        f"({len(schedule_res.scheduled_pois)} điểm, lần thử #{attempt_num})."
+                        if used_fallback
+                        else f"Đã tổng hợp lịch trình bằng Gemini "
+                        f"({len(schedule_res.scheduled_pois)} điểm, lần thử #{attempt_num})."
+                    ),
+                    metrics={
+                        "attempt": attempt_num,
+                        "scheduled_poi_count": len(schedule_res.scheduled_pois),
+                        "used_llm": not used_fallback,
+                    },
+                )
                 return {"current_schedule": schedule_res}
             except (
                 ProviderNotConfigured,
@@ -644,15 +786,30 @@ class CoordinatorPlanServiceV2:
                     message="Adapter mô hình tạm thời không khả dụng; hệ thống chuyển sang bộ "
                     "lập lịch an toàn.",
                 )
-                return {
-                    "current_schedule": self._run_heuristic_schedule(
-                        request=request,
-                        bundle=bundle,
-                        attempt=attempt,
-                        repair_req=repair_req,
-                        extra_warning=fallback_warning,
-                    )
-                }
+                schedule_res = self._run_heuristic_schedule(
+                    request=request,
+                    bundle=bundle,
+                    attempt=attempt,
+                    repair_req=repair_req,
+                    extra_warning=fallback_warning,
+                )
+                self._emit_event(
+                    state,
+                    stage="planning",
+                    from_agent="PlanningAgent",
+                    to_agent="CoordinatorAgent",
+                    status="fallback",
+                    message=(
+                        f"Gemini tạm thời không khả dụng; đã lập lịch bằng heuristic an toàn "
+                        f"({len(schedule_res.scheduled_pois)} điểm, lần thử #{attempt_num})."
+                    ),
+                    metrics={
+                        "attempt": attempt_num,
+                        "scheduled_poi_count": len(schedule_res.scheduled_pois),
+                        "used_llm": False,
+                    },
+                )
+                return {"current_schedule": schedule_res}
 
         extra_warning = None
         if bundle.interpretation.provider_failed:
@@ -675,6 +832,22 @@ class CoordinatorPlanServiceV2:
             attempt=attempt,
             repair_req=repair_req,
             extra_warning=extra_warning,
+        )
+        self._emit_event(
+            state,
+            stage="planning",
+            from_agent="PlanningAgent",
+            to_agent="CoordinatorAgent",
+            status="fallback" if extra_warning is not None else "done",
+            message=(
+                f"Đã lập lịch bằng bộ lập lịch heuristic an toàn "
+                f"({len(schedule_res.scheduled_pois)} điểm, lần thử #{attempt_num})."
+            ),
+            metrics={
+                "attempt": attempt_num,
+                "scheduled_poi_count": len(schedule_res.scheduled_pois),
+                "used_llm": False,
+            },
         )
         return {"current_schedule": schedule_res}
 
@@ -740,11 +913,38 @@ class CoordinatorPlanServiceV2:
         request = state["request"]
         bundle = state["poi_bundle"]
         schedule_res = state["current_schedule"]
+        attempt_num = state.get("attempt_index", 0) + 1
         budget_res = self.budget_agent.evaluate(
             request=request,
             resolved_locations=bundle.resolved_locations,
             transport=schedule_res.transport,
             days=schedule_res.days,
+        )
+        total = budget_res.budget.total_range_vnd
+        budget_msg = (
+            f"Đã tính xong {len(budget_res.budget.items)} khoản chi phí: "
+            f"{total.lower:,}–{total.upper:,} VND."
+            if total is not None
+            else f"Đã tính {len(budget_res.budget.items)} khoản chi phí "
+            f"(thiếu dữ liệu giá cho {len(budget_res.budget.missing_cost_ids)} khoản)."
+        )
+        metrics: dict[str, Any] = {
+            "attempt": attempt_num,
+            "item_count": len(budget_res.budget.items),
+            "manifest_complete": budget_res.budget.manifest_complete,
+            "within_budget": budget_res.budget.within_budget,
+        }
+        if total is not None:
+            metrics["total_lower_vnd"] = total.lower
+            metrics["total_upper_vnd"] = total.upper
+        self._emit_event(
+            state,
+            stage="budget",
+            from_agent="PlanningAgent",
+            to_agent="BudgetAgent",
+            status="done",
+            message=budget_msg,
+            metrics=metrics,
         )
         return {"current_budget": budget_res}
 
@@ -819,10 +1019,45 @@ class CoordinatorPlanServiceV2:
             and (attempt == 0 or evaluated.outcome.report.feasibility == "feasible")
         ):
             evaluated = improve_live(request, bundle, evaluated, evaluate, ledger)
+            self._emit_event(
+                state,
+                stage="improve",
+                from_agent="CoordinatorAgent",
+                to_agent="PlanningAgent",
+                status="done",
+                message=(
+                    f"Đã tối ưu lịch trình thực tế ({len(evaluated.schedule_result.scheduled_pois)} "
+                    "điểm, bổ sung quán ăn/dừng chân phù hợp)."
+                ),
+                metrics={
+                    "attempt": attempt + 1,
+                    "scheduled_poi_count": len(evaluated.schedule_result.scheduled_pois),
+                },
+            )
         schedule_res = evaluated.schedule_result
         budget_res = evaluated.budget_result
         outcome = evaluated.outcome
         warnings = evaluated.warnings
+        violation_codes = [v.code for v in outcome.report.violations]
+        self._emit_event(
+            state,
+            stage="validator",
+            from_agent="BudgetAgent",
+            to_agent="PlanValidator",
+            status="retry" if violation_codes else "done",
+            message=(
+                f"Kiểm định phát hiện {len(violation_codes)} vi phạm "
+                f"({', '.join(violation_codes)}); trạng thái: {outcome.report.feasibility}."
+                if violation_codes
+                else f"Kiểm định hoàn tất: {outcome.report.feasibility} (0 vi phạm)."
+            ),
+            metrics={
+                "attempt": attempt + 1,
+                "feasibility": outcome.report.feasibility,
+                "violation_count": len(violation_codes),
+                "violations": violation_codes,
+            },
+        )
         fp = evaluated.fingerprint
         is_duplicate_fp = fp in seen_fingerprints
         seen_fingerprints.add(fp)
@@ -935,6 +1170,19 @@ class CoordinatorPlanServiceV2:
             }
 
         ledger.repair_rounds += 1
+        self._emit_event(
+            state,
+            stage="repair",
+            from_agent="PlanValidator",
+            to_agent="CoordinatorAgent",
+            status="retry",
+            message=f"Khởi động vòng sửa #{ledger.repair_rounds} gửi PlanningAgent điều chỉnh...",
+            metrics={
+                "repair_round": ledger.repair_rounds,
+                "violations": list(repair_req.reason_codes),
+                "allowed_changes": list(repair_req.allowed_changes),
+            },
+        )
         return {
             "attempt_index": attempt + 1,
             "repair_request": repair_req,
@@ -1380,7 +1628,11 @@ class CoordinatorPlanServiceV2:
         return warnings
 
     def plan_with_trace(
-        self, request: PlanRequestV2, *, request_id: str
+        self,
+        request: PlanRequestV2,
+        *,
+        request_id: str,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
     ) -> tuple[PlanResponseV2, PlanExecutionTrace]:
         with ensure_request_scope():
             ledger = ResourceLedgerV2(limits=self.limits)
@@ -1389,6 +1641,8 @@ class CoordinatorPlanServiceV2:
                     "request": request,
                     "request_id": request_id,
                     "ledger": ledger,
+                    "event_callback": on_event,
+                    "event_seq": [0],
                 },
                 config={"recursion_limit": 25},
             )
@@ -1403,6 +1657,12 @@ class CoordinatorPlanServiceV2:
         )
         return response, trace
 
-    def plan(self, request: PlanRequestV2, *, request_id: str) -> PlanResponseV2:
-        response, _ = self.plan_with_trace(request, request_id=request_id)
+    def plan(
+        self,
+        request: PlanRequestV2,
+        *,
+        request_id: str,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
+    ) -> PlanResponseV2:
+        response, _ = self.plan_with_trace(request, request_id=request_id, on_event=on_event)
         return response
