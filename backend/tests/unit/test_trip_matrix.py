@@ -9,9 +9,11 @@ import pytest
 from app.adapters.http import ProviderHttp
 from app.adapters.ors import OrsCatalog
 from app.adapters.trip_matrix import encode_line, load_pairs
+from app.config import Settings
 from app.core.budget import request_scope
 from app.core.timeline_v2 import parse_opening_hours
 from app.core.vn_regional_pois import regional_highlights_for
+from app.main import create_app
 
 A, B = (105.1, 10.1), (105.2, 10.2)
 
@@ -83,3 +85,20 @@ def test_sauna_cannot_become_a_tourist_attraction():
         },
     }
     assert OrsCatalog._to_poi(feature) is None
+
+
+@pytest.mark.parametrize(("flag", "enabled"), [(None, True), ("1", True), ("0", False)])
+def test_matrix_is_on_by_default_and_reaches_the_live_catalog(monkeypatch, flag, enabled):
+    for name in ("SE214_ENV", "SE214_DATA_MODE", "SE214_TRIP_MATRIX",
+                 "SE214_PREFERENCE_INTERPRETER", "SE214_GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SE214_ORS_API_KEY", "test-only")
+    if flag is not None:
+        monkeypatch.setenv("SE214_TRIP_MATRIX", flag)
+    settings = Settings.from_env()
+    assert settings.enable_trip_matrix is enabled
+    assert settings.enable_preference_interpreter is False
+    catalog = create_app(settings=settings).state.catalog_v2
+    assert isinstance(catalog, OrsCatalog)
+    assert catalog.enable_trip_matrix is enabled
+    assert catalog.enable_regional_highlights is True

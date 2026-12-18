@@ -52,7 +52,7 @@ Ngoài ba lượt trên, trong quá trình phát triển đã đối chiếu ch�
 ### Phạm vi nghiệm thu
 
 - Backend đạt Ruff, `verify-manifest` (`8/8`) và `295` kiểm thử pytest. Giao diện đạt `54` ca Playwright (gồm axe, tự động gửi ghi chú hợp lệ khi bấm lập lịch, không gọi API khi gõ, bỏ qua ghi chú trống/khoảng trắng, giữ chế độ **Chỉ xử lý trong VietRoute** qua sửa nhanh/hộp thoại, mở giải thích, thêm hoạt động và giữ lịch khi chỉnh thất bại). Cả hai bản build (`build` và `build:local`) đều đạt. Rà màn hình 320, 375, 768, 1024 và 1440 px bằng Chrome. Chưa thử trên điện thoại vật lý.
-- `SE214_PREFERENCE_INTERPRETER` và `SE214_TRIP_MATRIX` bật mặc định trong trình chạy live nội bộ. Đặt từng biến bằng `0` rồi khởi động lại để tắt riêng từng tính năng. Máy chủ triển khai mặc định tắt cả hai. Xem [giới hạn V-04](../../data/provider-policy-v1.md) trước khi bật ngoài máy cá nhân.
+- `SE214_PREFERENCE_INTERPRETER` và `SE214_TRIP_MATRIX` bật mặc định trong trình chạy live nội bộ. Đặt từng biến bằng `0` rồi khởi động lại để tắt riêng từng tính năng. Máy chủ triển khai mặc định bật `SE214_TRIP_MATRIX` và tắt `SE214_PREFERENCE_INTERPRETER`. Xem [giới hạn V-04](../../data/provider-policy-v1.md) trước khi bật ngoài máy cá nhân.
 - Bộ lọc riêng tư có thể giữ lại câu dùng từ mới để xử lý cục bộ. Giờ tham khảo, giá và tên địa điểm cần xác nhận lại trước khi đi. Thử thêm hoạt động luôn kiểm tra lại thời gian và ngân sách. Hệ thống có thể giữ khoảng trống nếu điều kiện không cho phép.
 
 ## Lịch dài ngày và mong muốn riêng tại 4bdf073 · 14/12/2026

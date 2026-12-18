@@ -88,6 +88,10 @@ class TransportInputV2(ApiModel):
 class TripConstraintsV2(ApiModel):
     day_start: TimeText = "07:00"
     day_end: TimeText = "21:00"
+    # May be earlier than day_start: only the intercity trip on day 1 leaves early.
+    intercity_departure_time: TimeText | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
     max_daily_travel_minutes: Annotated[int, Field(strict=True, ge=30, le=720)] = 240
     transfer_buffer_minutes: Annotated[int, Field(strict=True, ge=0, le=60)] = 15
     min_break_minutes_per_day: Annotated[int, Field(strict=True, ge=0, le=180)] = 60
@@ -96,6 +100,11 @@ class TripConstraintsV2(ApiModel):
     def validate_day_window(self):
         if self.day_start >= self.day_end:
             raise ValueError("constraints.day_start must be before day_end")
+        if (
+            self.intercity_departure_time is not None
+            and self.intercity_departure_time >= self.day_end
+        ):
+            raise ValueError("constraints.intercity_departure_time must be before day_end")
         return self
 
 
@@ -311,6 +320,13 @@ class Stop(ApiModel):
     visit_minutes: NonNegativeInt
     visit_minutes_range: MinuteRange | None = None
     opening_hours: str | None = None
+    estimated_cost_per_person_vnd: MoneyRange | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    estimated_cost_group_vnd: MoneyRange | None = Field(
+        default=None, exclude_if=lambda x: x is None
+    )
+    cost_note: str | None = Field(default=None, exclude_if=lambda x: x is None)
     source_ids: list[str] = Field(default_factory=list)
     assumption_ids: list[str] = Field(default_factory=list)
 

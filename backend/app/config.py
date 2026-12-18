@@ -46,6 +46,6 @@ class Settings:
             gemini_api_key=os.getenv("SE214_GEMINI_API_KEY") or None,
             gemini_model=os.getenv("SE214_GEMINI_MODEL") or DEFAULT_RUNTIME_GEMINI_MODEL,
             enable_preference_interpreter=os.getenv("SE214_PREFERENCE_INTERPRETER") == "1",
-            enable_trip_matrix=os.getenv("SE214_TRIP_MATRIX") == "1",
+            enable_trip_matrix=os.getenv("SE214_TRIP_MATRIX", "1") != "0",
             provider_timeout_seconds=float(os.getenv("SE214_PROVIDER_TIMEOUT_SECONDS") or 35),
         )

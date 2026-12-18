@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from app.agents.planning_graph import PlanService
 from app.core.providers import FixturePlacesProvider
 from app.models.contracts import BudgetItem, BudgetSummary, PlanRequest
+from app.models.contracts_v2 import Stop
 
 
 def plan_request(destination: str = "Ninh Bình", days: int = 1) -> PlanRequest:
@@ -104,3 +105,20 @@ def test_graph_is_acyclic_and_ends_after_four_nodes():
         "budget_agent",
     ]
     assert updates[-1]["budget_agent"]["step_count"] == 4
+
+
+def test_stop_omits_unset_costs_and_serializes_set_ones():
+    stop = Stop(stop_id="D1-S1", kind="poi", name="Điểm mẫu", visit_minutes=60)
+    cost_fields = {"estimated_cost_per_person_vnd", "estimated_cost_group_vnd", "cost_note"}
+    assert not cost_fields & stop.model_dump().keys()
+    assert not any(field in stop.model_dump_json() for field in cost_fields)
+
+    priced = Stop(
+        **stop.model_dump(),
+        estimated_cost_per_person_vnd={"lower": 50_000, "upper": 80_000},
+        estimated_cost_group_vnd={"lower": 100_000, "upper": 160_000},
+        cost_note="Bữa ăn tham khảo",
+    ).model_dump()
+    assert priced["estimated_cost_per_person_vnd"] == {"lower": 50_000, "upper": 80_000}
+    assert priced["estimated_cost_group_vnd"] == {"lower": 100_000, "upper": 160_000}
+    assert priced["cost_note"] == "Bữa ăn tham khảo"

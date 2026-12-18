@@ -183,3 +183,62 @@ def test_uvicorn_access_log_preserves_status_without_request_target_or_client_ad
             "client address": "192.0.2.7",
         },
     )
+
+
+def test_matrix_sends_only_public_coordinates():
+    note = "Thích đi thuyền và ngắm cảnh buổi sáng"
+    outbound_text, matrix_bodies = [], []
+
+    def upstream(request):
+        outbound_text.append(f"{request.url.params} {request.content.decode()}")
+        path = request.url.path
+        if "pelias" in path:
+            hanoi = request.url.params["text"].startswith("Hà Nội")
+            name = "Hà Nội" if hanoi else "Ninh Bình"
+            point = [105.83, 21.03] if hanoi else [105.975, 20.254]
+            return httpx.Response(200, json={"features": [{
+                "geometry": {"coordinates": point},
+                "properties": {"gid": name, "name": name, "region": name, "country_a": "VNM"},
+            }]})
+        if "openpoiservice" in path:
+            return httpx.Response(200, json={"features": []})
+        if "/matrix/" in path:
+            body = json.loads(request.content)
+            matrix_bodies.append(body)
+            table = [[600] * len(body["locations"]) for _ in body["locations"]]
+            return httpx.Response(200, json={"durations": table, "distances": table})
+        return httpx.Response(
+            200, json={"routes": [{"summary": {"duration": 5400, "distance": 90_000}}]}
+        )
+
+    data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    data |= {
+        "origin": {"query": "Hà Nội", "province": "Hà Nội"},
+        "destination": {"query": "Ninh Bình", "province": "Ninh Bình"},
+        "days": 3,
+        "transport": {"intercity": {"preference": "car"}, "local": {"preference": "car"}},
+        "preference_note": note,
+    }
+    with httpx.Client(transport=httpx.MockTransport(upstream)) as outbound:
+        app = create_app(
+            settings=Settings(environment="test", data_mode="live"),
+            catalog_v2=OrsCatalog(
+                ProviderHttp("openrouteservice", outbound),
+                enable_regional_highlights=True,
+                enable_trip_matrix=True,
+            ),
+        )
+        with TestClient(app) as client:
+            assert client.post("/api/v2/plans", json=data).status_code == 200
+
+    assert matrix_bodies, "Positive control: the request must reach ORS Matrix"
+    for body in matrix_bodies:
+        assert body.keys() == {"locations", "metrics"}
+        assert body["metrics"] == ["duration", "distance"]
+        assert len(body["locations"]) > 6
+        assert all(
+            len(point) == 2 and all(type(axis) is float for axis in point)
+            for point in body["locations"]
+        )
+    for text in outbound_text:
+        assert_private_values_absent(text, {"preference note": note})
