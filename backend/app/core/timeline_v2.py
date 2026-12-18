@@ -46,7 +46,7 @@ from app.models.contracts_v2 import (
 )
 
 MAX_POIS_PER_DAY = 3
-PACE_TARGETS = {"relaxed": (2, 3), "balanced": (3, 4), "intensive": (4, 5)}
+PACE_TARGETS = {"relaxed": (3, 4), "balanced": (4, 5), "intensive": (5, 6)}
 ACTIVITY_WINDOWS = {
     "breakfast": (420, 540),
     "lunch": (690, 810),
@@ -89,6 +89,79 @@ def to_clock(minutes: int | None) -> str | None:
     if minutes is None or minutes < 0 or minutes >= MINUTES_PER_DAY:
         return None
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def day_start_minutes(request: PlanRequestV2, day: int, *, same_place: bool) -> int:
+    """Return day start in minutes; cross-province Day 1 uses intercity_departure_time if set."""
+    if day == 1 and not same_place:
+        intercity_dep = getattr(request.constraints, "intercity_departure_time", None)
+        if intercity_dep:
+            return to_minutes(intercity_dep)
+    return to_minutes(request.constraints.day_start)
+
+
+_GROUP3_LARGE_KEYWORDS = (
+    "khu du lich",
+    "trang an",
+    "tam coc",
+    "bai dinh",
+    "ngu hanh son",
+    "cho noi",
+    "lang du lich",
+    "my khanh",
+    "ba na",
+    "rung dua",
+    "bai bien",
+    "bien ",
+    "thung nham",
+    "cat cat",
+    "fansipan",
+    "co do hoa lu",
+    "thien vien",
+    "dai noi",
+)
+_GROUP2_MEDIUM_KEYWORDS = (
+    "bao tang",
+    "cho ",
+    "lo hu tieu",
+    "hu tieu",
+    "vuon",
+    "pho co",
+    "co so bao ton",
+    "hang mua",
+    "lang gom",
+)
+_GROUP1_SMALL_KEYWORDS = (
+    "cau di bo",
+    "chua",
+    "dinh ",
+    "dinh than",
+    "nha tho",
+    "mieu",
+    "nha co",
+    "ben ",
+    "quang truong",
+    "tuong dai",
+)
+
+
+def recommended_live_visit_minutes(poi: CatalogPoi) -> int:
+    """Return category-appropriate default visit_minutes clamped to locked poi range."""
+    norm = normalize(poi.name)
+    if any(kw in norm for kw in _GROUP3_LARGE_KEYWORDS):
+        target = 120
+    elif any(kw in norm for kw in _GROUP2_MEDIUM_KEYWORDS):
+        target = 90
+    elif any(kw in norm for kw in _GROUP1_SMALL_KEYWORDS):
+        target = 60
+    elif any(kw in norm for kw in ("cau ", "tuong ")):
+        target = 45
+    elif {"nature", "culture", "adventure"} & set(poi.categories):
+        target = 75
+    else:
+        target = 60
+    rng = poi.visit_minutes_range
+    return min(rng.upper, max(rng.lower, target))
 
 
 @dataclass
@@ -544,29 +617,11 @@ class _ScheduleContext:
         is_return_day: bool = False,
     ) -> int:
         norm = normalize(poi.name)
-        if any(
-            kw in norm
-            for kw in (
-                "khu du lich",
-                "trang an",
-                "tam coc",
-                "bai dinh",
-                "ngu hanh son",
-                "rung dua",
-                "co do hoa lu",
-                "thien vien",
-                "lang du lich",
-                "ba na",
-                "fansipan",
-                "dai noi",
-            )
-        ):
+        if any(kw in norm for kw in _GROUP3_LARGE_KEYWORDS):
             target = 120 if day_poi_count <= 1 else 105
-        elif any(kw in norm for kw in ("bao tang", "pho co", "hang mua", "lang gom", "bai bien", "bien ")):
+        elif any(kw in norm for kw in _GROUP2_MEDIUM_KEYWORDS):
             target = 105 if day_poi_count <= 1 else 90
-        elif any(kw in norm for kw in ("nha co", "cho noi", "thanh dien hai")):
-            target = 75
-        elif any(kw in norm for kw in ("cho ", "chua ong", "chua cau", "hoi quan", "nha tho")):
+        elif any(kw in norm for kw in _GROUP1_SMALL_KEYWORDS):
             target = 60
         elif any(kw in norm for kw in ("cau ", "tuong ")):
             target = 45
@@ -666,9 +721,8 @@ class _ScheduleContext:
         else:
             add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkout")
 
-        if is_live and (day > 1 or self.same_place) and len(day_pois) >= 2 and (
-            to_minutes(self.request.constraints.day_start) <= 9 * 60 + 30
-        ):
+        day_start = day_start_minutes(self.request, day, same_place=self.same_place)
+        if is_live and (day > 1 or self.same_place) and len(day_pois) >= 2 and day_start <= 9 * 60 + 30:
             break_after_index = 1
         else:
             break_after_index = 0
@@ -830,9 +884,8 @@ class _ScheduleContext:
         else:
             add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkout")
 
-        if is_live and (day > 1 or self.same_place) and len(day_specs) >= 2 and (
-            to_minutes(self.request.constraints.day_start) <= 9 * 60 + 30
-        ):
+        day_start = day_start_minutes(self.request, day, same_place=self.same_place)
+        if is_live and (day > 1 or self.same_place) and len(day_specs) >= 2 and day_start <= 9 * 60 + 30:
             break_after_index = 1
         else:
             break_after_index = 0
@@ -863,13 +916,18 @@ class _ScheduleContext:
         self, day: int, stops: list[dict], specs: list[PlannedPoiSpec], break_after: int
     ) -> None:
         """Insert explicit rest at the preceding location. Routes reuse the directed cache."""
-        start = to_minutes(self.request.constraints.day_start)
+        start = day_start_minutes(self.request, day, same_place=self.same_place)
         _, _, clock, _, _, _ = self._simulate_day_stops(day, stops, start)
         minimum = self.request.constraints.min_break_minutes_per_day
-        rest_after = next(
-            (i for i, s in enumerate(specs) if s.meal_slot == "lunch"),
-            min(break_after, len(specs) - 1),
+        covered_rest = sum(
+            self._poi_stop_from_spec("probe", s)["visit_minutes"]
+            for s in specs
+            if s.meal_slot == "lunch" or s.purpose == "cafe"
         )
+        minimum = max(0, minimum - covered_rest)
+        has_lunch = any(s.meal_slot == "lunch" for s in specs)
+        lunch_index = next((i for i, s in enumerate(specs) if s.meal_slot == "lunch"), None)
+        break_inserted = minimum <= 0
 
         def rest(minutes: int, label: str) -> None:
             nonlocal clock, minimum
@@ -912,11 +970,25 @@ class _ScheduleContext:
                 clock = None
             stop["stop_id"] = f"D{day}-S{len(stops)+1}"
             stops.append(stop)
-            if i == rest_after:
-                label = "Nghỉ tại chỗ sau bữa trưa" if spec.meal_slot == "lunch" else "Nghỉ tại chỗ"
-                if not any(s.meal_slot == "lunch" for s in specs) and clock is not None and 645 <= clock <= 810:
-                    label = "Nghỉ và tự chọn bữa trưa tại khu vực này"
-                rest(minimum, label)
+            if not break_inserted and minimum > 0:
+                if has_lunch:
+                    if i == lunch_index:
+                        rest(minimum, "Nghỉ tại chỗ sau bữa trưa")
+                        break_inserted = True
+                else:
+                    is_last = i == len(specs) - 1
+                    midday_ready = clock is not None and clock >= 630
+                    if midday_ready or (is_last and i >= break_after):
+                        label = (
+                            "Nghỉ và tự chọn bữa trưa tại khu vực này"
+                            if clock is not None and 645 <= clock <= 810
+                            else "Nghỉ tại chỗ"
+                        )
+                        rest(minimum, label)
+                        break_inserted = True
+                    elif is_last:
+                        rest(minimum, "Nghỉ tại chỗ")
+                        break_inserted = True
 
     def _simulate_day_stops(
         self, day: int, stops: list[dict], day_start: int
@@ -1255,6 +1327,10 @@ class _ScheduleContext:
             road_ref = self.catalog.intercity_route(
                 self.origin.place_id, self.destination.place_id, "car"
             )
+        day1_start_str = (
+            to_clock(day_start_minutes(self.request, 1, same_place=self.same_place))
+            or self.request.constraints.day_start
+        )
         guide_text = estimate_reference_transit_guide(
             origin=self.origin,
             destination=self.destination,
@@ -1262,7 +1338,7 @@ class _ScheduleContext:
             transport=self.transport,
             intercity_label=self.request.transport.intercity.label,
             local_label=self.request.transport.local.label,
-            day_start=self.request.constraints.day_start,
+            day_start=day1_start_str,
             outbound_dep=outbound_leg.departure_time if outbound_leg else None,
             outbound_arr=outbound_leg.arrival_time if outbound_leg else None,
             outbound_distance_m=outbound_leg.distance_meters if outbound_leg else None,
@@ -1292,7 +1368,7 @@ class _ScheduleContext:
                 origin=self.origin,
                 destination=self.destination,
                 mode=self.transport.intercity.selected_mode,
-                day_start=self.request.constraints.day_start,
+                day_start=day1_start_str,
                 road_reference=road_ref,
                 trip_type=self.request.trip_type,
             )
@@ -1493,7 +1569,6 @@ class _ScheduleContext:
             )
 
         constraints = self.request.constraints
-        day_start = to_minutes(constraints.day_start)
         day_end = to_minutes(constraints.day_end)
         days: list[ItineraryDayV2] = []
         missing_legs: list[str] = []
@@ -1502,6 +1577,7 @@ class _ScheduleContext:
 
         live_alloc = self._live_day_pois() if self.catalog.data_mode == "live" else None
         for day in range(1, self.request.days + 1):
+            day_start = day_start_minutes(self.request, day, same_place=self.same_place)
             if live_alloc is not None:
                 initial_day_pois = live_alloc[day - 1]
             else:
@@ -1575,7 +1651,6 @@ class _ScheduleContext:
             return self.build()
 
         constraints = self.request.constraints
-        day_start = to_minutes(constraints.day_start)
         day_end = to_minutes(constraints.day_end)
         total_days = min(5, max(1, len(day_specs))) if day_specs else self.request.days
         normalized_specs = day_specs[:5] if day_specs else [[] for _ in range(self.request.days)]
@@ -1587,6 +1662,7 @@ class _ScheduleContext:
         scheduled_ids: set[str] = set()
 
         for day in range(1, total_days + 1):
+            day_start = day_start_minutes(self.request, day, same_place=self.same_place)
             specs_for_day = normalized_specs[day - 1]
             if not specs_for_day:
                 empty_days.append(f"D{day}")
@@ -1767,14 +1843,29 @@ class TimelineValidator:
                 )
 
         seen_stop_ids: set[str] = set()
-        day_start_min = to_minutes(request.constraints.day_start)
+        same_place = origin_id == dest_id
         day_end_min = to_minutes(request.constraints.day_end)
+        intercity_dep = getattr(request.constraints, "intercity_departure_time", None)
+        if intercity_dep and to_minutes(intercity_dep) >= day_end_min:
+            violations.append(
+                Violation(
+                    code="DAY_WINDOW_EXCEEDED",
+                    affected_refs=["D1"],
+                    observed={"intercity_departure_time": intercity_dep},
+                    limit={"day_end": request.constraints.day_end},
+                    message=(
+                        "Giờ xuất phát liên tỉnh Ngày 1 phải sớm hơn giờ kết thúc ngày "
+                        f"({request.constraints.day_end})."
+                    ),
+                )
+            )
         max_travel = request.constraints.max_daily_travel_minutes
         min_break = request.constraints.min_break_minutes_per_day
         missing_legs: list[str] = []
         all_day_travel: list[int | None] = []
 
         for day in days:
+            day_start_min = day_start_minutes(request, day.day_number, same_place=same_place)
             day_ref = f"D{day.day_number}"
             stop_map = {s.stop_id: s for s in day.stops}
             for s in day.stops:
@@ -1890,9 +1981,15 @@ class TimelineValidator:
                             message="Hoạt động thiếu giờ mở cửa hoặc nằm ngoài khung giờ phù hợp.",
                         ))
 
-            # Check break references and minimum daily break
+            # Check break references and minimum daily break (lunch/cafe also count as rest in live)
             has_pois = any(s.kind == "poi" for s in day.stops)
-            break_total = sum(s.visit_minutes for s in day.stops if s.kind == "break")
+            break_total = sum(
+                s.visit_minutes
+                for s in day.stops
+                if s.kind == "break"
+                or getattr(s, "meal_slot", None) == "lunch"
+                or getattr(s, "purpose", None) == "cafe"
+            )
             if has_pois and break_total < min_break:
                 violations.append(
                     Violation(

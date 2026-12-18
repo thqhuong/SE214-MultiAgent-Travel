@@ -18,6 +18,7 @@ from app.core.timeline_v2 import (
     PlannedPoiSpec,
     TimelineScheduleResult,
     parse_opening_hours,
+    recommended_live_visit_minutes,
     to_minutes,
 )
 from app.models.contracts_v2 import PlanRequestV2
@@ -36,10 +37,15 @@ def _window(poi: CatalogPoi, slot: str) -> bool:
 
 def _spec(poi: CatalogPoi, slot: str, duration: int) -> PlannedPoiSpec:
     rng = poi.visit_minutes_range
+    resolved_duration = (
+        recommended_live_visit_minutes(poi)
+        if slot == "visit" and duration <= 0
+        else min(rng.upper, max(rng.lower, duration))
+    )
     return PlannedPoiSpec(
         poi.poi_id,
         poi,
-        min(rng.upper, max(rng.lower, duration)),
+        resolved_duration,
         purpose=poi.dining or slot,
         meal_slot=slot if poi.dining == "meal" else None,
     )
@@ -248,6 +254,23 @@ def improve_live(
         returning = request.days - 1 if request.trip_type == "round_trip" else -1
         slow = bool(intent and intent.afternoon == "slow")
         meal_cap = request.cost_preferences.meals_per_person_per_day
+        ret_min = 150
+        if returning >= 0:
+            ret_legs = [leg for leg in base.days[returning].legs if leg.scope == "intercity"]
+            if ret_legs and ret_legs[-1].duration_minutes_range is not None:
+                ret_min = (
+                    ret_legs[-1].duration_minutes_range.upper + ret_legs[-1].buffer_minutes
+                )
+        return_target = (
+            3
+            if (
+                not slow
+                and request.pace != "relaxed"
+                and end >= 1080
+                and end - ret_min >= 780
+            )
+            else 2
+        )
 
         def finish(i):
             time = best.schedule_result.days[i].stops[-1].arrival_time
@@ -264,10 +287,39 @@ def improve_live(
 
         def target(i):
             if i == returning:
-                return 2
+                return return_target
             if slow or request.pace == "relaxed":
                 return low
-            return low if i == 0 and not base.same_place else high
+            return max(2, low - 1) if i == 0 and not base.same_place else high
+
+        def try_insert_lunch(i: int) -> bool:
+            if (
+                not meal_room(i)
+                or any(s.meal_slot == "lunch" for s in days[i])
+                or end < 735
+            ):
+                return False
+            if i == returning and end - ret_min < 750:
+                return False
+            visits = [s for s in best.schedule_result.days[i].stops if s.kind == "poi"]
+            boundary = next(
+                (
+                    n + 1
+                    for n, s in enumerate(visits)
+                    if s.departure_time and to_minutes(s.departure_time) >= 645
+                ),
+                len(visits),
+            )
+            positions: list[int] = []
+            for pos in (boundary, max(0, boundary - 1), len(visits)):
+                if pos not in positions:
+                    positions.append(pos)
+            durations = (75, 60) if request.pace != "intensive" else (60,)
+            for pos in positions:
+                for dur in durations:
+                    if insert(i, "lunch", pos, dur):
+                        return True
+            return False
 
         # Try a day-specific wish before optional visits consume its time window.
         if intent and intent.on_day and intent.activity not in ("none", "coffee", "local_food"):
@@ -276,23 +328,19 @@ def improve_live(
                 intent.period in ("morning", "any") and sights(i) < high
                 and not any(matches(s.catalog_poi, intent.activity) for s in days[i])
             ):
-                insert(i, "visit", 0, 75, theme=intent.activity)
+                insert(i, "visit", 0, 0, theme=intent.activity)
 
         # Do not stretch a stay or invent a venue just to occupy free time.
         for i in order():
-            if sights(i) < 2 and finish(i) + 90 < end:
-                insert(i, "visit", len(days[i]), 90)
+            if sights(i) < 2 and finish(i) + 90 <= (end - 30 if i == returning else end):
+                insert(i, "visit", len(days[i]), 0)
         for i in order():
-            visits = [s for s in best.schedule_result.days[i].stops if s.kind == "poi"]
-            boundary = next((n + 1 for n, s in enumerate(visits)
-                             if s.departure_time and to_minutes(s.departure_time) >= 630),
-                            len(visits))
-            if meal_room(i) and end >= 750:
-                insert(i, "lunch", boundary, 75 if request.pace != "intensive" else 60)
+            try_insert_lunch(i)
         for _ in range(high):
             changed = False
             for i in order():
-                if finish(i) + 90 > end or sights(i) >= target(i):
+                limit = end - 30 if i == returning else end
+                if finish(i) + 90 > limit or sights(i) >= target(i):
                     continue
                 if slow and sights(i) >= 2:
                     continue
@@ -300,19 +348,20 @@ def improve_live(
                     continue
                 if intent and intent.on_day == i + 1 and intent.period == "afternoon" and not any(
                     matches(s.catalog_poi, intent.activity) for s in days[i]
-                ) and insert(i, "visit", len(days[i]), 75, theme=intent.activity):
+                ) and insert(i, "visit", len(days[i]), 0, theme=intent.activity):
                     changed = True
                     continue
-                if insert(i, "visit", len(days[i]), 90):
+                if insert(i, "visit", len(days[i]), 0):
                     changed = True
             if not changed:
                 break
+        # Retry lunch for days whose morning visits only reached midday after filling sights.
         for i in order():
-            if i == returning or finish(i) + 40 >= end:
-                continue
-            wants_cafe = "food" in request.interests or slow or (intent and "coffee" in intent.prefer)
-            if wants_cafe and finish(i) < 1020:
-                insert(i, "cafe", len(days[i]), 40)
+            try_insert_lunch(i)
+        if returning >= 0 and not slow and sights(returning) < target(returning):
+            while sights(returning) < target(returning) and finish(returning) + 90 <= end - 30:
+                if not insert(returning, "visit", len(days[returning]), 0):
+                    break
         for i in order():
             if (
                 i != returning and end >= 1110 and meal_room(i)
@@ -321,15 +370,29 @@ def improve_live(
                 # A short meal may still fit before the latest closing window.
                 insert(i, "dinner", len(days[i]), 45)
         for i in order():
-            if i != returning and end >= 1140 and finish(i) + 60 <= end and sights(i) < high:
-                theme = (intent.activity if intent and intent.on_day == i + 1
-                         and intent.period == "evening" and intent.activity != "none" else None)
-                insert(i, "evening", len(days[i]), 60, theme=theme)
-        for i in order():
             if i == 0 and not base.same_place:
                 continue
             if meal_room(i) and finish(i) + 40 < end and request.constraints.day_start <= "08:00":
                 insert(i, "breakfast", 0, 40)
+        for i in order():
+            if i == returning or finish(i) + 40 >= end:
+                continue
+            wants_cafe = "food" in request.interests or slow or (intent and "coffee" in intent.prefer)
+            if wants_cafe and finish(i) < 1020:
+                at = next(
+                    (
+                        j
+                        for j, s in enumerate(days[i])
+                        if s.meal_slot == "dinner" or s.purpose == "evening"
+                    ),
+                    len(days[i]),
+                )
+                insert(i, "cafe", at, 40)
+        for i in order():
+            if i != returning and end >= 1140 and finish(i) + 60 <= end and sights(i) < high:
+                theme = (intent.activity if intent and intent.on_day == i + 1
+                         and intent.period == "evening" and intent.activity != "none" else None)
+                insert(i, "evening", len(days[i]), 60, theme=theme)
 
     try:
         pending = {}
@@ -404,7 +467,7 @@ def improve_live(
             for i in sorted(range(1, request.days - 1), key=finish):
                 if len(days[i]) != 1 or i in pending or finish(i) >= "12:00":
                     continue
-                if insert(i, "visit", 1, 90):
+                if insert(i, "visit", 1, 0):
                     continue
                 if (
                     request.cost_preferences.meals_per_person_per_day > 0
@@ -415,7 +478,24 @@ def improve_live(
         for i in range(request.days):
             returning = i == request.days - 1 and request.trip_type == "round_trip"
             arrival = i == 0 and not base.same_place
-            target = low if arrival or returning or request.pace == "relaxed" else high
+            if returning:
+                ret_legs = [leg for leg in base.days[i].legs if leg.scope == "intercity"]
+                ret_min = (
+                    (ret_legs[-1].duration_minutes_range.upper + ret_legs[-1].buffer_minutes)
+                    if ret_legs and ret_legs[-1].duration_minutes_range is not None
+                    else 150
+                )
+                target = (
+                    3
+                    if (request.pace != "relaxed" and end >= 1080 and end - ret_min >= 780)
+                    else 2
+                )
+            elif arrival:
+                target = max(2, low - 1)
+            elif request.pace == "relaxed":
+                target = low
+            else:
+                target = high
 
             nearby = _cluster(days[i], center)
             if nearby != days[i]:
@@ -424,9 +504,10 @@ def improve_live(
             def count(i=i):
                 return sum(s.purpose in ("visit", "evening") for s in days[i])
 
-            def available(i=i):
+            def available(i=i, returning=returning):
                 finish = best.schedule_result.days[i].stops[-1].arrival_time
-                return end - to_minutes(finish) if finish else 0
+                limit = end - 30 if returning else end
+                return limit - to_minutes(finish) if finish else 0
 
             def meal_room(i=i):
                 return (
@@ -434,18 +515,26 @@ def improve_live(
                     < request.cost_preferences.meals_per_person_per_day
                 )
 
+            def try_lunch_non_matrix(i=i) -> bool:
+                if not meal_room() or any(s.meal_slot == "lunch" for s in days[i]) or end < 735:
+                    return False
+                visits = [s for s in best.schedule_result.days[i].stops if s.kind == "poi"]
+                boundary = next(
+                    (
+                        j + 1
+                        for j, s in enumerate(visits)
+                        if s.departure_time and to_minutes(s.departure_time) >= 645
+                    ),
+                    len(visits),
+                )
+                for pos in dict.fromkeys((boundary, max(0, boundary - 1), len(visits))):
+                    for dur in ((75, 60) if request.pace != "intensive" else (60,)):
+                        if insert(i, "lunch", pos, dur):
+                            return True
+                return False
+
             # Pick a lunch boundary from the actual clock, keeping at least one morning sight.
-            visits = [s for s in best.schedule_result.days[i].stops if s.kind == "poi"]
-            boundary = next(
-                (
-                    j + 1
-                    for j, s in enumerate(visits)
-                    if s.departure_time and to_minutes(s.departure_time) >= 645
-                ),
-                len(visits),
-            )
-            if end >= 735 and meal_room():
-                insert(i, "lunch", boundary, 75 if request.pace != "intensive" else 60)
+            try_lunch_non_matrix()
             evening = (
                 not returning
                 and end >= 1140
@@ -453,10 +542,16 @@ def improve_live(
                 and any(_window(p, "evening") for p in bundle.ranked_pois)
             )
             while count() < target - int(evening) and available() > 90:
-                if not insert(i, "visit", len(days[i]), 90):
+                if not insert(i, "visit", len(days[i]), 0):
                     break
-            if not returning and end >= 1110 and meal_room():
-                insert(i, "dinner", len(days[i]), 60)
+            try_lunch_non_matrix()
+            if (
+                not returning
+                and end >= 1110
+                and meal_room()
+                and not insert(i, "dinner", len(days[i]), 60)
+            ):
+                insert(i, "dinner", len(days[i]), 45)
             if evening and available() > 90:
                 insert(i, "evening", len(days[i]), 75)
             # Additional visits stay before dinner, never after a return anchor.
@@ -469,7 +564,7 @@ def improve_live(
                     ),
                     len(days[i]),
                 )
-                insert(i, "visit", at, 75)
+                insert(i, "visit", at, 0)
             long_wait = any(
                 s.kind == "break" and s.visit_minutes > 90
                 for s in best.schedule_result.days[i].stops
