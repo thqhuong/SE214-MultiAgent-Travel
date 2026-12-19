@@ -535,8 +535,7 @@ def test_interpreter_stays_off_by_default_and_when_backend_flag_disabled():
             assert note.lower() not in ("".join(model_flag_off.prompts) + res.text).lower()
 
 
-@pytest.mark.parametrize("pace", ["relaxed", "balanced"])
-def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pace):
+def can_tho_plan(pace, *, matrix="full", segmented=True):
     """SCRUM-60: TP.HCM -> Cần Thơ 5d starts Day1 06:00, Day2-5 07:30, keeps meals & afternoon return."""
     from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
     from app.agents.llm_planner_v2 import LLMPlanningAgentV2, TextModelPlanningClient
@@ -547,13 +546,26 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
         name = "scripted-can-tho"
 
         def generate(self, prompt, **kwargs):
+            if matrix != "full":
+                groups = [
+                    ["ben-ninh-kieu"], ["chua-ong-can-tho", "cau-di-bo"],
+                    ["nam-nha", "chinh-toa-ct"], ["dinh-tan-an", "dinh-binh-thuy"],
+                    ["nha-co-binh-thuy"],
+                ]
+                days = [
+                    {"day_number": i, "stops": [
+                        {"poi_id": f"VN-GUIDE:{key}", "visit_minutes": 60} for key in group
+                    ]}
+                    for i, group in enumerate(groups, start=1)
+                ]
+                return ModelResult(json.dumps({"days": days}), 1000, 300)
             days = [
                 {"day_number": 1, "stops": [{"poi_id": "VN-GUIDE:ben-ninh-kieu", "visit_minutes": 60}]},
                 {
                     "day_number": 2,
                     "stops": [
                         {"poi_id": "VN-GUIDE:cho-noi-cai-rang", "visit_minutes": 120},
-                        {"poi_id": "VN-GUIDE:lo-hu-tieu", "visit_minutes": 90},
+                        {"poi_id": "VN-GUIDE:hu-tieu", "visit_minutes": 90},
                     ],
                 },
                 {
@@ -598,11 +610,17 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
         if "openpoiservice" in req.url.path:
             return httpx.Response(200, json={"features": []})
         if "/matrix/" in req.url.path:
+            if matrix == "unavailable":
+                return httpx.Response(503, json={})
             pts = json.loads(req.content)["locations"]
+            durations = [[900 for _ in pts] for _ in pts]
+            if matrix == "sparse":
+                durations = [[None] * len(pts) for _ in pts]
+                durations[0][1] = 360
             return httpx.Response(
                 200,
                 json={
-                    "durations": [[900 for _ in pts] for _ in pts],
+                    "durations": durations,
                     "distances": [[4000 for _ in pts] for _ in pts],
                 },
             )
@@ -620,6 +638,10 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
                 },
             )
         pts = json.loads(req.content)["coordinates"]
+        if len(pts) > 2 and segmented:
+            return httpx.Response(200, json={"routes": [{"segments": [
+                {"distance": 4000, "duration": 360} for _ in pts[1:]
+            ]}]})
         inter = abs(pts[0][0] - pts[1][0]) > 0.4
         return httpx.Response(
             200,
@@ -628,7 +650,7 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
                     {
                         "summary": {
                             "distance": 165000 if inter else 4000,
-                            "duration": 8400 if inter else 900,
+                            "duration": 8400 if inter else (900 if matrix == "full" else 360),
                         }
                     }
                 ]
@@ -653,12 +675,13 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
                 "trip_type": "round_trip",
                 "days": 5,
                 "travelers": 4,
-                "budget_vnd": 40_000_000,
+                "budget_vnd": 40_000_000 if matrix == "full" else 19_000_000,
                 "pace": pace,
                 "interests": ["culture", "food", "nature"],
                 "transport": {"intercity": {"preference": "car"}, "local": {"preference": "car"}},
                 "constraints": {
-                    "day_start": "07:30",
+                    "day_start": "07:30" if matrix == "full" else "07:00",
+                    "intercity_departure_time": "06:00" if matrix == "full" else None,
                     "day_end": "21:00",
                     "max_daily_travel_minutes": 360,
                     "transfer_buffer_minutes": 15,
@@ -667,8 +690,39 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
                 "cost_preferences": {"room_people": 2, "meals_per_person_per_day": 3},
             }
         )
-        object.__setattr__(req.constraints, "intercity_departure_time", "06:00")
-        plan_res = service.plan(req, request_id=f"scrum60-{pace}")
+        return service.plan(req, request_id=f"scrum60-{pace}")
+
+
+@pytest.mark.parametrize("matrix", ["sparse", "unavailable"])
+@pytest.mark.parametrize("segmented", [True, False])
+def test_long_trip_keeps_validated_days_when_matrix_is_incomplete(matrix, segmented):
+    result = can_tho_plan("balanced", matrix=matrix, segmented=segmented)
+    assert result.feasibility == "feasible"
+    assert result.status == "complete"
+    assert result.resource_usage.external_http_calls <= 32
+    assert not result.validation.violations
+    days = result.days
+    assert len(days) == 5
+    assert all("12:30" <= d.stops[-1].arrival_time <= "21:00" for d in days[1:4])
+    assert all(any(s.meal_slot == "lunch" for s in d.stops) for d in days[1:])
+    assert days[-1].legs[-1].departure_time >= "12:30"
+    assert days[-1].stops[-1].kind == "origin_anchor"
+    assert "VN-GUIDE:cau-di-bo" in {s.poi_id for s in days[1].stops}
+    if segmented:
+        assert all(any(s.meal_slot == "lunch" for s in d.stops) for d in days)
+        assert all(any(s.meal_slot == "dinner" for s in d.stops) for d in days[:-1])
+        assert all(sum(s.purpose in ("visit", "evening") for s in d.stops) >= 4 for d in days[1:4])
+        assert not any(s.kind == "break" and s.arrival_time < "10:30" for d in days[1:4] for s in d.stops)
+        assert days[-1].legs[-1].departure_time >= "13:30"
+        assert all(d.stops[-1].arrival_time >= "15:00" for d in days[1:4])
+    else:
+        assert any(w.code == "LIMITED_ROUTE_COVERAGE" for w in result.warnings)
+
+
+@pytest.mark.parametrize("pace", ["relaxed", "balanced"])
+def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pace):
+    plan_res = can_tho_plan(pace)
+    assert not any(w.code.startswith("LLM_FALLBACK") for w in plan_res.warnings)
 
     assert plan_res.feasibility == "feasible"
     assert plan_res.status == "complete"
@@ -698,3 +752,4 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
     )
     assert day5.stops[-1].arrival_time is not None
     assert "13:00" < day5.stops[-1].arrival_time <= "20:30"
+    assert day5.legs[-1].departure_time >= "13:30"

@@ -14,6 +14,7 @@ public live demo.
 import math
 import re
 from datetime import UTC, datetime
+from itertools import pairwise
 
 from app.adapters.http import ProviderHttp, json_body
 from app.adapters.trip_matrix import draw_days, load_pairs
@@ -551,6 +552,11 @@ class OrsCatalog:
         results = self._nearby(place.coordinates)
         merged = self._merge_with_regional_highlights(place_id, results, extended=True)
         candidates = [p.coordinates for p in merged if not p.dining and p.coordinates]
+        # Keep the route budget for longer trips when the first cluster and the
+        # regional catalog already cover four sights and two meal choices per day.
+        if (len(candidates) >= 4 * days
+                and sum(p.dining == "meal" and bool(p.opening_hours) for p in merged) >= 2 * days):
+            return merged
         while (len(centers) < min(3, days) and budget.search_calls < budget.limits.search_calls
                and budget.remaining_seconds() > 40 and candidates):
             def separation(point):
@@ -571,6 +577,61 @@ class OrsCatalog:
             stops = [*ranked[:26], *[p for p in dining if p.opening_hours][:21]]
             locations = list(dict.fromkeys([center, *(p.coordinates for p in stops if p.coordinates)]))
             load_pairs(self.http, self.base_url, PROFILES[mode], locations, SOURCE_ROUTE)
+
+    def prime_day_routes(self, mode: str, paths: list[list[tuple[float, float]]]) -> None:
+        """Batch missing directed legs. Never apportion a whole-route summary by distance."""
+        budget = current_budget()
+        cache = budget.cache
+        profile = PROFILES.get(mode)
+        if (not self.enable_trip_matrix or not profile or cache.get("no_segments")
+                or budget.remaining_seconds() < 7
+                or budget.external_http_calls + 2 > budget.limits.external_http_calls):
+            return
+        points = []
+        missing = set()
+        for path in paths:
+            for a, b in pairwise(path):
+                if (a == b or ("matrix", profile, a, b) in cache
+                        or ("route", profile, a, b) in cache or (a, b) in missing):
+                    continue
+                if not points or points[-1] != a:
+                    points.append(a)
+                points.append(b)
+                missing.add((a, b))
+        if len(missing) < 2 or len(points) > 48:
+            return
+        try:
+            res = self.http.request(
+                "route", "POST", f"{self.base_url}{DIRECTIONS_PATH}/{profile}",
+                json={"coordinates": points, "geometry": False, "instructions": True},
+            )
+            segments = json_body(res)["routes"][0]["segments"]
+            if len(segments) != len(points) - 1:
+                raise ValueError("missing route segments")
+            estimates = {}
+            for a, b, segment in zip(points, points[1:], segments):
+                if (a, b) not in missing:
+                    continue
+                seconds, meters = segment["duration"], segment["distance"]
+                if not all(type(x) in (float, int) and math.isfinite(x) and x > 0
+                           for x in (seconds, meters)):
+                    raise ValueError("invalid segment")
+                estimates["route", profile, a, b] = RouteEstimate(
+                    distance_meters=round(meters),
+                    duration_minutes=MinuteRange(
+                        lower=math.floor(seconds / 60), upper=math.ceil(seconds / 60)
+                    ),
+                    source_ids=(SOURCE_ROUTE,),
+                )
+            cache.update(estimates)
+            cache["matrix_profile"] = profile  # draw_accepted_days may now request geometry
+            cache["directions_segments"] = True
+        except ApiError as error:
+            if error.code != "PROVIDER_UNAVAILABLE":
+                raise
+            cache["no_segments"] = True
+        except (KeyError, IndexError, TypeError, ValueError, OverflowError):
+            cache["no_segments"] = True
 
     def draw_accepted_days(self, days) -> None:
         if self.enable_trip_matrix:

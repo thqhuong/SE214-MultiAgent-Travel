@@ -961,8 +961,11 @@ class _ScheduleContext:
                 if opening:
                     earliest = max(earliest, opening[0])
                 wait = earliest - clock - travel
-                if 0 < wait <= 90:
-                    rest(wait, "Nghỉ tại chỗ trước chặng tiếp theo")
+                if 0 < wait <= 135 and slot == "lunch":
+                    rest(wait, "Thời gian tự do trước bữa trưa")
+                elif 0 < wait <= 90:
+                    rest(wait, "Chờ điểm tiếp theo mở cửa" if opening and earliest == opening[0]
+                         else "Thời gian tự do trước chặng tiếp theo")
                 elif 90 < wait <= 150 and slot == "dinner":
                     rest(wait, "Tự do tại chỗ trước bữa tối · chưa có điểm dừng phù hợp")
                 clock += travel + stop["visit_minutes"]
@@ -977,11 +980,11 @@ class _ScheduleContext:
                         break_inserted = True
                 else:
                     is_last = i == len(specs) - 1
-                    midday_ready = clock is not None and clock >= 630
+                    midday_ready = clock is not None and clock >= ACTIVITY_WINDOWS["lunch"][0]
                     if midday_ready or (is_last and i >= break_after):
                         label = (
                             "Nghỉ và tự chọn bữa trưa tại khu vực này"
-                            if clock is not None and 645 <= clock <= 810
+                            if clock is not None and 690 <= clock <= 810
                             else "Nghỉ tại chỗ"
                         )
                         rest(minimum, label)
@@ -1654,6 +1657,15 @@ class _ScheduleContext:
         day_end = to_minutes(constraints.day_end)
         total_days = min(5, max(1, len(day_specs))) if day_specs else self.request.days
         normalized_specs = day_specs[:5] if day_specs else [[] for _ in range(self.request.days)]
+
+        prime = getattr(self.catalog, "prime_day_routes", None)
+        center = self.destination.coordinates
+        if total_days >= 3 and center and callable(prime):
+            paths = []
+            for specs in normalized_specs:
+                if all(s.catalog_poi and s.catalog_poi.coordinates for s in specs):
+                    paths.append([center, *(s.catalog_poi.coordinates for s in specs), center])
+            prime(self.transport.local.selected_mode, paths)
 
         days: list[ItineraryDayV2] = []
         missing_legs: list[str] = []
