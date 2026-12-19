@@ -303,6 +303,8 @@ export interface PlanResponse {
 
 // Error Envelope format
 export type ErrorCode =
+  | 'STREAM_RESULT_UNAVAILABLE'
+  | 'STREAM_CANCELLED'
   | 'INVALID_INPUT'
   | 'OUTSIDE_VIETNAM'
   | 'LOCATION_AMBIGUOUS'
@@ -321,6 +323,7 @@ export interface FieldErrorItem {
 }
 
 export interface ApiErrorDetail {
+  retry_after?: number | null;
   code: ErrorCode;
   message: string;
   retryable: boolean;

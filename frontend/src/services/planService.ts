@@ -30,6 +30,12 @@ function getRetryAfter(data: ErrorEnvelope, header?: string | null): number | un
   return typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
+function isPlan(value: unknown): value is PlanResponse {
+  const plan = value as Partial<PlanResponse> | null;
+  return typeof plan?.request_id === 'string' && Boolean(plan.resolved_locations) &&
+    Array.isArray(plan.days) && plan.days.every(day => Array.isArray(day?.stops) && Array.isArray(day.legs));
+}
+
 async function readPlanStream(
   body: ReadableStream<Uint8Array>,
   signal: AbortSignal,
@@ -73,16 +79,15 @@ async function readPlanStream(
             onEvent?.(progress as AgentProgressEvent);
           }
         } else if (event === 'plan_result') {
-          const result = payload as Partial<PlanResponse>;
-          if (typeof result.request_id === 'string' && result.resolved_locations && Array.isArray(result.days)) {
-            return result as PlanResponse;
-          }
+          if (isPlan(payload)) return payload;
         } else {
           const { status_code, ...envelope } = payload as Partial<ErrorEnvelope> & { status_code?: number };
           if (typeof status_code === 'number' && typeof envelope.request_id === 'string' &&
               typeof envelope.error?.code === 'string' && typeof envelope.error.message === 'string') {
             const data = envelope as ErrorEnvelope;
-            return { status: status_code, data, retryAfterSeconds: getRetryAfter(data) };
+            const delay = data.error.retry_after;
+            const retryAfter = typeof delay === 'number' ? String(delay) : undefined;
+            return { status: status_code, data, retryAfterSeconds: getRetryAfter(data, retryAfter) };
           }
         }
       }
@@ -489,9 +494,11 @@ class PlanService {
       this.supportsGeminiPreferences && trimmedNote && request.interpret_with_gemini !== false
         ? true
         : undefined;
-    const send = (stream: boolean) => {
+    const send = (stream: boolean, resume?: string | null) => {
       requestSignal.throwIfAborted();
-      return fetch(this.apiUrl(stream ? '/api/v2/plans/stream' : '/api/v2/plans'), {
+      const path = stream ? '/api/v2/plans/stream' : resume ? '/api/v2/plans/resume' : '/api/v2/plans';
+      const query = resume ? '?resume=' + encodeURIComponent(resume) : '';
+      return fetch(this.apiUrl(path) + query, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -513,16 +520,31 @@ class PlanService {
       const unsupported = res.status === 404 || res.status === 405;
       if (unsupported || res.ok) {
         const contentType = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-        if (!unsupported && contentType === 'text/event-stream' && res.body) {
+        const isStream = !unsupported && contentType === 'text/event-stream';
+        if (isStream && res.body) {
           terminal = await readPlanStream(res.body, requestSignal, progress?.onEvent);
+        } else if (!unsupported && contentType === 'application/json') {
+          const value = await res.json().catch(() => undefined);
+          if (isPlan(value)) terminal = value;
         } else {
           await res.body?.cancel();
         }
         requestSignal.throwIfAborted();
         if (!terminal) {
           progress?.onFallback();
-          // One REST attempt. SCRUM-64 supplies no idempotency key for resumed work.
-          res = await send(false);
+          // A stream worker may still be running. Rejoin it rather than spending quota twice.
+          const resume = isStream ? res.headers.get('X-Request-ID') : null;
+          if (isStream && !resume) {
+            terminal = {
+              status: 409,
+              data: { request_id: 'interrupted-stream', error: {
+                code: 'STREAM_RESULT_UNAVAILABLE', retryable: true, details: null,
+                message: 'Mất kết nối và thiếu mã để nối lại. Vui lòng kiểm tra rồi thử lại.',
+              } },
+            };
+          } else {
+            res = await send(false, resume);
+          }
         }
       }
     } catch (networkErr: any) {

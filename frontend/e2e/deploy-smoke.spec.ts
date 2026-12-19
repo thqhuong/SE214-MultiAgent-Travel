@@ -1,4 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+async function completedPlan(page: Page, origin: string) {
+  const reply = await page.waitForResponse(res => {
+    const api = new URL(res.url());
+    return api.origin === origin && ['/api/v2/plans', '/api/v2/plans/stream'].includes(api.pathname)
+      && res.request().method() === 'POST' && ![404, 405].includes(res.status());
+  }, { timeout: 97_000 });
+  expect(reply.status()).toBe(200);
+  const exportButton = page.getByRole('button', { name: /Xuất hồ sơ hành trình/ });
+  await expect(exportButton).toBeVisible({ timeout: 97_000 });
+  const download = page.waitForEvent('download');
+  await exportButton.click();
+  return JSON.parse(await readFile(await (await download).path(), 'utf8'));
+}
 
 const url = process.env.E2E_SMOKE_URL || process.env.E2E_LIVE_URL || 'http://127.0.0.1:3000';
 const apiOrigin = process.env.E2E_SMOKE_API_ORIGIN;
@@ -34,12 +49,9 @@ test('deployed build can reach API v2 @smoke', async ({ page }) => {
     await minus.click();
     await page.getByLabel(/Tổng ngân sách toàn nhóm/).fill('7000000');
     await page.getByRole('button', { name: /Ẩm thực địa phương/ }).click();
-    const result = page.waitForResponse(reply => reply.url() === origin + '/api/v2/plans'
-      && reply.request().method() === 'POST', { timeout: 97_000 });
+    const result = completedPlan(page, origin);
     await page.locator('button[type=submit]').last().click();
-    const reply = await result;
-    expect(reply.status()).toBe(200);
-    const body = await reply.json();
+    const body = await result;
     expect(body).toMatchObject({ data_mode: 'live', feasibility: 'feasible' });
     expect(body.validation.violations).toEqual([]);
     expect(body.warnings.map((w: { code: string }) => w.code)).not.toContain('MODEL_UNAVAILABLE');
@@ -56,11 +68,8 @@ test('deployed build can reach API v2 @smoke', async ({ page }) => {
     console.log('Live plan usage', usage);
     return;
   }
-  const plan = page.waitForResponse((reply) =>
-    reply.url() === `${origin}/api/v2/plans` && reply.request().method() === 'POST');
+  const plan = completedPlan(page, origin);
   await page.getByRole('button', { name: 'Lập Kế Hoạch Chuyến Đi' }).click();
-  const result = await plan;
-  expect(result.ok()).toBe(true);
-  expect(await result.json()).toMatchObject({ data_mode: 'fixture' });
+  expect(await plan).toMatchObject({ data_mode: 'fixture' });
   await expect(page.getByRole('button', { name: /Xuất hồ sơ hành trình/ })).toBeVisible();
 });

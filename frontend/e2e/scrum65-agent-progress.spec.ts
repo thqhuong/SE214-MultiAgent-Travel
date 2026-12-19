@@ -59,7 +59,7 @@ async function installStream(page: Page) {
             controller.error(signal.reason);
           }, { once: true });
         },
-      }), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } });
+      }), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Request-ID': 'sample' } });
     };
   });
 }
@@ -111,7 +111,10 @@ test('interrupted stream removes progress while REST is pending', async ({ page 
   await installStream(page);
   let release: () => void = () => {};
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route(restUrl, async route => { await pending; await route.fulfill({ json: response }); });
+  await page.route('**/api/v2/plans/resume?resume=sample', async route => {
+    await pending;
+    await route.fulfill({ json: response });
+  });
   await submit(page);
   await send(page, [new TextEncoder().encode(frame('agent_event', steps[0]))]);
   await expect(page.getByText(steps[0].message)).toBeVisible();
@@ -167,11 +170,49 @@ for (const transport of ['HTTP', 'SSE']) {
   });
 }
 
-test('the real local fixture endpoint returns a stream and completes a plan', async ({ page }) => {
+test('a dropped stream without a recovery ID cannot start a duplicate plan', async ({ page }) => {
+  await page.route(streamUrl, route => route.fulfill({
+    headers: { 'content-type': 'text/event-stream' }, body: frame('agent_event', steps[0]),
+  }));
+  let restCalls = 0;
+  await page.route(restUrl, route => { restCalls++; return route.abort(); });
+  await submit(page);
+  await expect(page.getByText(/Mất kết nối và thiếu mã/)).toBeVisible();
+  expect(restCalls).toBe(0);
+});
+
+test('rejoins the original backend worker after a truncated stream', async ({ page }) => {
+  let requests = 0;
+  await page.route(streamUrl, route => route.fulfill({
+    headers: { 'content-type': 'text/event-stream', 'x-request-id': 'fixture-id' },
+    body: frame('agent_event', steps[0]),
+  }));
+  await page.route('**/api/v2/plans**', route => {
+    if (route.request().url().endsWith('/stream')) return route.fallback();
+    requests++;
+    expect(new URL(route.request().url()).pathname).toBe('/api/v2/plans/resume');
+    expect(new URL(route.request().url()).searchParams.get('resume')).toBe('fixture-id');
+    return route.fulfill({ json: response });
+  });
+  await submit(page);
+  await expect(page.getByRole('button', { name: resultButton })).toBeVisible();
+  expect(requests).toBe(1);
+});
+
+test('the real local fixture endpoint returns a stream and completes a plan', async ({ page, request }) => {
   const stream = page.waitForResponse(response => response.url().endsWith('/api/v2/plans/stream'));
   await submit(page);
   const streamResponse = await stream;
   expect(streamResponse.headers()['content-type']).toContain('text/event-stream');
   await expect(page.getByRole('button', { name: resultButton })).toBeVisible();
-  expect(await streamResponse.text()).toContain('event: agent_event');
+  // Chromium may discard the network body once the UI cancels its reader on plan_result.
+  // Verify wire frames separately, only against a confirmed fixture backend.
+  const api = new URL(streamResponse.url());
+  const caps = await request.get(new URL('/api/v2/capabilities', api).href);
+  expect((await caps.json()).data_mode).toBe('fixture');
+  const wire = await request.post(api.href, { data: streamResponse.request().postDataJSON() });
+  const frames = await wire.text();
+  expect(frames).toContain('event: agent_event');
+  expect(frames).toContain('event: plan_result');
+  expect(frames).not.toContain('event: plan_error');
 });

@@ -81,7 +81,8 @@ export const App: React.FC = () => {
       onEvent: event => {
         if (!isCurrent()) return;
         setAgentEvents(events => isCurrent() ? [
-          ...events.filter(previous => previous.stage !== event.stage || previous.step_id !== event.step_id),
+          ...events.filter(previous => previous.stage !== event.stage ||
+            (previous.status !== 'running' && previous.step_id !== event.step_id)),
           event,
         ].slice(-8) : events);
       },
