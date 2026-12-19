@@ -15,6 +15,11 @@ const plans = '**/api/v2/plans';
 const submitLabel = 'Lập Kế Hoạch Chuyến Đi';
 const exportLabel = /Xuất hồ sơ hành trình/;
 
+test.beforeEach(async ({ page }) => {
+  // Sprint 3 exercises REST behavior, including its response/error fixtures.
+  await page.route('**/api/v2/plans/stream', route => route.fulfill({ status: 404 }));
+});
+
 test('invalid API origins are rejected before attempting a request', async ({ page }) => {
   await page.route('**://example.invalid/**', (route) => route.abort());
   await page.goto(new URL("/?view=planner&devtools=1", url).href);
