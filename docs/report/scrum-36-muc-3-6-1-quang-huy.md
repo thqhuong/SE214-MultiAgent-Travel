@@ -4,7 +4,7 @@
 >
 > **Phạm vi** Mục 3.6.1 của báo cáo chung, trước phần bản đồ 2D ở mục 3.6.2.
 >
-> **Đối chiếu** Nhánh `develop` tại `84c5f3c` · [SCRUM-29, PR #23](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/23) · [SCRUM-33, PR #34](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/34) · [SCRUM-62, PR #49](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/49)
+> **Đối chiếu** Ảnh minh họa từ `develop` tại `84c5f3c` · [SCRUM-29, PR #23](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/23) · [SCRUM-33, PR #34](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/34) · [SCRUM-62, PR #49](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/49) · Luồng chờ theo [SCRUM-65, PR #53](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/53)
 
 ---
 
@@ -18,7 +18,7 @@ VietRoute sử dụng React và TypeScript để xây dựng ứng dụng web m�
 | --- | --- |
 | [TripInputForm](../../frontend/src/components/TripInputForm.tsx) và [PlaceInput](../../frontend/src/components/PlaceInput.tsx) | Thu thập điểm đi, điểm đến, số ngày, số người, ngân sách và sở thích. Hỗ trợ chọn địa danh qua `GET /api/v2/places/search`. |
 | [App](../../frontend/src/App.tsx) | Điều phối trạng thái nhập liệu, chờ xử lý, xem kết quả và tính lại. Quản lý yêu cầu đang chạy bằng `AbortController`. |
-| [planService](../../frontend/src/services/planService.ts) | Kiểm tra khả năng phục vụ của máy chủ, gửi `POST /api/v2/plans` và chuyển phản hồi hoặc lỗi về giao diện. |
+| [planService](../../frontend/src/services/planService.ts) | Kiểm tra khả năng phục vụ của máy chủ, nhận tiến trình qua `POST /api/v2/plans/stream` và dùng `POST /api/v2/plans` khi cần dự phòng. |
 | [PlanResultView](../../frontend/src/components/PlanResultView.tsx) | Trình bày lịch theo ngày, dự toán, cảnh báo và nguồn tham khảo. Người dùng có thể chuyển giữa danh sách và bản đồ hoặc xuất hồ sơ JSON. |
 
 Khi địa danh còn mơ hồ, hệ thống cho người dùng chọn lại trước khi tiếp tục. Khi đã có lịch, người dùng có thể sửa tiêu chí trong bảng chỉnh sửa. Nếu lần tính lại thất bại, giao diện giữ lịch trước đó và thông báo lỗi để người dùng biết kết quả đang xem vẫn ứng với yêu cầu cũ.
@@ -32,7 +32,7 @@ Một lịch trình có thể đủ các điểm tham quan nhưng vượt ngân 
 | `status` | `complete` đầy đủ, `partial` thiếu một phần, `no_data` chưa có dữ liệu | Cho biết người dùng có thể xem được bao nhiêu thông tin. |
 | `feasibility` | `feasible` khả thi, `infeasible` không khả thi, `unverified` chưa xác minh | Cho biết mức độ đáp ứng các ràng buộc theo kết quả kiểm định. |
 
-Giao diện trình bày các phát hiện trong `validation_findings` cùng kết quả. Chẳng hạn, nếu riêng các khoản đã biết đã vượt ngân sách, người dùng có thể giảm số ngày hoặc điều chỉnh ngân sách. Nếu còn thiếu giá, giao diện phân biệt số tiền tạm tính với dự toán toàn chuyến. Nhãn nguồn dữ liệu giúp người dùng nhận biết kết quả mẫu (`fixture`) và kết quả sử dụng dịch vụ trực tiếp (`live`). Ngay cả ở chế độ trực tiếp, một khoản giá vẫn có thể chỉ là ước tính.
+Giao diện đọc các vi phạm từ `validation.violations` và những điều chưa thể kiểm chứng từ `validation.unknowns`. Nếu riêng các khoản đã biết đã vượt ngân sách, người dùng có thể giảm số ngày hoặc điều chỉnh ngân sách. Nếu còn thiếu giá, giao diện phân biệt số tiền tạm tính với dự toán toàn chuyến. Nhãn nguồn dữ liệu giúp người dùng nhận biết kết quả mẫu (`fixture`) và kết quả sử dụng dịch vụ trực tiếp (`live`). Ngay cả ở chế độ trực tiếp, một khoản giá vẫn có thể chỉ là ước tính.
 
 ### c. Từ giá từng điểm đến dự toán toàn nhóm
 

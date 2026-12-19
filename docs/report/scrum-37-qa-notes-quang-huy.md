@@ -2,7 +2,7 @@
 
 > **Thành viên** Phạm Viết Quang Huy (24520692 · @phamhuy273 · owner-quang-huy)
 >
-> **Phạm vi** Frontend VietRoute · [Báo cáo mục 3.6.1](scrum-36-muc-3-6-1-quang-huy.md) · `develop` tại `84c5f3c`
+> **Phạm vi** Frontend VietRoute · [Báo cáo mục 3.6.1](scrum-36-muc-3-6-1-quang-huy.md) · Luồng lập lịch sau khi tích hợp [SCRUM-65](https://github.com/thqhuong/SE214-MultiAgent-Travel/pull/53)
 >
 > **Mã nguồn đối chiếu** [App](../../frontend/src/App.tsx) · [planService](../../frontend/src/services/planService.ts) · [PlanResultView](../../frontend/src/components/PlanResultView.tsx) · [Kiểu dữ liệu](../../frontend/src/types/plan.ts)
 
@@ -18,9 +18,9 @@ Em phụ trách phần hiển thị kết quả chuyến đi. Em trình bày l�
 
 ### Q2. Từ lúc bấm lập kế hoạch đến khi hiện kết quả, dữ liệu đi qua đâu?
 
-Biểu mẫu thu thập tiêu chí, sau đó `App` gọi `planService.generatePlan` để gửi yêu cầu đến `POST /api/v2/plans`. Backend lập lịch, tính tiền và kiểm định. Khi có phản hồi, React cập nhật giao diện và `PlanResultView` trình bày từng ngày cùng dự toán. Nếu địa danh mơ hồ, người dùng có thể chọn lại địa điểm rồi gửi lại yêu cầu.
+Sau khi người dùng gửi biểu mẫu, `App` gọi `planService.generatePlan`. Giao diện nhận tiến trình thực qua `POST /api/v2/plans/stream`, hoặc dùng `POST /api/v2/plans` khi máy chủ chưa hỗ trợ SSE. Nếu luồng bị ngắt, mã yêu cầu giúp lấy lại kết quả của lần chạy đang có. Backend lập lịch, tính tiền và kiểm định. Khi có kết quả, `PlanResultView` trình bày từng ngày cùng dự toán. Nếu địa danh mơ hồ, người dùng có thể chọn lại địa điểm rồi gửi lại yêu cầu.
 
-**Nếu hỏi về SSE**, ở phiên bản em đang trình bày, Backend đã có endpoint `/plans/stream`. Luồng lập lịch trong `planService` vẫn dùng `/plans`, nên em chưa coi hoạt ảnh chờ là bằng chứng về tiến độ trực tiếp của từng Agent.
+**Nếu hỏi về SSE**, em mở Network để chỉ ra các sự kiện `agent_event` từ máy chủ. Khi chưa có sự kiện, giao diện chỉ báo đang chờ. Sự kiện `plan_result` mang lịch hoàn chỉnh, còn `plan_error` báo lỗi của lượt chạy.
 
 ### Q3. Vì sao nhóm tách phần gọi API khỏi component?
 
@@ -66,7 +66,7 @@ Em kiểm tra ở chiều rộng 375 px và 1440 px, chuyển giữa danh sách 
 
 ### Q13. Nếu Cloudflare Pages mở được giao diện nhưng không tạo được lịch thì em kiểm tra gì?
 
-Em mở Network trong DevTools, kiểm tra URL và phản hồi của `/api/v2/capabilities` trước, sau đó kiểm tra `/api/v2/plans`. Nếu đường dẫn bị lặp `/api/v2`, em kiểm tra `VITE_API_BASE_URL`. Nếu trình duyệt báo CORS, em đối chiếu origin của Pages với danh sách Backend cho phép. Nếu máy chủ trả 422, em xem lỗi dữ liệu đầu vào.
+Em mở Network trong DevTools, kiểm tra URL và phản hồi của `/api/v2/capabilities` trước, sau đó kiểm tra các sự kiện trên `/api/v2/plans/stream` và phản hồi dự phòng của `/api/v2/plans` nếu có. Nếu đường dẫn bị lặp `/api/v2`, em kiểm tra `VITE_API_BASE_URL`. Nếu trình duyệt báo CORS, em đối chiếu origin của Pages với danh sách Backend cho phép. Nếu máy chủ trả 422, em xem lỗi dữ liệu đầu vào.
 
 **Phân công triển khai.** Em chuẩn bị cấu hình SPA và xử lý trạng thái phía giao diện. Quốc Hướng điều phối triển khai Render, Pages và CORS theo SCRUM-34. Khóa Gemini và ORS chỉ đặt ở Backend.
 
