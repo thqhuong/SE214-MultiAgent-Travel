@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -177,7 +179,68 @@ def test_stream_emits_plan_error_for_api_error_without_stacktrace():
     assert err["error"]["code"] == "PROVIDER_UNAVAILABLE"
     assert err["error"]["retryable"] is True
     assert err["request_id"] == response.headers["X-Request-ID"]
+    replay = client.post("/api/v2/plans/resume", params={"resume": err["request_id"]}, json=_plan_body())
+    assert replay.status_code == 503
+    assert replay.json()["error"]["code"] == err["error"]["code"]
+    assert replay.headers["Retry-After"] == "10"
     assert app.state.admission.active_count == 0
+
+
+def test_rest_resume_joins_the_same_worker_and_rejects_mismatched_or_expired_inputs():
+    started, release = threading.Event(), threading.Event()
+    executions = []
+
+    class SlowBuilder:
+        def plan(self, request, *, request_id: str, on_event=None):
+            executions.append(request_id)
+            started.set()
+            assert release.wait(timeout=5)
+            return CoordinatorPlanServiceV2(FixtureCatalog()).plan(request, request_id=request_id)
+
+    app = create_app(
+        settings=Settings(environment="test", data_mode="fixture"),
+        plan_builder_v2=SlowBuilder(),
+        admission_v2=PlanAdmissionController(max_concurrent_plans=1),
+    )
+    with TestClient(app) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        stream = pool.submit(client.post, "/api/v2/plans/stream", json=_plan_body())
+        assert started.wait(timeout=5)
+        params = {"resume": executions[0]}
+        try:
+            mismatch = client.post("/api/v2/plans/resume", params=params, json=_plan_body(travelers=9))
+            assert mismatch.status_code == 409
+            retry = pool.submit(client.post, "/api/v2/plans/resume", params=params, json=_plan_body())
+            assert app.state.stream_results[executions[0]].resumed.wait(timeout=3)
+            assert not retry.done()
+        finally:
+            release.set()
+        result = stream.result(timeout=5)
+        resumed = retry.result(timeout=5)
+        assert resumed.status_code == 200
+        assert resumed.json() == _parse_sse(result.text)[-1][1]
+        assert client.post("/api/v2/plans/resume", params=params, json=_plan_body()).json() == resumed.json()
+        missing = client.post("/api/v2/plans/resume?resume=unknown", json=_plan_body())
+        assert missing.status_code == 409
+        assert len(executions) == 1
+        assert app.state.admission.active_count == 0
+
+
+def test_detached_stream_pauses_before_another_provider_call_and_stays_cancelled():
+    import pytest
+
+    from app.api.v2 import _StreamRun
+    from app.core.errors import ApiError
+
+    run = _StreamRun(PlanRequestV2.model_validate(_plan_body()))
+    run.charge_http("search")
+    run.detached.set()
+    with pytest.raises(ApiError, match="đã dừng"):
+        run.charge_http("model")
+    run.resumed.set()
+    with pytest.raises(ApiError, match="đã dừng"):
+        run.charge_http("route")
+    assert run.external_http_calls == 1
+    assert run.model_calls == 0
 
 
 def test_stream_emits_safe_plan_error_for_unexpected_exception():

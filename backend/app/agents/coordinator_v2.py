@@ -1019,6 +1019,8 @@ class CoordinatorPlanServiceV2:
             and (attempt == 0 or evaluated.outcome.report.feasibility == "feasible")
         ):
             evaluated = improve_live(request, bundle, evaluated, evaluate, ledger)
+            scheduled = evaluated.schedule_result.scheduled_pois
+            meal_count = sum(p.dining == "meal" for p in scheduled)
             self._emit_event(
                 state,
                 stage="improve",
@@ -1026,12 +1028,12 @@ class CoordinatorPlanServiceV2:
                 to_agent="PlanningAgent",
                 status="done",
                 message=(
-                    f"Đã tối ưu lịch trình thực tế ({len(evaluated.schedule_result.scheduled_pois)} "
-                    "điểm, bổ sung quán ăn/dừng chân phù hợp)."
+                    f"Đã rà soát {len(scheduled)} điểm dừng, trong đó có {meal_count} bữa ăn."
                 ),
                 metrics={
                     "attempt": attempt + 1,
-                    "scheduled_poi_count": len(evaluated.schedule_result.scheduled_pois),
+                    "scheduled_poi_count": len(scheduled),
+                    "meal_count": meal_count,
                 },
             )
         schedule_res = evaluated.schedule_result

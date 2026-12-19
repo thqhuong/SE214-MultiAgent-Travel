@@ -14,6 +14,10 @@ ID chỉ có nghĩa trong một response/context; không dùng để tìm sessio
 | `GET /api/v2/capabilities` | 200 các mode/capability đã xác minh, giới hạn request, timezone; không lộ dashboard/key. Capability thiếu chưa được gọi supported. |
 | `GET /api/v2/places/search?q=...&limit=5` | 200 `{data_mode,places,sources}`; q trim 2–120 ký tự, limit 1–10; places có ResolvedPlace. |
 | `POST /api/v2/plans` | 200 PlanResponse kể cả nghiệp vụ infeasible/no_data; lỗi transport/input theo envelope mục 7. |
+| `POST /api/v2/plans/stream` | Cùng đầu vào và giới hạn của một lượt lập lịch. Luồng SSE gửi `agent_event`, kết thúc bằng `plan_result` hoặc `plan_error`. Khi máy chủ chưa hỗ trợ (404/405), giao diện có thể dùng `POST /api/v2/plans`. |
+| `POST /api/v2/plans/resume?resume=…` | Nối lại đúng lượt SSE bị ngắt bằng giá trị `X-Request-ID` của luồng và cùng nội dung yêu cầu. Trả kết quả hoặc lỗi của lượt gốc. Không tạo lượt gọi nhà cung cấp mới. |
+
+Khi mất kết nối SSE, backend tạm dừng trước lần gọi dịch vụ tiếp theo và chờ tối đa 2 giây để nối lại. Nút Hủy dừng đọc luồng và không gửi yêu cầu nối lại. Lời gọi dịch vụ đã gửi có thể hoàn tất. Kết quả cuối chỉ được giữ trong bộ nhớ của cùng một tiến trình tối đa 30 giây, tối đa 16 lượt gồm cả các lượt đang chạy. Mã chỉ có hiệu lực cho lần gửi đó. Nếu sai nội dung, hết hạn, đổi tiến trình hoặc đã hủy, backend trả 409 và giao diện để người dùng quyết định có gửi lượt mới hay không.
 
 Place search không thay resolve/kiểm Việt Nam khi POST; ambiguous yêu cầu người dùng làm rõ. Public demo dùng live; fixture/snapshot chỉ dùng môi trường test/local/benchmark có nhãn rõ. Không tự tráo fixture khi provider lỗi.
 
