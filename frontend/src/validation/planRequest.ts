@@ -100,6 +100,13 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
   if (constraints) {
     const start = constraints.day_start;
     const end = constraints.day_end;
+    const departure = constraints.intercity_departure_time?.trim();
+
+    if (departure && !TIME_REGEX.test(departure)) {
+      errors.intercity_departure_time = 'Giờ xuất phát liên tỉnh phải theo định dạng HH:mm.';
+    } else if (departure && TIME_REGEX.test(end) && departure >= end) {
+      errors.intercity_departure_time = 'Giờ xuất phát liên tỉnh phải trước giờ kết thúc trong ngày.';
+    }
 
     if (!TIME_REGEX.test(start) || !TIME_REGEX.test(end)) {
       errors.day_window = 'Giờ phải có định dạng HH:mm từ 00:00 đến 23:59.';

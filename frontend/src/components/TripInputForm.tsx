@@ -30,6 +30,8 @@ interface TripInputFormProps {
   showLivePriceHint?: boolean;
 }
 
+const DEFAULT_INTERCITY_DEPARTURE = '06:00';
+
 export const TripInputForm: React.FC<TripInputFormProps> = ({
   initialValues,
   onSubmit,
@@ -52,6 +54,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [originProvince, setOriginProvince] = useState((initialValues ?? defaults).origin?.province ?? '');
   const [destination, setDestination] = useState(initialValues?.destination?.query || defaults.destination.query);
   const [destProvince, setDestProvince] = useState((initialValues ?? defaults).destination?.province ?? '');
+  // A typed place is valid even before the user picks an autocomplete option.
+  const normalizePlace = (value: string) => value.trim().normalize('NFC').toLocaleLowerCase('vi');
+  const isCrossProvince = Boolean(origin.trim() && destination.trim()) && (
+    originProvince.trim() && destProvince.trim()
+      ? normalizePlace(originProvince) !== normalizePlace(destProvince)
+      : normalizePlace(origin) !== normalizePlace(destination)
+  );
   const [pace, setPace] = useState(initialValues?.pace ?? 'balanced');
   const [tripType, setTripType] = useState<TripType>(initialValues?.trip_type || defaults.trip_type);
   const [days, setDays] = useState<number>(initialValues?.days || defaults.days);
@@ -87,6 +96,10 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [dayStart, setDayStart] = useState<string>(initialValues?.constraints?.day_start || defaults.constraints.day_start);
   const [dayEnd, setDayEnd] = useState<string>(initialValues?.constraints?.day_end || defaults.constraints.day_end);
+  const [intercityDeparture, setIntercityDeparture] = useState(() => {
+    const saved = initialValues?.constraints?.intercity_departure_time;
+    return saved === undefined && variant === 'page' ? DEFAULT_INTERCITY_DEPARTURE : saved ?? '';
+  });
   const [maxDailyTravel, setMaxDailyTravel] = useState<number>(
     initialValues?.constraints?.max_daily_travel_minutes || defaults.constraints.max_daily_travel_minutes
   );
@@ -134,6 +147,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     const constraints: TripConstraints = {
       day_start: dayStart,
       day_end: dayEnd,
+      intercity_departure_time: isCrossProvince ? intercityDeparture.trim() || null : null,
       max_daily_travel_minutes: maxDailyTravel,
       transfer_buffer_minutes: transferBuffer,
       min_break_minutes_per_day: minBreak,
@@ -230,6 +244,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     setStartDate(p.start_date || '');
     setDayStart(p.constraints.day_start);
     setDayEnd(p.constraints.day_end);
+    setIntercityDeparture(p.constraints.intercity_departure_time === undefined
+      ? DEFAULT_INTERCITY_DEPARTURE
+      : p.constraints.intercity_departure_time ?? '');
     setMaxDailyTravel(p.constraints.max_daily_travel_minutes);
     setTransferBuffer(p.constraints.transfer_buffer_minutes);
     setMinBreak(p.constraints.min_break_minutes_per_day);
@@ -496,6 +513,26 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             )}
           </div>
 
+          {isCrossProvince && (
+            <div className="form-field" style={{ gridColumn: variant === 'drawer' ? 'span 12' : 'span 6' }}>
+              <label htmlFor={prefix + '-intercityDeparture'} className="form-label">
+                Giờ xuất phát liên tỉnh (Ngày 1)
+              </label>
+              <input id={prefix + '-intercityDeparture'} type="text" placeholder="HH:mm"
+                className={`form-input ${mergedErrors.intercity_departure_time ? 'has-error' : ''}`}
+                aria-invalid={!!mergedErrors.intercity_departure_time}
+                aria-describedby={prefix + '-departureHint' + (mergedErrors.intercity_departure_time ? ' ' + prefix + '-departureError' : '')}
+                value={intercityDeparture} onChange={(e) => setIntercityDeparture(e.target.value)}
+              />
+              <small id={prefix + '-departureHint'}>Thường sớm hơn các ngày tham quan</small>
+              {mergedErrors.intercity_departure_time && (
+                <span id={prefix + '-departureError'} role="alert" className="form-error-msg">
+                  {mergedErrors.intercity_departure_time}
+                </span>
+              )}
+            </div>
+          )}
+
           {planService.supportsPace && showLivePriceHint && (
             <fieldset className="pace-field">
               <legend className="form-label">Nhịp độ chuyến đi</legend>
@@ -635,7 +672,9 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
             >
               {/* Day Window */}
               <div style={{ gridColumn: 'span 6' }}>
-                <label htmlFor={prefix + '-dayStart'} className="form-label" style={{ fontSize: '0.8125rem' }}>Giờ bắt đầu ngày (HH:mm)</label>
+                <label htmlFor={prefix + '-dayStart'} className="form-label" style={{ fontSize: '0.8125rem' }}>
+                  {isCrossProvince ? 'Giờ bắt đầu tham quan (Ngày 2+)' : 'Giờ bắt đầu mỗi ngày'}
+                </label>
                 <input id={prefix + '-dayStart'} aria-invalid={!!mergedErrors.day_window}
                   type="time"
                   className="form-input"

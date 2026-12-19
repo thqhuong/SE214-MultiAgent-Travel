@@ -30,6 +30,7 @@ export interface PreferenceInput<T extends string> {
 export interface TripConstraints {
   day_start: string; // "HH:mm", e.g. "08:00"
   day_end: string;   // "HH:mm", e.g. "18:00"
+  intercity_departure_time?: string | null;
   max_daily_travel_minutes: number; // 30 - 720
   transfer_buffer_minutes: number;  // 0 - 60
   min_break_minutes_per_day: number;// 0 - 180
@@ -119,6 +120,9 @@ export interface Stop {
   departure_time: string | null; // "HH:mm"
   visit_minutes: number;
   visit_minutes_range: MoneyRange | null;
+  estimated_cost_per_person_vnd?: MoneyRange | null;
+  estimated_cost_group_vnd?: MoneyRange | null;
+  cost_note?: string | null;
   opening_hours: string | null;
   source_ids: string[];
   assumption_ids: string[];
