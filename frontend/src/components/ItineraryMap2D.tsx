@@ -515,11 +515,11 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
       L.polyline(mapLeg.path.points, {
         className: mapLeg.path.routed ? 'ors-route' : 'simulated-leg',
-        color: mapLeg.scope === 'intercity' ? '#1E3A8A' : '#1D4ED8',
+        color: mapLeg.scope === 'intercity' ? '#064d42' : '#007967',
         weight: isActive ? 4.5 : 3,
         opacity: isActive ? 0.95 : isPassed ? 0.55 : 0.48,
         dashArray: mapLeg.path.routed ? undefined : '6 5',
-      }).addTo(routeGroup);
+      }).on('click', () => onSelect({ kind: 'leg', id: mapLeg.leg.leg_id })).addTo(routeGroup);
 
       const { point, bearing } = positionOnPath(mapLeg.path, 0.5);
       const arrowDeg = Math.round(bearing);
@@ -666,16 +666,17 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       data-zoom={String(mapZoom)}
       data-routed-legs={routedCount}
     >
-      <header className="map2d-head">
+      <header className={devTools ? 'map2d-head map2d-head--tools' : 'map2d-head'}>
         <h2 className="map2d-head__title">
           <MapPin size={16} style={{ color: 'var(--primary)' }} aria-hidden="true" />
-          Bản đồ lộ trình · Ngày {dayTimeline.dayNumber}
+          <span>Bản đồ<span className="map2d-title-detail"> lộ trình</span> · Ngày&nbsp;{dayTimeline.dayNumber}</span>
         </h2>
         <div className="map2d-head__actions">
           <div className="map2d-basemap-switch" role="group" aria-label="Kiểu nền bản đồ">
             <button
               type="button"
               className={`map2d-basemap-btn ${basemapStyle === 'streets' ? 'is-active' : ''}`}
+              aria-pressed={basemapStyle === 'streets'}
               onClick={() => setBasemapStyle('streets')}
             >
               Đường phố
@@ -683,6 +684,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
             <button
               type="button"
               className={`map2d-basemap-btn ${basemapStyle === 'satellite' ? 'is-active' : ''}`}
+              aria-pressed={basemapStyle === 'satellite'}
               onClick={() => setBasemapStyle('satellite')}
             >
               Vệ tinh
@@ -864,7 +866,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
 
       <footer className="map2d-legend" aria-label="Chú giải bản đồ">
         <span className="map2d-legend__item">
-          <span className="map2d-legend__dot" style={{ background: '#1d4ed8' }} />
+          <span className="map2d-legend__dot" style={{ background: '#007967' }} />
           Tham quan (1, 2...)
         </span>
         <span className="map2d-legend__item">
@@ -872,7 +874,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
           Ăn uống / Nghỉ
         </span>
         <span className="map2d-legend__item">
-          <span className="map2d-legend__dot" style={{ background: '#15803d' }} />
+          <span className="map2d-legend__dot" style={{ background: '#47618a' }} />
           Lưu trú
         </span>
         {dayTimeline.stops.some(s => s.stop.purpose === 'evening') && <span className="map2d-legend__item">

@@ -17,7 +17,7 @@ export function activityLabel(stop: Stop) {
   return 'Tham quan';
 }
 
-function duration(minutes: number | null) {
+export function formatDuration(minutes: number | null) {
   if (minutes == null) return 'Chưa rõ';
   if (minutes < 60) return minutes + ' phút';
   const rest = minutes % 60;
@@ -36,9 +36,9 @@ export function dayTotals(day: ItineraryDay) {
     else if (stop.kind === 'poi') visits += stop.visit_minutes;
   }
   return [
-    { key: 'travel', label: 'Di chuyển', value: duration(travel) },
-    { key: 'visits', label: 'Tham quan', value: duration(visits) },
-    { key: 'food', label: 'Ăn uống', value: duration(food) },
-    { key: 'rest', label: 'Nghỉ', value: duration(rest) },
+    { key: 'travel', label: 'Di chuyển', value: formatDuration(travel) },
+    { key: 'visits', label: 'Tham quan', value: formatDuration(visits) },
+    { key: 'food', label: 'Ăn uống', value: formatDuration(food) },
+    { key: 'rest', label: 'Nghỉ', value: formatDuration(rest) },
   ] as const;
 }

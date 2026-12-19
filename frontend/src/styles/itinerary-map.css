@@ -1,6 +1,6 @@
 /* ==========================================================================
    VietRoute — Bản đồ 2D Trực quan & Đồng hồ Hành trình (SCRUM-49)
-   Đồng bộ bảng màu giấy bản đồ sáng (#F4F7FB / #FCFDFF / #1D4ED8)
+   Light map controls, route and activity markers.
    ========================================================================== */
 
 .map2d-card {
@@ -144,7 +144,7 @@
   width: 100%;
   flex: 1;
   min-height: 440px;
-  background: #eaf0f8;
+  background: #eaf3ef;
   overflow: hidden;
 }
 
@@ -155,11 +155,11 @@
 }
 
 .map2d-viewport.map2d-viewport--schematic {
-  background-color: #eef3fa;
+  background-color: #f2f7f4;
   background-image:
-    linear-gradient(to right, rgba(29, 78, 216, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(29, 78, 216, 0.08) 1px, transparent 1px),
-    radial-gradient(circle at 20% 20%, rgba(29, 78, 216, 0.06), transparent 60%);
+    linear-gradient(to right, rgba(9, 107, 85, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(9, 107, 85, 0.08) 1px, transparent 1px),
+    radial-gradient(circle at 20% 20%, rgba(9, 107, 85, 0.06), transparent 60%);
   background-size: 28px 28px, 28px 28px, 100% 100%;
 }
 
@@ -169,7 +169,7 @@
 
 .map2d-viewport .leaflet-control-attribution {
   font-size: 10px;
-  background: rgba(252, 253, 255, 0.82);
+  background: rgba(255, 255, 255, 0.82);
   padding: 1px 6px;
   border-radius: 6px 0 0 0;
   margin: 0;
@@ -200,7 +200,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 11px 10px;
-  background: rgba(252, 253, 255, 0.93);
+  background: rgba(255, 255, 255, 0.93);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(22, 27, 36, 0.12);
@@ -227,8 +227,8 @@
 }
 
 .map2d-phase-badge--moving {
-  background: #dbeafe;
-  color: #1e40af;
+  background: #ddf3e8;
+  color: #075b49;
 }
 
 .map2d-phase-badge--at_stop_hold {
@@ -242,7 +242,7 @@
   right: 0;
   bottom: 0;
   height: 3px;
-  background: rgba(29, 78, 216, 0.12);
+  background: rgba(9, 107, 85, 0.12);
 }
 
 .map2d-hud-progress__fill {
@@ -326,7 +326,7 @@
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  background: rgba(252, 253, 255, 0.94);
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(22, 27, 36, 0.12);
@@ -436,11 +436,11 @@
   width: 16px;
   height: 0;
   display: inline-block;
-  border-top: 2px solid #1d4ed8;
+  border-top: 2px solid #007967;
 }
 
 .map2d-legend__line--dashed {
-  border-top: 2px dashed #1e3a8a;
+  border-top: 2px dashed #064d42;
 }
 
 /* Marker tùy biến Leaflet */
@@ -461,7 +461,7 @@
   font-size: 12px;
   font-weight: 700;
   color: #ffffff;
-  background: #1d4ed8;
+  background: #007967;
   border: 2.5px solid #ffffff;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
   transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
@@ -471,7 +471,7 @@
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  background: #1e3a8a;
+  background: #064d42;
 }
 
 .map2d-pin--break {
@@ -483,19 +483,19 @@
 .map2d-pin--stay {
   width: 26px;
   height: 26px;
-  background: #15803d;
+  background: #47618a;
 }
 
 .map2d-pin--active {
   transform: scale(1.18);
-  box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.26), 0 4px 12px rgba(15, 23, 42, 0.34);
+  box-shadow: 0 0 0 4px rgba(9, 107, 85, 0.26), 0 4px 12px rgba(15, 23, 42, 0.34);
 }
 
 .map2d-pin__pulse {
   position: absolute;
   inset: -6px;
   border-radius: 9999px;
-  border: 2px solid rgba(29, 78, 216, 0.65);
+  border: 2px solid rgba(9, 107, 85, 0.65);
   animation: map2dPulse 1.5s ease-out infinite;
   pointer-events: none;
 }
@@ -516,8 +516,8 @@
   height: 18px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.92);
-  border: 1.5px solid #1d4ed8;
-  color: #1d4ed8;
+  border: 1.5px solid #007967;
+  color: #007967;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -526,7 +526,7 @@
 }
 
 .map2d-dir-arrow--active {
-  background: #1d4ed8;
+  background: #007967;
   color: #ffffff;
 }
 
@@ -535,9 +535,9 @@
   height: 30px;
   border-radius: 9999px;
   background: #ffffff;
-  color: #1d4ed8;
-  border: 2px solid #1d4ed8;
-  box-shadow: 0 3px 10px rgba(29, 78, 216, 0.35);
+  color: #007967;
+  border: 2px solid #007967;
+  box-shadow: 0 3px 10px rgba(9, 107, 85, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -569,7 +569,7 @@
 /* Highlight ngược trên Timeline bên trái */
 .tl-item.is-map-highlighted .tl-card {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14), var(--shadow-sm);
+  box-shadow: 0 0 0 3px rgba(9, 107, 85, 0.14), var(--shadow-sm);
 }
 
 .tl-move.is-map-highlighted .tl-move__body {

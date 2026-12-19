@@ -1,7 +1,7 @@
 import { VietRouteMark } from './Icons';
 import React from 'react';
 import { BackendConnection, MockScenario } from '../services/planService';
-import { ArrowRight, Loader2, Menu, RefreshCw, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Loader2, Menu, RefreshCw, X } from 'lucide-react';
 
 export interface BackendStatus extends BackendConnection {
   isChecking: boolean;
@@ -35,8 +35,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <a href="#content" className="skip">Đến nội dung chính</a>
-      <header className="mast" onKeyDown={e => {
+      <header className={home ? 'mast mast--home' : 'mast'} onKeyDown={e => {
         if (e.key === 'Escape' && open) { setOpen(false); toggle.current?.focus(); }
+      }} onBlur={e => {
+        if (open && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}>
         <div className="wrap">
           <button className="wordmark" onClick={() => { setOpen(false); onHome(); }} aria-label="VietRoute, trang chủ">
@@ -47,7 +49,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-controls="links" onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
             <nav id="links" className={open ? 'opened' : ''} onClick={() => setOpen(false)}>
               <a href="#sample">Lịch trình mẫu</a>
-              <a href="#guide">Cách sử dụng</a>
+              <a href="#guide">Cách hoạt động</a>
               <a href="#faq">Hỏi đáp</a>
             </nav>
           </>}
@@ -58,7 +60,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               : backendStatus.dataMode === 'fixture' ? 'Dữ liệu mẫu' : 'Dữ liệu trực tiếp'}
             <button onClick={onRefreshBackendStatus} aria-label="Kiểm tra lại kết nối" disabled={backendStatus.isChecking}><RefreshCw size={15}/></button>
           </div>}
-          <button className="action" onClick={start}>{home ? 'Lên lịch trình' : 'Nhập lại'} <ArrowRight size={17}/></button>
+          <button className="action" onClick={start}>
+            {home ? <>Lên lịch trình <ArrowUpRight size={17}/></> : <>Nhập lại <ArrowRight size={17}/></>}
+          </button>
         </div>
       </header>
       {!home && devTools && <div className="qa-controls">

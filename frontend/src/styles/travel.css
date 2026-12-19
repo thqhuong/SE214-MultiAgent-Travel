@@ -1,16 +1,43 @@
+:root {
+  --forest: #063d32;
+  --jade: #006e57;
+  --mist: #f6f9f6;
+  --muted: #4e635c;
+  --rule: #dfe7e1;
+  --travel-shadow: 0 4px 10px #0b423404, 0 14px 44px -14px #103e3114;
+  --travel-radius: 20px;
+}
+.main-content, .trip-dialog { --primary: var(--jade); --primary-hover: #005644; }
+.main-content :is(.form-title, .route-header h1) em {
+  color: var(--jade);
+  font-family: var(--font-serif);
+  font-size: 1.12em;
+  font-weight: 425;
+  letter-spacing: -.038em;
+}
+body:has(.trip-form--page, .plan-result) { background: #f8faf8; }
+.mast:not(.mast--home) .wordmark { font-weight: 750; letter-spacing: -.045em; gap: 9px; }
+.mast:not(.mast--home) .action { background: var(--jade); border-radius: 10px; font-weight: 650; }
+.mast:not(.mast--home) .action:hover { background: #005644; }
+.mast .connection { color: var(--muted); font-size: 13px; font-weight: 550; }
+.mast .connection button:hover { color: var(--jade); }
+@media (max-width: 1024px) {
+  .mast:not(.mast--home) { position: relative; }
+}
+
 /* Navigation and shared controls */
 main:focus { outline: none; }
 .skip { position: fixed; top: -100px; z-index: 3000; background: white; padding: 12px; }
 .skip:focus { top: 8px; }
 .wrap { width: min(1200px, 90%); margin-inline: auto; }
 .mast { position: sticky; top: 0; background: white; z-index: 100; border-bottom: 1px solid var(--line); }
-.mast .wrap, .mast nav, .mast button, .connection, .action, .qa-controls, .end {
+.mast .wrap, .mast nav, .mast button, .connection, .action, .qa-controls {
   display: flex; align-items: center; gap: 12px;
 }
 .mast .wrap { height: 64px; justify-content: space-between; }
 .mast nav { gap: 36px; }
-.mast nav a, .end a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--ink-2); padding-block: 12px; }
-.mast nav a:hover, .end a:hover { color: var(--primary); }
+.mast nav a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--ink-2); padding-block: 12px; }
+.mast nav a:hover { color: var(--primary); }
 .wordmark, .connection button, .mast .menu-toggle { background: transparent; border: none; min-height: 44px; }
 .wordmark { font-weight: 700; font-size: 22px; letter-spacing: -.7px; }
 .mast .menu-toggle { display: none; }
@@ -23,73 +50,11 @@ main:focus { outline: none; }
 .qa-controls { justify-content: center; flex-wrap: wrap; padding: 8px; background: white; }
 .qa-controls select { max-width: min(80vw, 340px); }
 
-/* The example and planner use the same route, time and budget hierarchy. */
-.home { background: white; }
-.scenic { position: relative; isolation: isolate; margin: 16px; border-radius: 20px; overflow: hidden; background: #123b30; color: white; }
-.landscape, .scenic::before { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 45% 64%; z-index: -2; }
-.scenic::before { content: ""; z-index: -1; background: linear-gradient(106deg, #03241ee0 1%, #092b23a8 32%, #09251c14 68%); }
-.cover { display: grid; grid-template-columns: 1fr minmax(364px, 400px); column-gap: 44px;
-  align-items: center; min-height: clamp(604px, 76vh, 784px); padding: 56px 0; position: relative; }
-.invitation { align-self: start; padding-top: clamp(24px, 5vh, 68px); }
-.home h1, .home h2 { font-weight: 600; line-height: 1.16; letter-spacing: -.045em; color: inherit; margin: 0; }
-.home h1 { font-size: clamp(52px, 5.6vw, 84px); }
-.home em { font-family: var(--font-serif); font-style: italic; font-weight: 450; letter-spacing: -.03em; }
-.invitation p { font-size: 18px; line-height: 1.65; margin: 20px 0 28px; max-width: 460px; text-wrap: pretty; }
-.invitation .action { background: white; color: var(--ink); min-height: 52px; }
-.invitation .action:hover { background: var(--primary-soft); }
-.invitation .action:focus-visible { outline-color: white; }
-.place { position: absolute; bottom: 32px; left: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; text-shadow: 0 1px 4px #000; }
-.sample { background: white; border-radius: 16px; padding: 28px; color: var(--ink); }
-.sample-kicker, .cap { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--ink-muted); }
-.sample-kicker span { display: flex; gap: 8px; align-items: center; }
-.sample-route { position: relative; display: block; margin: 4px 0 12px; }
-.sample-route select { width: 100%; min-height: 48px; font-size: clamp(21px, 1.9vw, 26px); font-weight: 600; appearance: none;
-  border: none; background: transparent; padding-right: 26px; cursor: pointer; letter-spacing: -.03em; }
-.sample-route option { font-size: 16px; }
-.sample-route svg { position: absolute; right: 0; top: 14px; pointer-events: none; }
-.sample-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
-.sample-tabs button { flex: 1; min-width: 0; background: none; border: none; padding: 0; height: 44px; color: var(--ink-muted); font-size: 14px; font-weight: 600; }
-.sample-tabs [aria-pressed=true] { color: var(--primary); box-shadow: inset 0 -3px var(--primary); }
-.sample-stops { margin: 24px 0; padding: 0; font-size: 14px; list-style: none; font-weight: 500; }
-.sample-stops li { display: grid; grid-template-columns: 60px 1fr; line-height: 1.55; }
-.sample-stops time { color: var(--primary); font-weight: 600; }
-.sample-stops span { position: relative; padding-left: 20px; }
-.sample-stops span::before { content:''; position: absolute; left: -4px; top: 7px; width: 8px; height: 8px; background: var(--primary); border-radius: 50%; }
-.sample-stops li:not(:last-child) span { padding-bottom: 20px; }
-.sample-stops li:not(:last-child) span::after { content:''; position: absolute; top: 17px; bottom: -5px; left: -1px; width: 2px; background: #c2e1d7; }
-.cap { padding: 20px 0; border-top: 1px solid var(--line); }
-.cap strong { color: var(--ink); font-size: 18px; }
-.sample .action { width: 100%; }
-.guide, .questions { display: grid; gap: 8%; grid-template-columns: 1fr 1fr; padding: 96px 0; }
-.guide img { width: 100%; height: 100%; max-height: 540px; object-fit: cover; border-radius: 16px; }
-.home h2 { font-size: clamp(36px, 3.4vw, 52px); text-wrap: balance; }
-.guide ol { padding: 0; margin: 36px 0; list-style: none; counter-reset: guide; }
-.guide li { counter-increment: guide; position: relative; padding-left: 48px; margin-bottom: 24px; }
-.guide li::before { content: counter(guide); position: absolute; top: 0; left: 0; font-weight: 600; color: var(--primary-ink); background: var(--primary-soft); border-radius: 50%; width: 32px; line-height: 32px; text-align: center; }
-.guide h3 { font-size: 18px; font-weight: 600; }
-.guide p, .questions p { color: var(--ink-muted); margin: 8px 0 0; line-height: 1.65; }
-.questions { grid-template-columns: 1fr 2fr; border-top: 1px solid var(--line); }
-.questions details { border-bottom: 1px solid var(--line); padding: 16px 0; }
-.questions summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; min-height: 44px; }
-.questions svg { flex: none; }
-.questions [open] svg { transform: rotate(45deg); }
-.end { padding: 24px 0; border-top: 1px solid var(--line); font-weight: 700; }
-.end a { margin-left: auto; }
 @media (max-width: 920px) {
   .mast .menu-toggle { display: flex; order: 3; }
   .mast .action { margin-left: auto; }
   .mast nav { display: none; position: absolute; inset: 100% 0 auto; padding: 16px 5%; background: white; border-bottom: 1px solid var(--line); }
   .mast nav.opened { display: grid; gap: 4px; }
-  .scenic { margin: 8px; border-radius: 12px; background: #f1f6f4; }
-  .landscape, .scenic::before { height: 512px; object-position: 36% center; }
-  .scenic::before { background: linear-gradient(150deg, #001c16db, #04281f91 45%, transparent 80%); }
-  .cover { display: block; padding: 0 0 24px; }
-  .invitation { height: 480px; padding-top: 48px; }
-  .invitation p { font-size: 16px; max-width: 392px; }
-  .place { top: 432px; bottom: auto; }
-  .sample { max-width: 560px; margin: auto; padding: 24px; }
-  .guide, .questions { grid-template-columns: 1fr; gap: 32px; padding: 48px 0; }
-  .guide img { height: 288px; }
 }
 @media (max-width: 620px) {
   .mast .wrap { gap: 4px; width: 94%; }
@@ -97,24 +62,9 @@ main:focus { outline: none; }
   .mast .action { font-size: 13px; padding-inline: 12px; gap: 4px; }
   .connection { position: absolute; top: 100%; background: white; padding-inline: 12px; left: 0; right: 0; justify-content: space-between; }
   .mast:has(.connection) { margin-bottom: 44px; }
-  .home h1 { font-size: clamp(38px, 11vw, 56px); }
-  .sample { padding: 16px; }
-  .sample-route select { font-size: clamp(18px, 5.4vw, 22px); }
-  .cap strong { font-size: 16px; }
-  .guide img { height: 212px; }
   .qa-controls { flex-direction: column; }
 }
 
 @media (max-width: 620px) {
   html { scroll-padding-top: 120px; }
-}
-
-.sample-stops:has(li:nth-child(6)) { margin: 16px 0; }
-.sample-stops:has(li:nth-child(6)) li:not(:last-child) span { padding-bottom: 10px; }
-
-@media (max-width: 400px) {
-  .sample-tabs { gap: 0; }
-  .sample-tabs button, .sample-kicker { font-size: 12px; }
-  .sample-kicker span { gap: 4px; }
-  .sample-route select { font-size: 18px; }
 }
