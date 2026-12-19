@@ -21,7 +21,7 @@ from app.core.timeline_v2 import (
     recommended_live_visit_minutes,
     to_minutes,
 )
-from app.models.contracts_v2 import PlanRequestV2
+from app.models.contracts_v2 import PlanRequestV2, WarningV2
 
 if TYPE_CHECKING:
     from app.agents.coordinator_v2 import EvaluatedCandidate, POISelectionBundle, ResourceLedgerV2
@@ -147,14 +147,35 @@ def improve_live(
     best = initial
     end = to_minutes(request.constraints.day_end)
     center = bundle.destination.coordinates
+    long_trip = request.days >= 3
+    limited = False
+
+    def finish_plan() -> EvaluatedCandidate:
+        if long_trip and limited and not request.extra_activity:
+            short_days = [
+                f"D{d.day_number}" for d in best.schedule_result.days
+                if not any(s.meal_slot == "lunch" for s in d.stops)
+                or (d.stops[-1].arrival_time or "23:59") < "15:00"
+                or (d.day_number < request.days and end >= 1110
+                    and request.cost_preferences.meals_per_person_per_day >= 2
+                    and not any(s.meal_slot == "dinner" for s in d.stops))
+            ]
+            if short_days:
+                best.warnings.append(WarningV2(
+                    code="LIMITED_ROUTE_COVERAGE",
+                    message="Chưa đủ dữ liệu đường đi để xếp thêm điểm hoặc bữa ăn cho một số ngày.",
+                    affected_refs=short_days,
+                ))
+        return best
 
     def trial(proposed: list[list[PlannedPoiSpec]], *, shorter=False) -> bool:
-        nonlocal attempts, best, days
+        nonlocal attempts, best, days, limited
         if (
             attempts >= (80 if matrix else 24)
             or budget.remaining_seconds() < 6
-            or ledger.total_http_calls() + 3 > http_cap
+            or ledger.total_http_calls() + (2 if long_trip else 3) > http_cap
         ):
+            limited = True
             return False
         key = tuple(tuple((s.poi_id, s.purpose, s.meal_slot, s.visit_minutes) for s in d)
                     for d in proposed)
@@ -191,7 +212,10 @@ def improve_live(
         best = candidate
         return True
 
-    def insert(i: int, slot: str, at: int, minutes: int, theme: str | None = None) -> bool:
+    def insert(
+        i: int, slot: str, at: int, minutes: int, theme: str | None = None,
+        *, batch: dict[int, list[PlannedPoiSpec]] | None = None,
+    ) -> bool:
         summary = best.budget_result.budget
         total = summary.total_range_vnd
         local = next((q for q in summary.items if q.cost_id == "C-LOCAL"), None)
@@ -205,6 +229,8 @@ def improve_live(
             return False
         specs = days[i]
         used = {s.poi_id for day in days for s in day}
+        if batch is not None:
+            used.update(s.poi_id for day in batch.values() for s in day)
         used.update(s.poi_id for j, s in pending.items() if j != i or slot != "evening")
         before = specs[at - 1].catalog_poi.coordinates if at else center
         after = specs[at].catalog_poi.coordinates if at < len(specs) else center
@@ -217,8 +243,7 @@ def improve_live(
             and (not p.dining or p.dining == ("cafe" if slot == "cafe" else "meal"))
             and p.preference_score >= 0
             and (not theme or matches(p, theme))
-            and (not matrix or ("matrix", matrix, before, p.coordinates) in budget.cache)
-            and (not matrix or ("matrix", matrix, p.coordinates, after) in budget.cache)
+            and p.coordinates
             and (not timed_wish or i + 1 == intent.on_day or not matches(p, intent.activity))
             and (slot == "visit" or _window(p, slot))
             and (slot != "visit" or not p.opening_hours
@@ -229,10 +254,15 @@ def improve_live(
 
         def priority(p):
             travel = 0
-            if matrix:
+            covered = matrix and all(
+                ("matrix", matrix, a, b) in budget.cache
+                for a, b in ((before, p.coordinates), (p.coordinates, after))
+            )
+            if covered:
                 travel = sum(budget.cache["matrix", matrix, a, b].duration_minutes.upper
                              for a, b in ((before, p.coordinates), (p.coordinates, after)))
             return (
+                not covered,
                 slot == "evening" and i in pending and p.poi_id != pending[i].poi_id,
                 -p.preference_score,
                 bool(slot == "visit" and _window(p, "evening") and matrix),
@@ -245,6 +275,9 @@ def improve_live(
 
         for poi in sorted(options, key=priority)[:4 if matrix else 2]:
             revised = [*specs[:at], _spec(poi, slot, minutes), *specs[at:]]
+            if batch is not None:
+                batch[i] = revised
+                return True
             if trial([*days[:i], revised, *days[i + 1 :]]):
                 return True
         return False
@@ -292,7 +325,7 @@ def improve_live(
                 return low
             return max(2, low - 1) if i == 0 and not base.same_place else high
 
-        def try_insert_lunch(i: int) -> bool:
+        def try_insert_lunch(i: int, batch=None) -> bool:
             if (
                 not meal_room(i)
                 or any(s.meal_slot == "lunch" for s in days[i])
@@ -317,7 +350,7 @@ def improve_live(
             durations = (75, 60) if request.pace != "intensive" else (60,)
             for pos in positions:
                 for dur in durations:
-                    if insert(i, "lunch", pos, dur):
+                    if insert(i, "lunch", pos, dur, batch=batch):
                         return True
             return False
 
@@ -330,14 +363,49 @@ def improve_live(
             ):
                 insert(i, "visit", 0, 0, theme=intent.activity)
 
+        def add_sight(i: int, batch=None) -> bool:
+            # Use idle time before a meal rather than stacking every new visit after it.
+            stops = best.schedule_result.days[i].stops
+            for prev, stop in pairwise(stops):
+                if (stop.meal_slot == "lunch" and prev.kind == "break" and prev.visit_minutes >= 60
+                        and days[i][-1].purpose == "visit"):
+                    at = next(j for j, spec in enumerate(days[i]) if spec.meal_slot == "lunch")
+                    if insert(i, "visit", at, 0, batch=batch):
+                        return True
+            return insert(i, "visit", len(days[i]), 0, batch=batch)
+
+        def apply_batch(changes: dict[int, list[PlannedPoiSpec]]) -> bool:
+            # One Directions call for the round. On rejection reuse the cached legs
+            # to check each day separately and keep every valid improvement.
+            if not changes:
+                return False
+            if trial([changes.get(i, day) for i, day in enumerate(days)]):
+                return True
+            changed = False
+            for i, revised in changes.items():
+                if trial([*days[:i], revised, *days[i + 1:]]):
+                    changed = True
+            return changed
+
+        # Without a dense matrix each insertion may cost two Directions calls.
+        # Protect lunch on the way home and on full days before adding extras.
+        batched = budget.cache.get("directions_segments")
+        if batched or not matrix or budget.cache.get("no_segments"):
+            changes = {}
+            for i in sorted(order(), key=lambda i: (i == 0, i != returning)):
+                try_insert_lunch(i, changes if batched else None)
+            apply_batch(changes)
+
         # Do not stretch a stay or invent a venue just to occupy free time.
         for i in order():
             if sights(i) < 2 and finish(i) + 90 <= (end - 30 if i == returning else end):
-                insert(i, "visit", len(days[i]), 0)
+                at = next((j for j, s in enumerate(days[i]) if s.meal_slot == "lunch"), len(days[i]))
+                insert(i, "visit", at, 0)
         for i in order():
             try_insert_lunch(i)
         for _ in range(high):
             changed = False
+            changes = {}
             for i in order():
                 limit = end - 30 if i == returning else end
                 if finish(i) + 90 > limit or sights(i) >= target(i):
@@ -351,8 +419,13 @@ def improve_live(
                 ) and insert(i, "visit", len(days[i]), 0, theme=intent.activity):
                     changed = True
                     continue
-                if insert(i, "visit", len(days[i]), 0):
+                if add_sight(i, changes if batched else None):
                     changed = True
+            if changes:
+                changed = apply_batch(changes)
+                for i, revised in changes.items():
+                    if days[i] != revised and add_sight(i):
+                        changed = True
             if not changed:
                 break
         # Retry lunch for days whose morning visits only reached midday after filling sights.
@@ -362,9 +435,16 @@ def improve_live(
             while sights(returning) < target(returning) and finish(returning) + 90 <= end - 30:
                 if not insert(returning, "visit", len(days[returning]), 0):
                     break
+        if batched and end >= 1110:
+            changes = {}
+            for i in order():
+                if i != returning and meal_room(i) and finish(i) >= 900:
+                    insert(i, "dinner", len(days[i]), 60, batch=changes)
+            apply_batch(changes)
         for i in order():
             if (
                 i != returning and end >= 1110 and meal_room(i)
+                and not any(s.meal_slot == "dinner" for s in days[i])
                 and not insert(i, "dinner", len(days[i]), 60) and finish(i) > 1095
             ):
                 # A short meal may still fit before the latest closing window.
@@ -406,7 +486,7 @@ def improve_live(
                 if insert(index, extra.kind, position, duration):
                     break
             return best
-        if matrix and request.days >= 3:
+        if long_trip:
             if (
                 (errors or any(len(day) > high for day in days))
                 and not trial([d[:2] for d in days])
@@ -414,7 +494,7 @@ def improve_live(
             ):
                 return initial
             share_stops()
-            return best
+            return finish_plan()
         # Reserve late-closing activities for the evening. Only accept the
         # rearrangement when it can retain all original sights in a valid itinerary.
         original_ids = {spec.poi_id for day in days for spec in day}
@@ -457,23 +537,6 @@ def improve_live(
             # Keep a sight on every day and rerun all checks for a tighter budget.
             if not trial(core_days) and (not errors or not trial([day[:1] for day in days])):
                 return initial
-
-        # A single busy arrival day can exhaust the shared routing allowance.
-        # Give the shortest full days a second stop first, without moving anchors.
-        if request.days >= 3:
-            def finish(index: int) -> str:
-                return best.schedule_result.days[index].stops[-1].arrival_time or "23:59"
-
-            for i in sorted(range(1, request.days - 1), key=finish):
-                if len(days[i]) != 1 or i in pending or finish(i) >= "12:00":
-                    continue
-                if insert(i, "visit", 1, 0):
-                    continue
-                if (
-                    request.cost_preferences.meals_per_person_per_day > 0
-                    and to_minutes(request.constraints.day_start) <= 480
-                ):
-                    insert(i, "breakfast", 0, 40)
 
         for i in range(request.days):
             returning = i == request.days - 1 and request.trip_type == "round_trip"
@@ -591,8 +654,9 @@ def improve_live(
                 insert(i, "breakfast", 0, 40)
     except ApiError:
         # Optional lookups must not discard previously accepted improvements.
-        if extra or (matrix and request.days >= 3):
-            return best
+        if extra or long_trip:
+            limited = True
+            return finish_plan()
     if (
         not errors
         and pending
