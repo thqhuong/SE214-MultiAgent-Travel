@@ -54,8 +54,13 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [originProvince, setOriginProvince] = useState((initialValues ?? defaults).origin?.province ?? '');
   const [destination, setDestination] = useState(initialValues?.destination?.query || defaults.destination.query);
   const [destProvince, setDestProvince] = useState((initialValues ?? defaults).destination?.province ?? '');
-  const isCrossProvince = Boolean(originProvince.trim() && destProvince.trim()) &&
-    originProvince.trim().toLocaleLowerCase('vi') !== destProvince.trim().toLocaleLowerCase('vi');
+  // A typed place is valid even before the user picks an autocomplete option.
+  const normalizePlace = (value: string) => value.trim().normalize('NFC').toLocaleLowerCase('vi');
+  const isCrossProvince = Boolean(origin.trim() && destination.trim()) && (
+    originProvince.trim() && destProvince.trim()
+      ? normalizePlace(originProvince) !== normalizePlace(destProvince)
+      : normalizePlace(origin) !== normalizePlace(destination)
+  );
   const [pace, setPace] = useState(initialValues?.pace ?? 'balanced');
   const [tripType, setTripType] = useState<TripType>(initialValues?.trip_type || defaults.trip_type);
   const [days, setDays] = useState<number>(initialValues?.days || defaults.days);

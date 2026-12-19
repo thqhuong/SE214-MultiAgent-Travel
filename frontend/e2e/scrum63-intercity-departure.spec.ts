@@ -11,6 +11,8 @@ const departureLabel = 'Giờ xuất phát liên tỉnh (Ngày 1)';
 const submitLabel = 'Lập Kế Hoạch Chuyến Đi';
 
 test.beforeEach(async ({ page }) => {
+  // Isolate the REST payload here. The agent progress suite covers streaming.
+  await page.route('**/api/v2/plans/stream', route => route.fulfill({ status: 404 }));
   await page.goto(new URL('/?view=planner&devtools=1', url).href);
   await expect(page.locator('.backend-status-container')).toContainText('Sẵn sàng (fixture)');
 });
@@ -18,6 +20,9 @@ test.beforeEach(async ({ page }) => {
 test('validates departure independently of the sightseeing window and supports clearing it', async ({ page }) => {
   const requests: PlanRequest[] = [];
   const result = structuredClone(response);
+  result.budget = JSON.parse(readFileSync(
+    new URL('../../backend/examples/v2/plan_response.json', import.meta.url), 'utf8',
+  )).budget;
   const visit = result.days.flatMap(day => day.stops).find(stop => stop.kind === 'poi');
   if (!visit) throw new Error('Expected a fixture visit');
   visit.estimated_cost_per_person_vnd = { lower: 10000, upper: 20000 };
@@ -45,6 +50,14 @@ test('validates departure independently of the sightseeing window and supports c
   expect(requests[0].constraints).toMatchObject({ day_start: '08:00', intercity_departure_time: '05:30' });
   await page.getByTestId('view-mode-list').click();
   await expect(page.getByTitle('Chi phí vé từ fixture')).toContainText(/\/người.*nhóm 4 người/);
+  for (const [name, amount] of [
+    ['Lưu trú', '500000'], ['Ăn uống', '960000'],
+    ['Di chuyển', '600000'], ['Vé tham quan', '600000'],
+  ]) {
+    const group = page.locator('.budget-groups > div').filter({ hasText: name });
+    await expect(group.first()).toBeVisible();
+    expect((await group.first().locator('dd').innerText()).replace(/\D/g, '')).toBe(amount);
+  }
 
   await page.getByRole('button', { name: /Sửa toàn bộ/ }).click();
   const drawer = page.getByRole('dialog');
@@ -73,7 +86,7 @@ test('presets reset the departure and same-province selections omit the old valu
   await departure.fill('07:00');
   const destination = page.getByRole('combobox', { name: /điểm đến du lịch/i });
   await destination.fill('Hải Châu');
-  await expect(departure).toHaveCount(0);
+  await expect(departure).toHaveValue('07:00');
   await page.getByRole('option', { name: /Hải Châu/ }).click();
   await page.getByRole('combobox', { name: /xuất phát/i }).fill('Đà Nẵng');
   await page.getByRole('option', { name: 'Đà Nẵng', exact: true }).click();
@@ -84,4 +97,31 @@ test('presets reset the departure and same-province selections omit the old valu
   await page.route('**/api/v2/plans', route => route.fulfill({ json: response }));
   await page.getByRole('button', { name: submitLabel }).click();
   expect((await request).postDataJSON().constraints.intercity_departure_time).toBeNull();
+});
+
+test('typing a city without selecting a suggestion keeps the chosen departure', async ({ page }) => {
+  const departure = page.getByLabel(departureLabel);
+  await departure.fill('05:30');
+  const destination = page.getByRole('combobox', { name: /điểm đến du lịch/i });
+  await destination.fill('Cần Thơ');
+  await destination.press('Tab');
+  await expect(departure).toHaveValue('05:30');
+  await page.route('**/api/v2/plans', route => route.fulfill({ json: response }));
+  const pending = page.waitForRequest('**/api/v2/plans');
+  await page.getByRole('button', { name: submitLabel }).click();
+  expect((await pending).postDataJSON()).toMatchObject({
+    destination: { query: 'Cần Thơ', province: null },
+    constraints: { intercity_departure_time: '05:30' },
+  });
+});
+
+test('live pace labels agree with the scheduler', async ({ page }) => {
+  await page.route('**/api/v2/capabilities', async route => {
+    const fixture = await route.fetch();
+    await route.fulfill({ json: { ...await fixture.json(), data_mode: 'live', supports_pace: true } });
+  });
+  await page.reload();
+  for (const range of ['3–4', '4–5', '5–6']) {
+    await expect(page.getByText(range + ' điểm/ngày', { exact: true })).toBeVisible();
+  }
 });
