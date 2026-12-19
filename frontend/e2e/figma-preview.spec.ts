@@ -195,7 +195,7 @@ test('new trips use 07:00–21:00 and custom hours survive editing', async ({ pa
   }
   await page.locator('.form-preset-btn').first().click();
   await page.getByRole('button', { name: /Tùy chọn nâng cao/ }).click();
-  const start = page.getByLabel(/Giờ bắt đầu ngày/);
+  const start = page.getByLabel('Giờ bắt đầu tham quan (Ngày 2+)');
   const end = page.getByLabel(/Giờ kết thúc ngày/);
   await expect(start).toHaveValue('07:00');
   await expect(end).toHaveValue('21:00');
