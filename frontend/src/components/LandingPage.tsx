@@ -1,81 +1,105 @@
-import { useState } from 'react';
-import { ArrowRight, ChevronDown, MapPin, Plus, Users } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
+import {
+  ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown,
+  ChevronLeft, ChevronRight, Compass, MapPin, Route, Users,
+} from 'lucide-react';
 import type { PlanRequest } from '../types/plan';
 import { showcases } from '../fixtures/showcases';
-import { VietRouteMark } from './Icons';
+import { photos } from '../utils/tripPhotos';
+import '../styles/landing.css';
 
-const questions = [
-  ['Số ngày có tính cả thời gian đi và về?',
-    'Có. Nếu chọn khứ hồi, chặng về nằm trong ngày cuối cùng. Bạn có thể đặt giờ bắt đầu và kết thúc từng ngày trong phần tùy chỉnh.'],
-  ['Ngân sách là của một người hay cả nhóm?',
-    'Hãy nhập tổng số tiền cả nhóm dự định chi. Khi thiếu giá, VietRoute chỉ cộng các khoản đã biết và ghi rõ những khoản cần xác nhận.'],
-  ['Tôi có thể đổi lịch sau khi xem kết quả?',
-    'Bạn có thể đổi nhanh số ngày, số người và ngân sách hoặc sửa toàn bộ điều kiện. Nếu lượt mới gặp lỗi, bạn vẫn xem và tải được lịch cũ.'],
-  ['Giá và giờ di chuyển có được đảm bảo?',
-    'Các con số là dự toán. Hãy mở mục nguồn và giả định để kiểm tra căn cứ, sau đó xác nhận giá vé, giờ mở cửa và giờ khởi hành với đơn vị cung cấp.'],
-];
+const LandingDetails = lazy(() => import('./LandingDetails'));
 
-export function LandingPage({ onStart }: { onStart: (preset?: PlanRequest) => void }) {
+type LandingProps = { onStart: (preset?: PlanRequest) => void };
+
+function TripPreview({ onStart }: LandingProps) {
   const [route, setRoute] = useState(0);
   const [day, setDay] = useState(0);
   const sample = showcases[route];
   const request = sample.presetRequest;
+  const photo = photos[sample.id];
+  const src = '/images/landing/' + photo.file;
+
+  function changeRoute(index: number) {
+    setRoute((index + showcases.length) % showcases.length);
+    setDay(0);
+  }
+
+  return (
+    <article id="sample" className="sample" aria-label="Lịch trình mẫu">
+      <div className="sample-photo">
+        <img key={src} src={src + '-720.webp'} alt={photo.alt}
+          srcSet={src + '-720.webp 720w, ' + src + '-' + photo.width + '.webp ' + photo.width + 'w'}
+          sizes="(max-width: 800px) min(135vw, 640px), 990px" />
+        <div className="sample-caption">
+          <div aria-live="polite" aria-atomic="true">
+            <span><MapPin size={16} />{request.destination.query}, Việt Nam</span>
+            <em>{sample.theme}</em>
+          </div>
+          <div className="sample-arrows">
+            <button aria-label="Tuyến mẫu trước" onClick={() => changeRoute(route - 1)}><ChevronLeft /></button>
+            <button aria-label="Tuyến mẫu tiếp theo" onClick={() => changeRoute(route + 1)}><ChevronRight /></button>
+          </div>
+        </div>
+      </div>
+      <div className="sample-plan">
+        <div className="sample-meta">
+          <span><Route size={17} />Lịch trình mẫu</span>
+          <span><CalendarDays size={16} />{request.days} ngày</span>
+          <span><Users size={16} />{request.travelers} người</span>
+        </div>
+        <label className="sample-route">
+          <select aria-label="Chọn tuyến mẫu" value={route} onChange={e => changeRoute(Number(e.target.value))}>
+            {showcases.map((item, index) => <option key={item.id} value={index}>{item.tabLabel}</option>)}
+          </select>
+          <ChevronDown size={20} />
+        </label>
+        <div className="sample-tabs" role="group" aria-label="Ngày trong lịch mẫu">
+          {sample.days.map((_, index) => (
+            <button key={index} aria-pressed={index === day} onClick={() => setDay(index)}>
+              Ngày {index + 1}
+            </button>
+          ))}
+        </div>
+        <ol className="sample-stops" aria-live="polite" aria-atomic="true">
+          {sample.days[day].map(([time, title]) => (
+            <li key={title}><time>{time}</time><span>{title}</span></li>
+          ))}
+        </ol>
+        <div className="sample-budget">
+          <p>Ngân sách nhóm<strong>{request.budget_vnd.toLocaleString('vi-VN')} ₫</strong></p>
+          <button className="landing-action" onClick={() => onStart(request)}>
+            Dùng lịch mẫu này <ArrowRight size={17} />
+          </button>
+        </div>
+        <p className="sample-hint">Bạn có thể chỉnh thông tin chuyến đi trước khi tạo lịch riêng.</p>
+      </div>
+    </article>
+  );
+}
+
+export function LandingPage({ onStart }: LandingProps) {
   return (
     <>
-      <section className="scenic">
-        <img src="/images/ninh_binh_hero.jpg" alt="" className="landscape" />
-        <div className="wrap cover">
-          <div className="invitation">
-            <h1>Lên lịch đi chơi<br/><em>vừa túi tiền.</em></h1>
-            <p>Chọn điểm đến ở Việt Nam. Xem từng chặng đi, giờ dừng chân và chi phí cho cả nhóm trong 1–5 ngày.</p>
-            <button className="action" onClick={() => onStart()}>Lên lịch trình ngay <ArrowRight size={19}/></button>
+      <section className="landing-intro" aria-labelledby="landing-title">
+        <div className="landing-headline">
+          <div className="landing-kicker"><Compass size={16} />Trợ lý lên lịch trình du lịch Việt Nam</div>
+          <h1 id="landing-title">Khám phá Việt Nam<br /><em>theo nhịp của bạn.</em></h1>
+          <p>Chọn điểm đến, số ngày và ngân sách. VietRoute giúp bạn sắp xếp từng chặng đi, thời gian dừng chân và chi phí dự kiến cho cả nhóm.</p>
+          <div className="landing-actions">
+            <button className="landing-action" onClick={() => onStart()}>
+              Lên lịch trình ngay <ArrowUpRight size={19} />
+            </button>
+            <a className="landing-action landing-action--outline" href="#sample">
+              Xem lịch mẫu <ArrowDown size={17} />
+            </a>
           </div>
-          <span className="place"><MapPin size={16}/> Ninh Bình, Việt Nam</span>
-          <article id="sample" className="sample" aria-label="Lịch trình mẫu">
-            <div className="sample-kicker">Lịch minh họa <span><Users size={16}/>{request.travelers} người · {request.days} ngày</span></div>
-            <label className="sample-route">
-              <select aria-label="Chọn tuyến mẫu" value={route} onChange={e => {
-                setRoute(Number(e.target.value));
-                setDay(0);
-              }}>
-                {showcases.map((s, i) => <option key={s.id} value={i}>{s.tabLabel}</option>)}
-              </select>
-              <ChevronDown size={20}/>
-            </label>
-            <div className="sample-tabs" role="group" aria-label="Ngày trong lịch mẫu">
-              {sample.days.map((_, i) => <button key={i} aria-pressed={i === day}
-                onClick={() => setDay(i)}>Ngày {i + 1}</button>)}
-            </div>
-            <ol className="sample-stops" aria-live="polite">
-              {sample.days[day].map(([time, title]) => <li key={time}>
-                <time>{time}</time><span>{title}</span>
-              </li>)}
-            </ol>
-            <div className="cap">Ngân sách nhóm <strong>{request.budget_vnd.toLocaleString('vi-VN')} ₫</strong></div>
-            <button className="action" onClick={() => onStart(request)}>Dùng lịch mẫu này <ArrowRight size={17}/></button>
-          </article>
         </div>
+        <TripPreview onStart={onStart} />
       </section>
-
-      <section className="wrap guide" id="guide">
-        <img src="/images/hoa_lu_temple.jpg" alt="Đền ở cố đô Hoa Lư, Ninh Bình" loading="lazy"/>
-        <div>
-          <h2>Từ điểm đi đến <em>từng chặng.</em></h2>
-          <ol>
-            <li><h3>Chọn điều kiện chuyến đi</h3><p>Điền điểm đi, điểm đến, số ngày và ngân sách. Chọn riêng phương tiện liên tỉnh và tại điểm đến.</p></li>
-            <li><h3>Xem lịch theo ngày</h3><p>Theo dõi điểm dừng trên bản đồ hoặc đọc theo giờ. Kiểm tra chặng nào còn thiếu thông tin.</p></li>
-            <li><h3>Cân đối chi phí</h3><p>Đối chiếu dự toán với ngân sách, sửa điều kiện và tải lịch trình về dưới dạng JSON.</p></li>
-          </ol>
-          <button className="action" onClick={() => onStart()}>Tạo chuyến đi <ArrowRight size={17}/></button>
-        </div>
-      </section>
-      <section className="wrap questions" id="faq">
-        <h2>Hỏi đáp</h2>
-        <div>{questions.map(([q, a]) => <details key={q}>
-          <summary>{q}<Plus size={20}/></summary><p>{a}</p>
-        </details>)}</div>
-      </section>
-      <footer className="wrap end"><VietRouteMark/> VietRoute <a href="#content">Về đầu trang ↑</a></footer>
+      <Suspense fallback={null}>
+        <LandingDetails onStart={() => onStart()} />
+      </Suspense>
     </>
   );
 }

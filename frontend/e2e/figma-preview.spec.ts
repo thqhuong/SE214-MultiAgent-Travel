@@ -60,9 +60,79 @@ test('TC-00: public landing, interactive sample presets, navigation and JSON exp
   expect(JSON.parse(readFileSync(await (await download).path(), 'utf8'))).toEqual(payload);
 });
 
+test('sample controls keep the destination, image, days and budget in sync without the API', async ({page}) => {
+  const calls: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.url());
+  });
+  await page.goto(home);
+  await page.getByRole('link', { name: 'Xem lịch mẫu' }).click();
+  const preview = page.getByRole('article', { name: 'Lịch trình mẫu' });
+  await expect(preview).toBeInViewport();
+  const next = preview.getByRole('button', { name: 'Tuyến mẫu tiếp theo' });
+  const previous = preview.getByRole('button', { name: 'Tuyến mẫu trước' });
+  const select = preview.getByLabel('Chọn tuyến mẫu');
+  const image = preview.getByRole('img');
+  const check = async (index: string, destination: string, slug: string, days: number, limit: string) => {
+    await expect(select).toHaveValue(index);
+    await expect(preview.getByText(destination + ', Việt Nam')).toBeVisible();
+    await expect(image).toHaveAttribute('alt', new RegExp(destination));
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) =>
+      img.naturalWidth > 0 ? img.currentSrc : '')).toContain('/landing/' + slug + '-');
+    await expect(preview.getByRole('button', { name: /^Ngày / })).toHaveCount(days);
+    await expect(preview.getByRole('button', { name: 'Ngày 1' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(preview.getByText(limit, { exact: false })).toBeVisible();
+  };
+  await check('0', 'Ninh Bình', 'ninh-binh', 3, '11.000.000');
+  await previous.click();
+  await check('2', 'Cần Thơ', 'can-tho', 5, '19.000.000');
+  await preview.getByRole('button', { name: 'Ngày 5' }).click();
+  await next.press('Enter');
+  await check('0', 'Ninh Bình', 'ninh-binh', 3, '11.000.000');
+  await select.selectOption('1');
+  await check('1', 'Đà Nẵng', 'da-nang', 4, '9.000.000');
+  expect(calls).toEqual([]);
+});
+
+test('a direct link to the guide lands on the right section after the lazy import', async ({ page }) => {
+  await page.goto(new URL('#guide', home).href);
+  const guide = page.locator('#guide');
+  await expect(guide.getByRole('heading', { level: 2 })).toBeInViewport();
+  await expect.poll(() => guide.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.getByRole('link', { name: 'Về đầu trang' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport();
+});
+
+test('mobile navigation, FAQ, credits and the closing call to action', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 812});
+  await page.goto(home);
+  const menu = page.getByRole('button', {name: 'Danh mục'});
+  await menu.click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Hỏi đáp' }).click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#faq')).toBeInViewport();
+  const questions = page.locator('#faq button');
+  await expect(questions).toHaveCount(6);
+  for (const button of await questions.all()) {
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    const answer = page.locator(`[id="${await button.getAttribute('aria-controls')}"]`);
+    await expect(answer).toBeVisible();
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(answer).toBeHidden();
+  }
+  await page.getByText('Nguồn hình ảnh').click();
+  await expect(page.getByRole('link', {name: 'CC BY-SA 4.0'})).toBeVisible();
+  await page.getByRole('button', { name: 'Bắt đầu lên lịch trình' }).click();
+  await expect(page).toHaveURL(planner);
+  await expect(submit(page)).toBeVisible();
+});
+
 test('keyboard, focus return, reduced motion and WCAG checks on public screens', async ({ page }) => {
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto(home);
+  await expect(page.locator('#faq')).toBeVisible();
   await accessible(page);
   await page.getByRole('button', {name:'Lên lịch trình ngay'}).press('Enter');
   await page.getByRole('button', {name:/Tùy chọn nâng cao/}).click();
@@ -174,7 +244,7 @@ test('traveler and day limits, one-way and server failure keep the submitted for
   for (let i=0; i<9; i++) await more.click();
   await expect(more).toBeDisabled();
   await page.getByRole('button',{name:'5 ngày',exact:true}).click();
-  await page.getByRole('button',{name:'Một chiều'}).click();
+  await page.getByRole('button',{name:'Một chiều', exact:true}).click();
   await budget(page).fill('11000000');
   await page.route(route, r => r.fulfill({status:500,json:fixture('error_500_internal')}));
   const request = page.waitForRequest(r => r.url().endsWith('/plans'));
@@ -182,7 +252,7 @@ test('traveler and day limits, one-way and server failure keep the submitted for
   expect((await request).postDataJSON()).toMatchObject({travelers:10,days:5,trip_type:'one_way',budget_vnd:11000000});
   await expect(page.getByRole('alert').first()).toContainText('500');
   await expect(budget(page)).toHaveValue('11000000');
-  await expect(page.getByRole('button',{name:'Một chiều'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Một chiều',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(exportPlan(page)).toHaveCount(0);
 });
 
@@ -193,6 +263,7 @@ test('new trips use 07:00–21:00 and custom hours survive editing', async ({ pa
   for (const preset of await page.locator('.form-preset-btn').all()) {
     await preset.click();
     await expect(summary).toContainText('07:00 – 21:00');
+    await page.getByRole('button', { name: 'Đổi mẫu' }).click();
   }
   await page.locator('.form-preset-btn').first().click();
   await page.getByRole('button', { name: /Tùy chọn nâng cao/ }).click();
@@ -365,7 +436,10 @@ test('each multi-day example pre-fills the same trip from both entry points', as
     await page.getByRole('button', { name: 'Dùng lịch mẫu này' }).click();
     for (const fromForm of [false, true]) {
       if (fromForm) {
+        await expect(page.locator('.form-presets-bar')).toBeHidden();
+        await page.getByRole('button', { name: 'Đổi mẫu' }).click();
         await page.locator('.form-preset-btn').nth((index + 1) % presets.length).click();
+        await page.getByRole('button', { name: 'Đổi mẫu' }).click();
         await page.locator('.form-preset-btn').nth(index).click();
       }
       await expect(page.getByLabel(/Điểm xuất phát/).first()).toHaveValue(origin);

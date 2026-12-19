@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PlanRequest } from '../types/plan';
 import { validatePlanRequest } from '../validation/planRequest';
-import { Wallet, CalendarDays, Users } from 'lucide-react';
+import { Wallet, CalendarDays, Users, PencilLine } from 'lucide-react';
 
 interface ReplanControlBarProps {
   currentRequest: PlanRequest;
@@ -73,14 +73,23 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
       <div className="quickbar">
         <span role="status" className="quickbar__title">{isRecalculating ? 'Đang tính lại…' : retrySeconds ? 'Thử lại sau ' + retrySeconds + ' giây' : 'Tinh chỉnh nhanh'}</span>
 
+        {onOpenDrawer && (
+          <button
+            type="button"
+            className="edit-all"
+            onClick={onOpenDrawer}
+            disabled={isRecalculating || retrySeconds > 0}
+          >
+            <PencilLine size={15} />Sửa toàn bộ điều kiện
+          </button>
+        )}
         <div className="quickbar__fields">
           <label className="field-inline">
             <Wallet size={16} />
-            <span>Ngân sách:</span>
+            <span>Ngân sách</span>
             <input
               type="number"
               step={500000}
-              style={{ width: '110px' }}
               value={budgetVnd}
               onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
               disabled={isRecalculating || retrySeconds > 0}
@@ -90,7 +99,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
 
           <label className="field-inline field-inline--small">
             <CalendarDays size={16} />
-            <span>Số ngày:</span>
+            <span>Số ngày</span>
             <input
               type="number"
               min={1}
@@ -103,7 +112,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
 
           <label className="field-inline field-inline--small">
             <Users size={16} />
-            <span>Số người:</span>
+            <span>Số người</span>
             <input
               type="number"
               min={1}
@@ -123,16 +132,6 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
             {isRecalculating ? 'Đang tính toán...' : 'Áp dụng nhanh'}
           </button>
 
-          {onOpenDrawer && (
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={onOpenDrawer}
-              disabled={isRecalculating || retrySeconds > 0}
-            >
-              Sửa toàn bộ điều kiện
-            </button>
-          )}
           {isRecalculating && onCancelReplan && (
             <button type="button" className="btn-secondary" onClick={onCancelReplan}>
               Hủy tính toán

@@ -1,6 +1,32 @@
-import { PlanRequest, PREFERENCE_NOTE_LIMIT } from '../types/plan';
+import { type ApiErrorDetail, PlanRequest, PREFERENCE_NOTE_LIMIT } from '../types/plan';
 
 export type FieldErrors = Partial<Record<string, string>>;
+
+// The API returns paths such as constraints.day_end. The form uses flat field names.
+function formField(path: string): string {
+  const [group, field, detail, bound] = path.split('.');
+  if (field && (group === 'constraints' || group === 'cost_preferences')) return field;
+  if (group === 'transport' && detail === 'label') return field + '_label';
+  if (group === 'price_assumptions' && field) {
+    const cost = field === 'food_per_person_meal_vnd' ? 'price_food'
+      : field === 'stay_per_room_night_vnd' ? 'price_stay' : group;
+    if (detail === 'assumption') return cost + '_assumption';
+    return bound === 'upper' ? cost + '_upper' : cost;
+  }
+  return group;
+}
+
+export function extractFieldErrors(details: ApiErrorDetail['details'], fallback: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!details) return errors;
+  const items = Array.isArray(details.field_errors) ? details.field_errors : [details];
+  for (const item of items) {
+    if (!item?.field || typeof item.field !== 'string') continue;
+    const message = typeof item.message === 'string' && item.message ? item.message : fallback;
+    errors[formField(item.field)] ??= message;
+  }
+  return errors;
+}
 
 export interface ValidationResult {
   isValid: boolean;

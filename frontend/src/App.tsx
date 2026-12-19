@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { PlanRequest, PlanResponse, ErrorEnvelope, AmbiguitySuggestion } from './types/plan';
 import { mockFixtures } from './fixtures';
+import { extractFieldErrors } from './validation/planRequest';
 import { planService, MockScenario, AgentProgressEvent } from './services/planService';
 import { Navbar, BackendStatus } from './components/Navbar';
 import { TripInputForm } from './components/TripInputForm';
 import { PlanningLoadingView } from './components/PlanningLoadingView';
-import { PlanResultView } from './components/PlanResultView';
 import { ErrorAlertView } from './components/ErrorAlertView';
 import { DisambiguationModal } from './components/DisambiguationModal';
 import { ReplanControlBar } from './components/ReplanControlBar';
@@ -15,6 +15,9 @@ import { LandingPage } from './components/LandingPage';
 import './styles/travel.css';
 import './styles/planner.css';
 import './styles/itinerary.css';
+
+const PlanResultView = React.lazy(() => import('./components/PlanResultView')
+  .then(module => ({ default: module.PlanResultView })));
 
 const route = () => new URLSearchParams(location.search).get('view') === 'planner' ? 'FORM' : 'LANDING';
 const devTools = new URLSearchParams(location.search).get('devtools') === '1';
@@ -119,33 +122,6 @@ export const App: React.FC = () => {
       isReplan,
     });
     return true;
-  };
-
-  /**
-   * Helper to normalize field errors from backend contracts_v2 (field_errors list or single field)
-   */
-  const extractFieldErrors = (details: any, fallbackMsg: string): Record<string, string> => {
-    const errorMap: Record<string, string> = {};
-    if (!details) return errorMap;
-
-    if (Array.isArray(details.field_errors)) {
-      for (const item of details.field_errors) {
-        if (item && item.field) {
-          errorMap[item.field] = item.message || fallbackMsg;
-          const baseField = item.field.split('.')[0];
-          if (baseField && !errorMap[baseField]) {
-            errorMap[baseField] = item.message || fallbackMsg;
-          }
-        }
-      }
-    } else if (typeof details.field === 'string') {
-      errorMap[details.field] = details.message || fallbackMsg;
-      const baseField = details.field.split('.')[0];
-      if (baseField && !errorMap[baseField]) {
-        errorMap[baseField] = details.message || fallbackMsg;
-      }
-    }
-    return errorMap;
   };
 
   /**
@@ -587,27 +563,29 @@ export const App: React.FC = () => {
 
             {/* Main Result Presentation */}
             {editNotice && <p role="status" className="preference-summary">{editNotice}</p>}
-            <PlanResultView
-              initialDay={editedDay}
-              key={currentPlan.request_id}
-              controls={
-                <ReplanControlBar
-                  currentRequest={currentRequest}
-                  isRecalculating={isRecalculating}
-                  retrySeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
-                  onApplyReplan={handleReplan}
-                  onOpenDrawer={() => setIsEditDrawerOpen(true)}
-                  onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
-                />
-              }
-              plan={currentPlan}
-              request={currentRequest}
-              onEditCriteria={() => setIsEditDrawerOpen(true)}
-              onExport={handleExport}
-              onQuickReplan={retrySeconds ? undefined : handleReplan}
-              isRecalculating={isRecalculating}
-              isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
-            />
+            <React.Suspense fallback={<p className="waiting" role="status">Đang mở lịch trình…</p>}>
+              <PlanResultView
+                initialDay={editedDay}
+                key={currentPlan.request_id}
+                controls={
+                  <ReplanControlBar
+                    currentRequest={currentRequest}
+                    isRecalculating={isRecalculating}
+                    retrySeconds={dataSourceMode === 'backend' ? retrySeconds : 0}
+                    onApplyReplan={handleReplan}
+                    onOpenDrawer={() => setIsEditDrawerOpen(true)}
+                    onCancelReplan={isRecalculating ? handleCancelLoading : undefined}
+                  />
+                }
+                plan={currentPlan}
+                request={currentRequest}
+                onEditCriteria={() => setIsEditDrawerOpen(true)}
+                onExport={handleExport}
+                onQuickReplan={retrySeconds ? undefined : handleReplan}
+                isRecalculating={isRecalculating}
+                isRetainedPreviousPlan={!!replanErrorEnvelope && !!currentPlan}
+              />
+            </React.Suspense>
           </>
         )}
       </main>
