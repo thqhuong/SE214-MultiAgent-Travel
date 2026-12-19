@@ -19,6 +19,7 @@ async function accessible(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v2/plans/stream', route => route.fulfill({ status: 404 }));
   await page.route(/https?:\/\/[^/]*(openstreetmap|cartocdn|arcgisonline|maptiler)\./, r => r.abort());
 });
 

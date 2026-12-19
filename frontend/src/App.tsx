@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { PlanRequest, PlanResponse, ErrorEnvelope, AmbiguitySuggestion } from './types/plan';
 import { mockFixtures } from './fixtures';
-import { planService, MockScenario } from './services/planService';
+import { planService, MockScenario, AgentProgressEvent } from './services/planService';
 import { Navbar, BackendStatus } from './components/Navbar';
 import { TripInputForm } from './components/TripInputForm';
 import { PlanningLoadingView } from './components/PlanningLoadingView';
@@ -40,6 +40,7 @@ export const App: React.FC = () => {
   const [editNotice, setEditNotice] = useState('');
   const [editedDay, setEditedDay] = useState<number>();
   const [currentPlan, setCurrentPlan] = useState<PlanResponse | null>(null);
+  const [agentEvents, setAgentEvents] = useState<AgentProgressEvent[]>([]);
 
   // Recalculation & In-Context Error states (Banner on Result View)
   const [isRecalculating, setIsRecalculating] = useState<boolean>(false);
@@ -70,6 +71,26 @@ export const App: React.FC = () => {
   const retryRequestRef = useRef<PlanRequest | null>(null);
   // Request sequence counter to prevent race conditions from delayed responses
   const requestSeqRef = useRef<number>(0);
+
+  const generateWithProgress = (
+    request: PlanRequest, scenario: MockScenario, signal: AbortSignal, seq: number,
+  ) => {
+    setAgentEvents([]);
+    const isCurrent = () => seq === requestSeqRef.current && !signal.aborted;
+    return planService.generatePlan(request, scenario, signal, {
+      onEvent: event => {
+        if (!isCurrent()) return;
+        setAgentEvents(events => isCurrent() ? [
+          ...events.filter(previous => previous.stage !== event.stage ||
+            (previous.status !== 'running' && previous.step_id !== event.step_id)),
+          event,
+        ].slice(-8) : events);
+      },
+      onFallback: () => {
+        if (isCurrent()) setAgentEvents(events => isCurrent() ? [] : events);
+      },
+    });
+  };
 
   // Disambiguation modal state
   const [disambiguation, setDisambiguation] = useState<{
@@ -201,7 +222,7 @@ export const App: React.FC = () => {
     if (viewMode === 'RESULT' && currentPlan) {
       setIsRecalculating(true);
       try {
-        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
+        const res = await generateWithProgress(reqToUse, scenario, controller.signal, seq);
         if (seq !== requestSeqRef.current) return;
         setCurrentRequest(reqToUse);
         setCurrentPlan(res);
@@ -228,7 +249,7 @@ export const App: React.FC = () => {
     } else {
       setViewMode('LOADING');
       try {
-        const res = await planService.generatePlan(reqToUse, scenario, controller.signal);
+        const res = await generateWithProgress(reqToUse, scenario, controller.signal, seq);
         if (seq !== requestSeqRef.current) return;
         setCurrentRequest(reqToUse);
         setCurrentPlan(res);
@@ -286,7 +307,7 @@ export const App: React.FC = () => {
     setViewMode('LOADING');
 
     try {
-      const res = await planService.generatePlan(normalizedReq, scenario, controller.signal);
+      const res = await generateWithProgress(normalizedReq, scenario, controller.signal, seq);
       if (seq !== requestSeqRef.current) return;
       setCurrentPlan(res);
       setViewMode('RESULT');
@@ -350,7 +371,7 @@ export const App: React.FC = () => {
     abortControllerRef.current = controller;
 
     try {
-      const res = await planService.generatePlan(normalizedReq, scenario, controller.signal);
+      const res = await generateWithProgress(normalizedReq, scenario, controller.signal, seq);
       if (seq !== requestSeqRef.current) return;
       const { extra_activity: extra, ...criteria } = normalizedReq;
       if (extra) {
@@ -534,6 +555,7 @@ export const App: React.FC = () => {
         {/* VIEW MODE 2: LOADING */}
         {viewMode === 'LOADING' && (
           <PlanningLoadingView
+            agentEvents={agentEvents}
             origin={currentRequest.origin.query}
             destination={currentRequest.destination.query}
             days={currentRequest.days}

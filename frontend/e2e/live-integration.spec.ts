@@ -13,6 +13,11 @@ const fixture = (): PlanResponse => JSON.parse(readFileSync(
 // A synthetic detour through [20.64, 106.20] between the first two fixture stops.
 const curve = 'ccj_CwsaeSb{jAgpbA~mjAz{u@';
 
+// These tests control the REST response and inspect the resulting request body.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v2/plans/stream', route => route.fulfill({ status: 404 }));
+});
+
 test('curved route uses distance for both clock scrubbing and paced movement', () => {
   const plan = fixture();
   const day = plan.days[0];

@@ -232,6 +232,7 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
       days: [],
     };
     await page.route('**/api/v2/plans', (route) => route.fulfill({ json: infeasiblePlan }));
+    await page.route('**/api/v2/plans/stream', (route) => route.fulfill({ status: 404 }));
     await page.getByRole('button', { name: /Sửa toàn bộ điều kiện/i }).click();
     await page.getByRole('button', { name: 'Tính toán lại' }).click();
 

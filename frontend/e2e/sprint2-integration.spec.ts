@@ -25,6 +25,11 @@ const timeoutResponse = {
 };
 
 test.describe('SE214 Sprint 2 Frontend <-> /api/v2 E2E Verification (Issue #14 / SCRUM-21 & SCRUM-24)', () => {
+  test.beforeEach(async ({ page }) => {
+    // Keep these REST requests observable by the existing fixtures and assertions.
+    await page.route('**/api/v2/plans/stream', route => route.fulfill({ status: 404 }));
+  });
+
   test('TC-01 & TC-02: Mode Switcher and Live Capabilities Handshake', async ({ page }) => {
     await page.goto(new URL("/?view=planner&devtools=1", LIVE_URL).href);
 

@@ -6,6 +6,101 @@
 import { PlanRequest, PlanResponse, ErrorEnvelope, ApiError, DataMode } from '../types/plan';
 import { mockFixtures } from '../fixtures';
 
+export interface AgentProgressEvent {
+  step_id: string;
+  stage: 'coordinator' | 'poi' | 'rag' | 'planning' | 'budget' | 'validator' | 'repair' | 'improve';
+  from_agent: string;
+  to_agent: string;
+  status: 'running' | 'done' | 'retry' | 'fallback';
+  message: string;
+  metrics?: Record<string, unknown>;
+  elapsed_ms?: number;
+}
+
+interface PlanProgress {
+  onEvent: (event: AgentProgressEvent) => void;
+  onFallback: () => void;
+}
+
+function getRetryAfter(data: ErrorEnvelope, header?: string | null): number | undefined {
+  const details = data?.error?.details;
+  const seconds = header && /^\d+$/.test(header)
+    ? Number(header)
+    : details?.retry_after_seconds ?? details?.retry_after_s;
+  return typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : undefined;
+}
+
+function isPlan(value: unknown): value is PlanResponse {
+  const plan = value as Partial<PlanResponse> | null;
+  return typeof plan?.request_id === 'string' && Boolean(plan.resolved_locations) &&
+    Array.isArray(plan.days) && plan.days.every(day => Array.isArray(day?.stops) && Array.isArray(day.legs));
+}
+
+async function readPlanStream(
+  body: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+  onEvent?: PlanProgress['onEvent'],
+): Promise<PlanResponse | ApiError | undefined> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { value, done } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return;
+      pending += decoder.decode(value, { stream: true });
+
+      // Keep the trailing partial frame, including a CRLF split between reads.
+      const frames = pending.split(/\r?\n\r?\n/);
+      pending = frames.pop() ?? '';
+      for (const frame of frames) {
+        const lines = frame.split(/\r?\n/);
+        const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+        if (event !== 'agent_event' && event !== 'plan_result' && event !== 'plan_error') continue;
+        const data = lines.filter(line => line.startsWith('data:'))
+          .map(line => line.slice(5).replace(/^ /, '')).join('\n');
+        let payload: unknown;
+        try {
+          payload = JSON.parse(data);
+        } catch {
+          // A malformed progress frame can be ignored. A malformed terminal frame
+          // leaves the stream without a result, so the normal REST fallback applies.
+          continue;
+        }
+        if (typeof payload !== 'object' || payload === null) continue;
+        if (event === 'agent_event') {
+          const progress = payload as Partial<AgentProgressEvent>;
+          if (typeof progress.step_id === 'string' && typeof progress.stage === 'string' &&
+              typeof progress.from_agent === 'string' && typeof progress.to_agent === 'string' &&
+              typeof progress.message === 'string' && progress.status &&
+              ['running', 'done', 'retry', 'fallback'].includes(progress.status)) {
+            onEvent?.(progress as AgentProgressEvent);
+          }
+        } else if (event === 'plan_result') {
+          if (isPlan(payload)) return payload;
+        } else {
+          const { status_code, ...envelope } = payload as Partial<ErrorEnvelope> & { status_code?: number };
+          if (typeof status_code === 'number' && typeof envelope.request_id === 'string' &&
+              typeof envelope.error?.code === 'string' && typeof envelope.error.message === 'string') {
+            const data = envelope as ErrorEnvelope;
+            const delay = data.error.retry_after;
+            const retryAfter = typeof delay === 'number' ? String(delay) : undefined;
+            return { status: status_code, data, retryAfterSeconds: getRetryAfter(data, retryAfter) };
+          }
+        }
+      }
+    }
+  } catch (error) {
+    if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error;
+    // A transport error after receiving headers is an interrupted stream.
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
 export type MockScenario =
   | 'complete_feasible'
   | 'complete_feasible_2d2p'
@@ -272,7 +367,8 @@ class PlanService {
   public async generatePlan(
     request: PlanRequest,
     overrideScenario?: MockScenario,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    progress?: PlanProgress,
   ): Promise<PlanResponse> {
     const scenario = overrideScenario || this.currentScenario;
 
@@ -398,11 +494,15 @@ class PlanService {
       this.supportsGeminiPreferences && trimmedNote && request.interpret_with_gemini !== false
         ? true
         : undefined;
-    try {
-      res = await fetch(this.apiUrl('/api/v2/plans'), {
+    const send = (stream: boolean, resume?: string | null) => {
+      requestSignal.throwIfAborted();
+      const path = stream ? '/api/v2/plans/stream' : resume ? '/api/v2/plans/resume' : '/api/v2/plans';
+      const query = resume ? '?resume=' + encodeURIComponent(resume) : '';
+      return fetch(this.apiUrl(path) + query, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(stream ? { Accept: 'text/event-stream' } : {}),
         },
         body: JSON.stringify({
           ...request,
@@ -413,8 +513,42 @@ class PlanService {
         }),
         signal: requestSignal,
       });
+    };
+    let terminal: PlanResponse | ApiError | undefined;
+    try {
+      res = await send(true);
+      const unsupported = res.status === 404 || res.status === 405;
+      if (unsupported || res.ok) {
+        const contentType = res.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+        const isStream = !unsupported && contentType === 'text/event-stream';
+        if (isStream && res.body) {
+          terminal = await readPlanStream(res.body, requestSignal, progress?.onEvent);
+        } else if (!unsupported && contentType === 'application/json') {
+          const value = await res.json().catch(() => undefined);
+          if (isPlan(value)) terminal = value;
+        } else {
+          await res.body?.cancel();
+        }
+        requestSignal.throwIfAborted();
+        if (!terminal) {
+          progress?.onFallback();
+          // A stream worker may still be running. Rejoin it rather than spending quota twice.
+          const resume = isStream ? res.headers.get('X-Request-ID') : null;
+          if (isStream && !resume) {
+            terminal = {
+              status: 409,
+              data: { request_id: 'interrupted-stream', error: {
+                code: 'STREAM_RESULT_UNAVAILABLE', retryable: true, details: null,
+                message: 'Mất kết nối và thiếu mã để nối lại. Vui lòng kiểm tra rồi thử lại.',
+              } },
+            };
+          } else {
+            res = await send(false, resume);
+          }
+        }
+      }
     } catch (networkErr: any) {
-      if (signal?.aborted) {
+      if (signal?.aborted || networkErr?.name === 'AbortError') {
         throw networkErr;
       }
       if (timeoutSignal.aborted) {
@@ -444,6 +578,11 @@ class PlanService {
         },
       };
       throw apiErr;
+    }
+
+    if (terminal) {
+      if ('data' in terminal) throw terminal;
+      return terminal;
     }
 
     let body: any;
@@ -481,15 +620,8 @@ class PlanService {
     }
 
     if (!res.ok) {
-      const retryAfterHeader = res.headers.get('Retry-After');
       const errorData = body as ErrorEnvelope;
-      const details = errorData?.error?.details;
-      const wait = retryAfterHeader && /^\d+$/.test(retryAfterHeader)
-        ? Number(retryAfterHeader)
-        : details?.retry_after_seconds ?? details?.retry_after_s;
-      const retryAfterSeconds = typeof wait === 'number' && Number.isSafeInteger(wait) && wait >= 0
-        ? wait
-        : undefined;
+      const retryAfterSeconds = getRetryAfter(errorData, res.headers.get('Retry-After'));
       if (retryAfterSeconds !== undefined && errorData?.error) {
         errorData.error.details = {
           ...(errorData.error.details || {}),

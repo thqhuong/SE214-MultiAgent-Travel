@@ -46,6 +46,7 @@ test('live prices are optional and the cost ledger uses Vietnamese labels', asyn
   plan.budget.within_budget = null;
   await page.route('**/api/v2/capabilities', (route) => route.fulfill({ json: capabilities }));
   let priceAssumptions: unknown;
+  await page.route('**/api/v2/plans/stream', route => route.fulfill({ status: 404 }));
   await page.route('**/api/v2/plans', async (route) => {
     priceAssumptions = route.request().postDataJSON().price_assumptions;
     await route.fulfill({ json: plan });
