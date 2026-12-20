@@ -14,6 +14,10 @@ ID chỉ có nghĩa trong một response/context; không dùng để tìm sessio
 | `GET /api/v2/capabilities` | 200 các mode/capability đã xác minh, giới hạn request, timezone; không lộ dashboard/key. Capability thiếu chưa được gọi supported. |
 | `GET /api/v2/places/search?q=...&limit=5` | 200 `{data_mode,places,sources}`; q trim 2–120 ký tự, limit 1–10; places có ResolvedPlace. |
 | `POST /api/v2/plans` | 200 PlanResponse kể cả nghiệp vụ infeasible/no_data; lỗi transport/input theo envelope mục 7. |
+| `POST /api/v2/plans/stream` | Cùng đầu vào và giới hạn của một lượt lập lịch. Luồng SSE gửi `agent_event`, kết thúc bằng `plan_result` hoặc `plan_error`. Khi máy chủ chưa hỗ trợ (404/405), giao diện có thể dùng `POST /api/v2/plans`. |
+| `POST /api/v2/plans/resume?resume=…` | Nối lại đúng lượt SSE bị ngắt bằng giá trị `X-Request-ID` của luồng và cùng nội dung yêu cầu. Trả kết quả hoặc lỗi của lượt gốc. Không tạo lượt gọi nhà cung cấp mới. |
+
+Khi mất kết nối SSE, backend tạm dừng trước lần gọi dịch vụ tiếp theo và chờ tối đa 2 giây để nối lại. Nút Hủy dừng đọc luồng và không gửi yêu cầu nối lại. Lời gọi dịch vụ đã gửi có thể hoàn tất. Kết quả cuối chỉ được giữ trong bộ nhớ của cùng một tiến trình tối đa 30 giây, tối đa 16 lượt gồm cả các lượt đang chạy. Mã chỉ có hiệu lực cho lần gửi đó. Nếu sai nội dung, hết hạn, đổi tiến trình hoặc đã hủy, backend trả 409 và giao diện để người dùng quyết định có gửi lượt mới hay không.
 
 Place search không thay resolve/kiểm Việt Nam khi POST; ambiguous yêu cầu người dùng làm rõ. Public demo dùng live; fixture/snapshot chỉ dùng môi trường test/local/benchmark có nhãn rõ. Không tự tráo fixture khi provider lỗi.
 
@@ -27,6 +31,9 @@ Capabilities có `checked_at`, `intercity_modes`/`local_modes` là danh sách `{
 | trip_type | `round_trip|one_way` | round_trip; days tính cả đi/về. |
 | days, travelers | integer 1–5, 1–10 | Bắt buộc. |
 | budget_vnd | integer >0 | Tổng cả nhóm, hard constraint theo cận trên. |
+| interpret_with_gemini | Boolean nghiêm ngặt, mặc định false | Client PR #41 tự động gửi `true` khi có ghi chú hợp lệ, máy chủ bật tính năng và người dùng không chọn xử lý cục bộ; mặc định backend vẫn `false`. |
+| extra_activity | Object tùy chọn | Bổ sung một điểm vào lịch hiện tại. Chỉ dùng khi máy chủ hỗ trợ. |
+| preference_note | Chuỗi tùy chọn, tối đa 300 ký tự sau khi bỏ khoảng trắng ở hai đầu | Mong muốn bổ sung bằng tiếng Việt. Chỉ gửi khi `supports_preference_note=true`. Chuỗi trống tương đương bỏ qua. |
 | interests | 0–5 tag duy nhất | `nature/culture/food/family/relaxation/adventure`; mặc định []. |
 | transport.intercity | PreferenceInput | Bắt buộc; `suggest/car/motorbike/coach/train/flight/walk/other`. |
 | transport.local | PreferenceInput | Bắt buộc; `suggest/car/motorbike/walk/other`. |
@@ -39,7 +46,8 @@ PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, kh�
 
 | constraints field | Ràng buộc | Mặc định |
 | --- | --- | --- |
-| day_start, day_end | HH:mm; start<end, cùng ngày | 08:00, 18:00 |
+| day_start, day_end | HH:mm; start<end, cùng ngày | 07:00, 21:00 |
+| intercity_departure_time | null hoặc HH:mm, trước day_end; được sớm hơn day_start, chỉ áp dụng cho chặng liên tỉnh ngày 1 | null (bỏ khỏi JSON) |
 | max_daily_travel_minutes | integer 30–720; kiểm upper+buffer | 240 |
 | transfer_buffer_minutes | integer 0–60; mỗi leg có di chuyển, same_location dùng 0 | 15 |
 | min_break_minutes_per_day | integer 0–180 | 60 |
@@ -89,11 +97,13 @@ PreferenceInput=`{preference,label}`; label trim 2–40 chỉ có khi other, kh�
 
 ResolvedPlace=`{place_id,name,province,country_code:"VN",coordinates,source_ids}`. ModeSelection=`{requested_mode,selected_mode,route_support,reason}`; selected_mode cụ thể; route_support=`supported|unavailable|not_applicable` (intercity không cần chặng có thể not_applicable). Không đổi requested_mode cụ thể.
 
-ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,visit_minutes_range:null|{lower,upper},opening_hours:null|string,source_ids,assumption_ids}`. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
+ItineraryDay=`{day_number,date:null|YYYY-MM-DD,stops,legs}`. Stop=`{stop_id,kind,place_id:null|string,poi_id:null|string,location_ref_stop_id:null|string,name,coordinates:null|[lon,lat],arrival_time:null|HH:mm,departure_time:null|HH:mm,visit_minutes,visit_minutes_range:null|{lower,upper},opening_hours:null|string,source_ids,assumption_ids}`, thêm `estimated_cost_per_person_vnd`, `estimated_cost_group_vnd` (`{lower,upper}`) và `cost_note` (string), bỏ khỏi JSON khi null. Kind=`origin_anchor|destination_anchor|stay_area_anchor|poi|break`; anchor có place_id, poi có poi_id, break không tự tạo venue. Break cùng vị trí tham chiếu location_ref_stop_id của non-break stop ngay trước trong cùng ngày; các stops khác null; không cho tham chiếu vòng. Mỗi name/coordinates/opening_hours factual phải có source phù hợp; giả định tách bằng assumption_ids.
 
 POI stop bắt buộc có visit_minutes_range integer 1–480/lower≤upper, bằng range trong registry PoiCandidate và có source/timing assumption. visit_minutes phải thuộc range; non-POI range=null. Chọn dwell trong range được phép, đổi minimum/range không được. Thiếu căn cứ thì preparation khóa policy estimate 30–120 phút trước planning, không model tự chọn cận. Vi phạm sinh POI_VISIT_DURATION_OUT_OF_RANGE/POI_VISIT_RANGE_CHANGED và reject candidate, không trả partial/unverified để hợp thức hóa POI 0 phút. Fixture dwell n có range {n,n}; cận mặc định không xác nhận thời lượng thực ngoài đời.
 
 Leg=`{leg_id,from_stop_id,to_stop_id,scope:intercity|local,mode,route_support:supported|unavailable,distance_meters:null|integer,duration_minutes_range:null|{lower,upper},buffer_minutes,departure_time:null|HH:mm,arrival_time:null|HH:mm,source_ids,assumption_ids}`. Range phút integer≥0. Khi unavailable, duration bắt buộc null; tham khảo ô tô được ghi riêng trong Explanation, không đưa vào duration của mode khác. Trường mode không nhận suggest.
+
+Trên nhánh tích hợp SCRUM-52, mỗi chặng có thêm trường phản hồi tùy chọn `route_polyline` (chuỗi hoặc null). Giá trị lấy từ `routes[0].geometry` của chính lượt [ORS Directions dạng JSON](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/requests-and-return-types) đã dùng để tính chặng. Giải mã thành các cặp vĩ độ và kinh độ với độ chính xác 5 chữ số thập phân cho Leaflet. Tọa độ điểm dừng trong API vẫn theo thứ tự kinh độ, vĩ độ. Backend lược bỏ trường này khi thiếu đường đi. Giao diện dùng nét đứt nếu thiếu hoặc không giải mã được, bỏ chặng không di chuyển và không dùng đường mô phỏng để tính lại chi phí hay thời gian. Dữ liệu cũ vẫn đọc được, request giữ nguyên.
 
 Duration upper+buffer tạo clock và travel cap. Chặng thiếu thời gian khiến clock phụ thuộc null, feasibility không feasible. date null cho lịch tương đối vẫn có thể feasible nếu không có kiểm tra phụ thuộc ngày bị thiếu. Danh sách ID, mối nối, ngày/điểm neo và nguồn phải đạt validator, không chấp nhận “partial” để hợp thức hóa lỗi dữ liệu nội bộ.
 
@@ -223,3 +233,24 @@ Optional Gemini lỗi/quota không tự làm toàn lượt 503: dùng lời gi�
 Kiểm đích: tham chiếu IDs/clock/day anchors; POI dwell0/dưới lower/trên upper/tự đổi range bị reject, fixture range{n,n} và fallback30..120 có timing assumption; upper-bound timing; manifest đủ/missing/free/not_applicable; quantities 4 người/2 phòng/4 đêm; sửa không nới hard/minimum dwell; model bịa source/citation; cap tính retries/model/token-count HTTP; admission/deadline; thiếu RAG/model vẫn có nghiệp vụ. [12 ca](../evaluation/cases-v1.md) và [traceability](../srs/traceability-v1.md) là checklist, không phải test v1 đã chạy.
 
 Migration theo domain và API đã thống nhất: triển khai schema/validator v2 song song v1 → test contracts/provider fakes → frontend chuyển endpoint có cấu hình → live smoke có nguồn. V0 không được đổi response shape ngầm; xóa/deprecate chỉ bằng quyết định riêng sau khi không còn consumer. [Thiết kế hệ thống](system-design-v1.md) và [chính sách nguồn](../data/provider-policy-v1.md) dùng các type/counters trên.
+
+
+## Bổ sung tùy chọn ở bản xem thử SCRUM-52
+
+`GET /api/v2/capabilities` trả thêm `supports_pace`. Chỉ gửi `pace` khi giá trị này là `true`. Máy chủ cũ và fixture tiếp tục nhận payload cũ. POST `/api/v2/plans` nhận `pace` thuộc `relaxed | balanced | intensive`, mặc định `balanced`. Phản hồi live trả lại nhịp độ đã dùng để xuất JSON và đối chiếu khi sửa.
+
+| Trường tùy chọn | Ý nghĩa |
+| --- | --- |
+| `days[].stops[].purpose` | `visit` tham quan, `meal` bữa chính, `cafe` ăn nhẹ, `evening` tham quan tối. Đều dùng `kind=poi` cùng ID, tọa độ và nguồn trong danh mục. |
+| `days[].stops[].meal_slot` | `breakfast`, `lunch` hoặc `dinner` dành cho bữa chính có quán. |
+| `days[].free_time_reason` | Lý do còn thời gian tự do cuối ngày. Không suy ra thêm lượt tham quan từ trường này. |
+
+Dữ liệu cũ thiếu các trường này vẫn dùng `kind`. Không đổi hình dạng lỗi, cách tính `status` và `feasibility`. Giờ mở cửa của quán là thông tin tham khảo. Client hiển thị dự toán nhóm, không coi giá là báo giá của từng quán.
+
+### Ghi chú và chỉnh từng ngày · SCRUM-52
+
+`GET /api/v2/capabilities` công bố `supports_preference_note`, `supports_gemini_preferences` và `supports_extra_activity`. Cờ thiếu được hiểu là tắt. Client bỏ các trường không được hỗ trợ. Khi có ghi chú hợp lệ (sau bỏ khoảng trắng) và `supports_gemini_preferences=true`, giao diện xem thử PR #41 tự động gửi `interpret_with_gemini=true` khi người dùng bấm lập/sửa lịch (không gửi trong lúc đang gõ) và hiển thị thông báo rõ ngay dưới ô nhập kèm lựa chọn chuyển sang **Chỉ xử lý trong VietRoute**. Ghi chú trống/khoảng trắng hoặc đã xóa sẽ bỏ cả `preference_note` và `interpret_with_gemini`. Sửa hoặc tính lại giữ nguyên chế độ xử lý đã chọn (không tự động gửi lại ghi chú cũ từng chọn xử lý cục bộ). Không nhập dữ liệu riêng. Chuỗi dài quá 300 ký tự, email, số điện thoại, URL hoặc một số mẫu địa chỉ riêng trả 422.
+
+Với `interpret_with_gemini=true`, khi bật cờ phía máy chủ, live M1 được phân tích phần ghi chú du lịch đã kiểm tra theo [ADR-002](adr-002-planning-and-agent-design.md). Schema backend vẫn mặc định `interpret_with_gemini=false` để giữ tương thích với client cũ, fixture và bộ kiểm thử hiện có; xử lý cục bộ vẫn là mặc định ở máy chủ khi chưa bật cờ hoặc khi không có `interpret_with_gemini=true`. Trường hợp nghi ngờ về dữ liệu, lỗi mô hình hoặc JSON không đạt sẽ dùng đối chiếu trong danh mục. Mô hình lập lịch chỉ nhận ý định đã kiểm định và mã công cộng kèm điểm. Các ràng buộc người dùng đã chọn trên biểu mẫu giữ nguyên. Không đưa ghi chú vào tệp xuất. `E-PREFERENCES` đối chiếu điểm thực sự xuất hiện. `E-WISH-*` giải thích cách xử lý, điều đã hiểu và điều chưa thể xác nhận.
+
+`days[].available_extras` có thể liệt kê `visit`, `cafe`, `evening` nếu ngày còn trống và có ứng viên. Đây là lựa chọn cần thử, chưa phải cam kết đặt được. Dùng lại POST lập lịch với `extra_activity.day` đánh số từ 1, `kind` thuộc ba giá trị trên và `baseline` là mảng theo ngày, mỗi ngày 1–12 mục gồm `poi_id`, `purpose`, `visit_minutes`, `meal_slot` nếu có. Máy chủ tra cứu lại ID, loại, khung giờ và thời lượng, tính lại đường đi và chi phí. Không nhận giá, giờ đến hoặc tọa độ từ lịch cũ. Mã lạ, trùng hoặc sai loại bị từ chối. Không chuyển baseline vào mô hình. Chỉ thay lịch trên client nếu vẫn đủ các điểm cũ, thêm đúng loại vào ngày đã chọn và kết quả đạt `complete` cùng `feasible`. Nếu không, giữ bản trước. Chọn giữ thời gian tự do chỉ thay đổi trạng thái giao diện.

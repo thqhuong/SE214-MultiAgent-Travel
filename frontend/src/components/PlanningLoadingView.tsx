@@ -1,189 +1,114 @@
-import React, { useEffect, useState } from 'react';
+import { ArrowRight, Check, CircleAlert, LoaderCircle, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
+import type { AgentProgressEvent } from '../services/planService';
 
 interface PlanningLoadingViewProps {
   origin: string;
   destination: string;
   days: number;
-  hasPreviousPlan?: boolean;
-  onCancel?: () => void;
+  dataSourceMode: 'backend' | 'mock';
+  analyzingPreferences?: boolean;
+  agentEvents: AgentProgressEvent[];
+  onCancel: () => void;
 }
 
-export const PlanningLoadingView: React.FC<PlanningLoadingViewProps> = ({
+const eventStatus = {
+  running: { label: 'Đang xử lý', Icon: LoaderCircle },
+  done: { label: 'Hoàn tất', Icon: Check },
+  retry: { label: 'Đang thử lại', Icon: RotateCcw },
+  fallback: { label: 'Dùng phương án dự phòng', Icon: CircleAlert },
+};
+
+function RouteIllustration() {
+  return (
+    <div className="waiting__landscape" aria-hidden="true">
+      <svg viewBox="0 0 320 108" fill="none">
+        <path d="M40 82A200 200 0 0 1 280 82" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeDasharray="3 6" opacity=".65" />
+        <circle cx="40" cy="82" r="13" fill="currentColor" opacity=".14" />
+        <circle cx="40" cy="82" r="6" fill="white" stroke="currentColor" strokeWidth="3" />
+        <ellipse cx="280" cy="83" rx="12" ry="4" fill="currentColor" opacity=".18" />
+        <MapPin x="264" y="52" size={32} fill="currentColor" stroke="white" strokeWidth={1.5} />
+        <g className="waiting__plane">
+          <path d="M-17-14 21 0-17 14-10 0Z" fill="currentColor" stroke="white" strokeWidth="3"
+            strokeLinejoin="round" paintOrder="stroke" />
+          <path d="M-10 0 14 0-13 6Z" fill="var(--primary-soft)" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+function AgentProgress({ event }: { event: AgentProgressEvent }) {
+  const { label, Icon } = eventStatus[event.status];
+  return (
+    <li className="waiting__step" data-status={event.status}>
+      <span className="waiting__icon" aria-hidden="true">
+        <Icon size={19} className={event.status === 'running' ? 'animate-spin' : undefined} />
+      </span>
+      <div>
+        <div className="waiting__status">
+          <strong>{label}</strong>
+          {typeof event.elapsed_ms === 'number' && (
+            <span className="num" title="Thời điểm ghi nhận kể từ lúc bắt đầu">+{event.elapsed_ms} ms</span>
+          )}
+        </div>
+        <p>{event.message}</p>
+        <div className="waiting__agents">
+          <span>{event.from_agent}</span>
+          <ArrowRight size={14} aria-label="chuyển đến" />
+          <span>{event.to_agent}</span>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+export function PlanningLoadingView({
   origin,
   destination,
   days,
-  hasPreviousPlan = false,
+  dataSourceMode,
+  analyzingPreferences = false,
+  agentEvents,
   onCancel,
-}) => {
-  const [stepIndex, setStepIndex] = useState(0);
-
-  // 3 high-level UX steps (Thu An spec) paired with architectural agents (HƯỚNG design)
-  const steps = [
-    {
-      title: 'Tiếp nhận điều kiện chuyến đi',
-      desc: 'Coordinator Agent tiếp nhận và chuẩn hóa các ràng buộc chuyến đi...',
-    },
-    {
-      title: 'Đang đối chiếu địa điểm & chặng di chuyển',
-      desc: 'Geocoding, POI & Planning Agent tìm kiếm điểm tham quan và tính toán ma trận cự ly...',
-    },
-    {
-      title: 'Cân đối chi phí và xây dựng lịch trình',
-      desc: 'Budget Agent & PlanValidator lập manifest chi phí và kiểm định độc lập các ràng buộc...',
-    },
-  ];
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setStepIndex((prev) => (prev < steps.length - 1 ? prev + 1 : prev));
-    }, 600);
-    return () => clearInterval(timer);
-  }, []);
-
+}: PlanningLoadingViewProps) {
   return (
-    <div style={{ maxWidth: '640px', margin: '40px auto', textAlign: 'center' }}>
-      {hasPreviousPlan && (
-        <div
-          style={{
-            backgroundColor: 'var(--color-paper-warm)',
-            border: '1px solid var(--color-border)',
-            color: 'var(--color-ink-secondary)',
-            borderRadius: 'var(--radius-md)',
-            padding: '10px 16px',
-            marginBottom: '20px',
-            fontSize: '0.8125rem',
-          }}
-        >
-          Kế hoạch trước đó đang được lưu tạm thời. Nếu lượt tính mới bị lỗi, hệ thống sẽ khôi phục kết quả cũ.
+    <section className="waiting">
+      <RouteIllustration />
+      <h1><span>{origin}</span> <span>→ <em>{destination}</em></span></h1>
+      <p className="waiting__summary" role="status">Đang lập lịch trình {days} ngày</p>
+      {agentEvents.length === 0 ? (
+        <div className="waiting__progress waiting__step" role="status">
+          <span className="waiting__icon" aria-hidden="true">
+            <LoaderCircle className="animate-spin" size={19} />
+          </span>
+          <div>
+            {dataSourceMode === 'backend' ? (
+              <>
+                <strong>Đang chờ phản hồi từ API</strong>
+                <p>Sau một thời gian không hoạt động, backend có thể cần thêm thời gian để khởi động.</p>
+              </>
+            ) : <strong>Đang tải kịch bản mẫu trên máy này.</strong>}
+            {analyzingPreferences && (
+              <p className="waiting__gemini">
+                <Sparkles size={15} aria-hidden="true" />
+                <span>Đang phân tích mong muốn của bạn…</span>
+              </p>
+            )}
+          </div>
         </div>
+      ) : (
+        <section className="waiting__progress" aria-label="Dòng chảy phối hợp Multi-Agent">
+          <ol tabIndex={0} aria-label="Các bước xử lý, mới nhất trước" aria-live="polite">
+            {agentEvents.slice().reverse().map(event => (
+              <AgentProgress key={JSON.stringify([event.stage, event.step_id])} event={event} />
+            ))}
+          </ol>
+        </section>
       )}
-
-      {/* Spinner */}
-      <div style={{ position: 'relative', width: '64px', height: '64px', margin: '0 auto 20px auto' }}>
-        <svg width="64" height="64" viewBox="0 0 72 72" fill="none">
-          <circle cx="36" cy="36" r="32" stroke="var(--color-border)" strokeWidth="3" />
-          <circle
-            cx="36"
-            cy="36"
-            r="32"
-            stroke="var(--color-ink)"
-            strokeWidth="3"
-            strokeDasharray="200"
-            strokeDashoffset="60"
-            strokeLinecap="round"
-            style={{
-              animation: 'spin 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite',
-              transformOrigin: 'center',
-            }}
-          />
-        </svg>
-      </div>
-
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-
-      <div style={{ marginBottom: '8px' }}>
-        <span className="badge badge-neutral" style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          ĐANG XỬ LÝ · MULTI-AGENT
-        </span>
-      </div>
-
-      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.625rem', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
-        Lập Lịch Trình {days} Ngày ({origin} &rarr; {destination})
-      </h2>
-      <p style={{ fontSize: '0.875rem', color: 'var(--color-ink-secondary)', marginBottom: '28px', lineHeight: 1.5 }}>
-        Đang tìm kiếm địa điểm tham quan & tối ưu lịch trình theo ngân sách... Quá trình có thể mất từ 30–90 giây, vui lòng không tải lại trang.
-      </p>
-
-      {/* Stepper Card */}
-      <div
-        className="card"
-        style={{
-          padding: '24px',
-          textAlign: 'left',
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          marginBottom: '20px',
-        }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {steps.map((step, idx) => {
-            const isDone = idx < stepIndex;
-            const isCurrent = idx === stepIndex;
-
-            return (
-              <div
-                key={step.title}
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '12px',
-                  opacity: isDone || isCurrent ? 1 : 0.4,
-                  transition: 'opacity 0.2s ease',
-                }}
-              >
-                <div
-                  style={{
-                    width: '22px',
-                    height: '22px',
-                    borderRadius: '50%',
-                    backgroundColor: isDone ? 'var(--color-ink)' : isCurrent ? 'var(--color-paper-warm)' : 'transparent',
-                    border: `1.5px solid ${isDone || isCurrent ? 'var(--color-ink)' : 'var(--color-border)'}`,
-                    color: isDone ? '#FFFFFF' : 'var(--color-ink)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    flexShrink: 0,
-                    marginTop: '2px',
-                  }}
-                >
-                  {isDone ? '✓' : idx + 1}
-                </div>
-
-                <div style={{ flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: '0.9375rem',
-                      fontWeight: 600,
-                      color: isCurrent ? 'var(--color-ink)' : 'var(--color-ink-readable)',
-                    }}
-                  >
-                    {step.title}
-                  </div>
-                  <div style={{ fontSize: '0.8125rem', color: 'var(--color-ink-muted)', marginTop: '2px' }}>
-                    {step.desc}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Cancel Button */}
-      {onCancel && (
-        <div style={{ marginBottom: '16px' }}>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={onCancel}
-            style={{ padding: '8px 20px' }}
-          >
-            Hủy yêu cầu
-          </button>
-        </div>
-      )}
-
-      {/* Transparency Note */}
-      <div style={{ fontSize: '0.75rem', color: 'var(--color-ink-muted)' }}>
-        Tiến trình mô phỏng tĩnh · Chưa gọi API live · Warm deadline: 90 giây
-      </div>
-    </div>
+      <button type="button" className="btn btn-secondary" onClick={onCancel}>
+        <X size={16} aria-hidden="true" /> Hủy yêu cầu
+      </button>
+    </section>
   );
-};
+}

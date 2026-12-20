@@ -211,3 +211,12 @@ Validator nên có bất biến được kiểm tái lập: đổi số traveler
 Một lịch đúng JSON chưa chứng minh khả thi; một nguồn hiện diện chưa chứng minh claim được nguồn hỗ trợ; một subtotal đẹp chưa chứng minh đủ ngân sách. Phải bảo vệ bằng bất biến và scenario tính tay, rồi [giao thức đánh giá](../evaluation/protocol-v1.md) so cùng dữ liệu giữa các cấu hình.
 
 Mọi thay đổi thiết kế phải đồng bộ domain/API/evaluation, giữ migration v0 và ghi trạng thái thực thi theo bằng chứng. [Thiết kế hệ thống](../architecture/system-design-v1.md) quyết định ports/DI/state machine; tài liệu này là nguồn semantics chuyến đi và tiền.
+
+
+## Chính sách nhịp độ cho lịch live SCRUM-52
+
+Mục tiêu mỗi ngày là 2–3 điểm khi thư thả, 3–4 khi cân bằng, 4–5 khi khám phá tối đa. Ngày có chặng liên tỉnh ưu tiên thời gian đi và về. Bữa chính và cà phê không tính vào mục tiêu tham quan. Mốc kết thúc là giới hạn muộn nhất. Khi còn hơn 90 phút, bộ lập lịch xem xét hoạt động phù hợp trước khi giải thích khoảng trống. Không thêm hoạt động sau khi đã về điểm xuất phát.
+
+Bữa sáng nằm trong 07:00–09:00, trưa 11:30–13:30, ăn nhẹ 14:30–17:00, tối 17:30–19:30. Điểm tối nằm trong 18:00–21:00. Kiểm cả giờ mở cửa, thời lượng và giờ người dùng chọn. Một khung bữa chính có tối đa một quán mỗi ngày. Chỉ gắn quán khi có tọa độ, nguồn và giờ phù hợp. Khi thiếu quán, khoảng nghỉ tại chỗ vẫn dùng quy tắc `break` với tham chiếu đến điểm liền trước. Bữa ăn có địa chỉ không thay thế số phút nghỉ bắt buộc.
+
+`C-FOOD` vẫn tính theo tổng số suất của cả chuyến và có thể tham chiếu các điểm ăn chính trong `basis_refs`. `C-ACTIVITY` loại bữa chính và cà phê. `C-OTHER` dự phòng theo định mức riêng cho cà phê khi có thể lập dự toán. Các chặng di chuyển phát sinh vẫn được tính. Một điểm miễn phí cần căn cứ về giá vé vào cửa.

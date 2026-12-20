@@ -1,0 +1,760 @@
+{
+  "date": "2026-12-14",
+  "scope": "SCRUM-52 · internal preview · separate from benchmark",
+  "development": [
+    {
+      "sample": 1,
+      "origin": "Hà Nội",
+      "destination": "Ninh Bình",
+      "days": 3,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 13,
+        "model_calls": 2,
+        "total_tokens": 3481,
+        "elapsed_ms": 12832,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 5085000,
+        "upper": 10160000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "first_trial",
+      "finish": [
+        "20:18",
+        "18:53",
+        "15:36"
+      ],
+      "drawn_legs": 19,
+      "moving_legs": 19,
+      "gemini": [
+        {
+          "purpose": "intent",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 441,
+          "result": {
+            "prefer": [
+              "boats",
+              "nature"
+            ],
+            "avoid": [
+              "climbing"
+            ],
+            "morning": "normal",
+            "afternoon": "normal",
+            "on_day": 0,
+            "period": "any",
+            "activity": "boats",
+            "wanted": [
+              0
+            ],
+            "excluded": [],
+            "uncertain": false
+          }
+        },
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3040
+        }
+      ]
+    },
+    {
+      "sample": 1,
+      "origin": "Hà Nội",
+      "destination": "Ninh Bình",
+      "days": 3,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 13,
+        "model_calls": 2,
+        "total_tokens": 3199,
+        "elapsed_ms": 12138,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 5060000,
+        "upper": 9700000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "with_note",
+      "finish": [
+        "18:54",
+        "18:54",
+        "15:46"
+      ],
+      "drawn_legs": 18,
+      "moving_legs": 18,
+      "gemini": [
+        {
+          "purpose": "intent",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 382,
+          "result": {
+            "prefer": [
+              "boats"
+            ],
+            "avoid": [
+              "climbing"
+            ],
+            "morning": "normal",
+            "afternoon": "normal",
+            "on_day": 0,
+            "period": "any",
+            "activity": "none",
+            "wanted": [
+              0
+            ],
+            "excluded": [
+              2
+            ],
+            "uncertain": false
+          }
+        },
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 2817
+        }
+      ]
+    },
+    {
+      "sample": 1,
+      "origin": "Hà Nội",
+      "destination": "Ninh Bình",
+      "days": 3,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 12,
+        "model_calls": 1,
+        "total_tokens": 2649,
+        "elapsed_ms": 11678,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 5085000,
+        "upper": 10160000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "without_note",
+      "finish": [
+        "20:03",
+        "19:27",
+        "15:36"
+      ],
+      "drawn_legs": 19,
+      "moving_legs": 19,
+      "gemini": [
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 2649
+        }
+      ]
+    },
+    {
+      "sample": 2,
+      "origin": "Hội An",
+      "destination": "Đà Nẵng",
+      "days": 4,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 14,
+        "model_calls": 2,
+        "total_tokens": 3615,
+        "elapsed_ms": 13210,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 4180000,
+        "upper": 7920000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "first_trial",
+      "finish": [
+        "13:25",
+        "20:11",
+        "18:52",
+        "11:41"
+      ],
+      "drawn_legs": 22,
+      "moving_legs": 22,
+      "gemini": [
+        {
+          "purpose": "intent",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 451,
+          "result": {
+            "prefer": [
+              "beach",
+              "local_food"
+            ],
+            "avoid": [],
+            "morning": "active",
+            "afternoon": "slow",
+            "on_day": 0,
+            "period": "any",
+            "activity": "none",
+            "wanted": [],
+            "excluded": [],
+            "uncertain": false
+          }
+        },
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3164
+        }
+      ]
+    },
+    {
+      "sample": 2,
+      "origin": "Hội An",
+      "destination": "Đà Nẵng",
+      "days": 4,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 14,
+        "model_calls": 2,
+        "total_tokens": 3842,
+        "elapsed_ms": 13198,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 4205000,
+        "upper": 7980000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "with_note",
+      "finish": [
+        "20:09",
+        "13:19",
+        "18:52",
+        "12:30"
+      ],
+      "drawn_legs": 23,
+      "moving_legs": 23,
+      "gemini": [
+        {
+          "purpose": "intent",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 457,
+          "result": {
+            "prefer": [
+              "beach",
+              "seafood",
+              "local_food"
+            ],
+            "avoid": [],
+            "morning": "active",
+            "afternoon": "slow",
+            "on_day": 0,
+            "period": "morning",
+            "activity": "beach",
+            "wanted": [],
+            "excluded": [],
+            "uncertain": false
+          }
+        },
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3385
+        }
+      ]
+    },
+    {
+      "sample": 2,
+      "origin": "Hội An",
+      "destination": "Đà Nẵng",
+      "days": 4,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 13,
+        "model_calls": 1,
+        "total_tokens": 3137,
+        "elapsed_ms": 12502,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 4235000,
+        "upper": 8660000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "without_note",
+      "finish": [
+        "20:08",
+        "18:52",
+        "18:51",
+        "14:51"
+      ],
+      "drawn_legs": 29,
+      "moving_legs": 29,
+      "gemini": [
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3137
+        }
+      ]
+    },
+    {
+      "sample": 3,
+      "origin": "Thành phố Hồ Chí Minh",
+      "destination": "Cần Thơ",
+      "days": 5,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 15,
+        "model_calls": 2,
+        "total_tokens": 4080,
+        "elapsed_ms": 13140,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 9015000,
+        "upper": 18080000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "first_trial",
+      "finish": [
+        "16:58",
+        "17:02",
+        "15:29",
+        "16:37",
+        "15:28"
+      ],
+      "drawn_legs": 29,
+      "moving_legs": 29,
+      "gemini": [
+        {
+          "purpose": "intent",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 476,
+          "result": {
+            "prefer": [
+              "boats",
+              "local_food",
+              "shopping"
+            ],
+            "avoid": [],
+            "morning": "normal",
+            "afternoon": "normal",
+            "on_day": 5,
+            "period": "any",
+            "activity": "shopping",
+            "wanted": [],
+            "excluded": [],
+            "uncertain": false
+          }
+        },
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3604
+        }
+      ]
+    },
+    {
+      "sample": 3,
+      "origin": "Thành phố Hồ Chí Minh",
+      "destination": "Cần Thơ",
+      "days": 5,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 15,
+        "model_calls": 2,
+        "total_tokens": 4437,
+        "elapsed_ms": 12757,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 8900000,
+        "upper": 18220000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "with_note",
+      "finish": [
+        "20:10",
+        "18:53",
+        "18:48",
+        "18:47",
+        "15:30"
+      ],
+      "drawn_legs": 34,
+      "moving_legs": 34,
+      "gemini": [
+        {
+          "purpose": "intent",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 465,
+          "result": {
+            "prefer": [
+              "boats",
+              "local_food",
+              "markets"
+            ],
+            "avoid": [],
+            "morning": "normal",
+            "afternoon": "normal",
+            "on_day": 5,
+            "period": "any",
+            "activity": "shopping",
+            "wanted": [],
+            "excluded": [],
+            "uncertain": false
+          }
+        },
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3972
+        }
+      ]
+    },
+    {
+      "sample": 3,
+      "origin": "Thành phố Hồ Chí Minh",
+      "destination": "Cần Thơ",
+      "days": 5,
+      "status": "complete",
+      "feasibility": "feasible",
+      "usage": {
+        "external_http_calls": 14,
+        "model_calls": 1,
+        "total_tokens": 3654,
+        "elapsed_ms": 12410,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "budget_range": {
+        "lower": 9190000,
+        "upper": 18700000
+      },
+      "checks": [],
+      "warnings": [],
+      "phase": "without_note",
+      "finish": [
+        "20:08",
+        "19:22",
+        "18:47",
+        "18:48",
+        "16:22"
+      ],
+      "drawn_legs": 36,
+      "moving_legs": 36,
+      "gemini": [
+        {
+          "purpose": "itinerary",
+          "model": "gemini-3.5-flash-lite",
+          "status": 200,
+          "finish": "STOP",
+          "usage": 3654
+        }
+      ]
+    }
+  ],
+  "browser_live": [
+    {
+      "sample": 1,
+      "mode": "live",
+      "interpret_with_gemini_sent": true,
+      "status": "complete",
+      "feasible": "feasible",
+      "finish": [
+        "20:24",
+        "19:14",
+        "15:36"
+      ],
+      "total": {
+        "lower": 5085000,
+        "upper": 10160000
+      },
+      "usage": {
+        "external_http_calls": 13,
+        "model_calls": 2,
+        "total_tokens": 3353,
+        "elapsed_ms": 13216,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "warnings": [],
+      "checks": [],
+      "matches": [
+        "Điểm phù hợp trong lịch gồm Khu du lịch sinh thái Tràng An, Khu du lịch Tam Cốc – Bích Động, Khu bảo tồn thiên nhiên Vân Long. Đã bỏ qua Hang Múa – Đỉnh Ngọa Long, Núi Non Nước theo ghi chú.",
+        "Gemini đã phân tích mong muốn của bạn.",
+        "Ưu tiên đi thuyền, thiên nhiên.",
+        "Hạn chế leo núi."
+      ],
+      "stops": [
+        [
+          "Khu du lịch sinh thái Tràng An",
+          "Hi Korea",
+          "Khu di tích Cố đô Hoa Lư",
+          "Công viên văn hóa Tràng An",
+          "Nhà Hàng Trung Tuyết",
+          "Phố cổ Hoa Lư (Hồ Kỳ Lân)"
+        ],
+        [
+          "Khu du lịch Tam Cốc – Bích Động",
+          "Quần thể Chùa Bái Đính",
+          "Động Hoa Sơn",
+          "Chùa và động Địch Lộng",
+          "La Miette Bakery & Bistro"
+        ],
+        [
+          "Khu bảo tồn thiên nhiên Vân Long",
+          "Công viên Thúy Sơn",
+          "Micay seoul Korean restaurant"
+        ]
+      ],
+      "paths": [
+        [
+          8,
+          8
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          5,
+          5
+        ]
+      ]
+    },
+    {
+      "sample": 2,
+      "mode": "live",
+      "interpret_with_gemini_sent": true,
+      "status": "complete",
+      "feasible": "feasible",
+      "finish": [
+        "20:09",
+        "20:07",
+        "20:10",
+        "14:46"
+      ],
+      "total": {
+        "lower": 4450000,
+        "upper": 8660000
+      },
+      "usage": {
+        "external_http_calls": 14,
+        "model_calls": 2,
+        "total_tokens": 3714,
+        "elapsed_ms": 13403,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "warnings": [],
+      "checks": [],
+      "matches": [
+        "Điểm phù hợp trong lịch gồm Bãi biển Mỹ Khê, Bãi Biển Sơn Trà, Bãi tắm Non Nước.",
+        "Gemini đã phân tích mong muốn của bạn.",
+        "Ưu tiên biển, hải sản, nơi yên tĩnh.",
+        "Mong muốn dành buổi sáng nhiều hoạt động.",
+        "Mong muốn dành buổi chiều thư thả.",
+        "Đã xếp biển tại Bãi biển Mỹ Khê.",
+        "Một số điều kiện như mức độ đông đúc hoặc thành phần món ăn cần xác nhận tại chỗ."
+      ],
+      "stops": [
+        [
+          "Bãi biển Mỹ Khê",
+          "Công viên Biển Đông",
+          "NEM Restaurant",
+          "Son Tra Ocean View Cafe",
+          "Ông Minh",
+          "Chợ đêm Sơn Trà"
+        ],
+        [
+          "Danh thắng Ngũ Hành Sơn",
+          "Bãi tắm Non Nước",
+          "Nhà hàng hải sản Bé Anh",
+          "Trúc Lâm Viên",
+          "Mỳ Quảng Dung",
+          "Chợ Hàn"
+        ],
+        [
+          "Chùa Linh Ứng – Bán đảo Sơn Trà",
+          "Bãi Biển Sơn Trà",
+          "Buffet Hải Sản Đà Nẵng Mr Mộc",
+          "Maison du Café",
+          "Nhà Bếp Xưa",
+          "Đặc sản làm quà Đà Nẵng"
+        ],
+        [
+          "Sofia Restaurant",
+          "Cầu Rồng",
+          "Đường đi bộ bên sông Hàn",
+          "Mì Quảng 1A"
+        ]
+      ],
+      "paths": [
+        [
+          8,
+          8
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          6,
+          6
+        ]
+      ]
+    },
+    {
+      "sample": 3,
+      "mode": "live",
+      "interpret_with_gemini_sent": true,
+      "status": "complete",
+      "feasible": "feasible",
+      "finish": [
+        "20:08",
+        "18:51",
+        "16:54",
+        "17:19",
+        "16:17"
+      ],
+      "total": {
+        "lower": 8875000,
+        "upper": 18160000
+      },
+      "usage": {
+        "external_http_calls": 15,
+        "model_calls": 2,
+        "total_tokens": 4527,
+        "elapsed_ms": 12948,
+        "repair_rounds": 0,
+        "termination_reason": "accepted"
+      },
+      "warnings": [],
+      "checks": [],
+      "matches": [
+        "Điểm phù hợp trong lịch gồm Bánh xèo Cà Mau, Tiệm cơm Nam Đô, Bến tàu đi Chợ nổi Cái Răng.",
+        "Gemini đã phân tích mong muốn của bạn.",
+        "Ưu tiên đi thuyền, ẩm thực địa phương, mua quà.",
+        "Đã xếp ẩm thực địa phương ngày 5 tại Bánh xèo Cà Mau."
+      ],
+      "stops": [
+        [
+          "Bến Ninh Kiều",
+          "Bamboo buffet",
+          "Chùa Ông (Quảng Triệu Hội Quán)",
+          "Đình thần Tân An",
+          "Quán Đất Nung",
+          "Chợ đêm Tây Đô – đường Hai Bà Trưng"
+        ],
+        [
+          "Bến tàu đi Chợ nổi Cái Răng",
+          "Lò hủ tiếu Cái Răng",
+          "Sao Hôm",
+          "Chùa Phật Học",
+          "Công viên Lưu Hữu Phước",
+          "Quán Ăn Vịt Xiêm Hương Lúa"
+        ],
+        [
+          "Nhà cổ Bình Thủy",
+          "Thiền viện Trúc Lâm Phương Nam",
+          "Mì cay 186",
+          "Chùa Munirensay",
+          "Công viên Hùng Vương"
+        ],
+        [
+          "Làng du lịch sinh thái Mỹ Khánh",
+          "Vườn trái cây Cái Răng",
+          "Quán ăn Vườn Nhãn",
+          "Bảo tàng Hồ Chí Minh",
+          "Nhà thờ Chánh toà Cần Thơ"
+        ],
+        [
+          "Bánh xèo Cà Mau",
+          "Chợ cổ Cần Thơ",
+          "Chợ Xuân Khánh",
+          "Tiệm cơm Nam Đô"
+        ]
+      ],
+      "paths": [
+        [
+          8,
+          8
+        ],
+        [
+          7,
+          7
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ]
+    }
+  ]
+}

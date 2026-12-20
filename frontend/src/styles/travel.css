@@ -1,0 +1,70 @@
+:root {
+  --forest: #063d32;
+  --jade: #006e57;
+  --mist: #f6f9f6;
+  --muted: #4e635c;
+  --rule: #dfe7e1;
+  --travel-shadow: 0 4px 10px #0b423404, 0 14px 44px -14px #103e3114;
+  --travel-radius: 20px;
+}
+.main-content, .trip-dialog { --primary: var(--jade); --primary-hover: #005644; }
+.main-content :is(.form-title, .route-header h1, .waiting h1) em {
+  color: var(--jade);
+  font-family: var(--font-serif);
+  font-size: 1.12em;
+  font-weight: 425;
+  letter-spacing: -.038em;
+}
+body:has(.trip-form--page, .plan-result) { background: #f8faf8; }
+.mast:not(.mast--home) .wordmark { font-weight: 750; letter-spacing: -.045em; gap: 9px; }
+.mast:not(.mast--home) .action { background: var(--jade); border-radius: 10px; font-weight: 650; }
+.mast:not(.mast--home) .action:hover { background: #005644; }
+.mast .connection { color: var(--muted); font-size: 13px; font-weight: 550; }
+.mast .connection button:hover { color: var(--jade); }
+@media (max-width: 1024px) {
+  .mast:not(.mast--home) { position: relative; }
+}
+
+/* Navigation and shared controls */
+main:focus { outline: none; }
+.skip { position: fixed; top: -100px; z-index: 3000; background: white; padding: 12px; }
+.skip:focus { top: 8px; }
+.wrap { width: min(1200px, 90%); margin-inline: auto; }
+.mast { position: sticky; top: 0; background: white; z-index: 100; border-bottom: 1px solid var(--line); }
+.mast .wrap, .mast nav, .mast button, .connection, .action, .qa-controls {
+  display: flex; align-items: center; gap: 12px;
+}
+.mast .wrap { height: 64px; justify-content: space-between; }
+.mast nav { gap: 36px; }
+.mast nav a { text-decoration: none; font-size: 14px; font-weight: 600; color: var(--ink-2); padding-block: 12px; }
+.mast nav a:hover { color: var(--primary); }
+.wordmark, .connection button, .mast .menu-toggle { background: transparent; border: none; min-height: 44px; }
+.wordmark { font-weight: 700; font-size: 22px; letter-spacing: -.7px; }
+.mast .menu-toggle { display: none; }
+.action { min-height: 48px; padding: 0 20px; border: none; border-radius: 8px; color: white;
+  background: var(--primary); font-weight: 600; font-size: 15px; justify-content: center; transition: background 150ms; }
+.action:hover { background: var(--primary-hover); }
+.mast .action { min-height: 44px; padding: 0 16px; font-size: 14px; }
+.connection { font-size: 13px; color: var(--ink-2); margin-left: auto; gap: 0; }
+.connection button, .mast .menu-toggle { width: 44px; justify-content: center; }
+.qa-controls { justify-content: center; flex-wrap: wrap; padding: 8px; background: white; }
+.qa-controls select { max-width: min(80vw, 340px); }
+
+@media (max-width: 920px) {
+  .mast .menu-toggle { display: flex; order: 3; }
+  .mast .action { margin-left: auto; }
+  .mast nav { display: none; position: absolute; inset: 100% 0 auto; padding: 16px 5%; background: white; border-bottom: 1px solid var(--line); }
+  .mast nav.opened { display: grid; gap: 4px; }
+}
+@media (max-width: 620px) {
+  .mast .wrap { gap: 4px; width: 94%; }
+  .wordmark { font-size: 18px; gap: 6px !important; }
+  .mast .action { font-size: 13px; padding-inline: 12px; gap: 4px; }
+  .connection { position: absolute; top: 100%; background: white; padding-inline: 12px; left: 0; right: 0; justify-content: space-between; }
+  .mast:has(.connection) { margin-bottom: 44px; }
+  .qa-controls { flex-direction: column; }
+}
+
+@media (max-width: 620px) {
+  html { scroll-padding-top: 120px; }
+}

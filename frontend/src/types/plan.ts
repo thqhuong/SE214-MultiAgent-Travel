@@ -30,6 +30,7 @@ export interface PreferenceInput<T extends string> {
 export interface TripConstraints {
   day_start: string; // "HH:mm", e.g. "08:00"
   day_end: string;   // "HH:mm", e.g. "18:00"
+  intercity_departure_time?: string | null;
   max_daily_travel_minutes: number; // 30 - 720
   transfer_buffer_minutes: number;  // 0 - 60
   min_break_minutes_per_day: number;// 0 - 180
@@ -57,7 +58,21 @@ export interface PriceAssumptions {
 
 export type InterestTag = 'nature' | 'culture' | 'food' | 'family' | 'relaxation' | 'adventure';
 
+export type Pace = 'relaxed' | 'balanced' | 'intensive';
+
+export const PREFERENCE_NOTE_LIMIT = 300;
+
+export type ExtraKind = 'visit' | 'cafe' | 'evening';
+
 export interface PlanRequest {
+  interpret_with_gemini?: boolean;
+  extra_activity?: {
+    day: number;
+    kind: ExtraKind;
+    baseline: { poi_id: string; visit_minutes: number; purpose: NonNullable<Stop['purpose']>; meal_slot?: Stop['meal_slot'] }[][];
+  };
+  preference_note?: string;
+  pace?: Pace;
   origin: PlaceQuery;
   destination: PlaceQuery;
   trip_type: TripType;
@@ -92,6 +107,8 @@ export interface ModeSelection {
 export type StopKind = 'origin_anchor' | 'destination_anchor' | 'stay_area_anchor' | 'poi' | 'break';
 
 export interface Stop {
+  purpose?: 'visit' | 'meal' | 'cafe' | 'evening';
+  meal_slot?: 'breakfast' | 'lunch' | 'dinner';
   stop_id: string;
   kind: StopKind;
   place_id: string | null;
@@ -103,12 +120,16 @@ export interface Stop {
   departure_time: string | null; // "HH:mm"
   visit_minutes: number;
   visit_minutes_range: MoneyRange | null;
+  estimated_cost_per_person_vnd?: MoneyRange | null;
+  estimated_cost_group_vnd?: MoneyRange | null;
+  cost_note?: string | null;
   opening_hours: string | null;
   source_ids: string[];
   assumption_ids: string[];
 }
 
 export interface Leg {
+  route_polyline?: string | null;
   leg_id: string;
   from_stop_id: string;
   to_stop_id: string;
@@ -125,6 +146,8 @@ export interface Leg {
 }
 
 export interface ItineraryDay {
+  available_extras?: ExtraKind[];
+  free_time_reason?: string;
   day_number: number;
   date: string | null;
   theme?: string;
@@ -254,6 +277,7 @@ export interface ResourceUsage {
 }
 
 export interface PlanResponse {
+  pace?: Pace;
   request_id: string;
   generated_at: string;
   timezone: string;
@@ -276,28 +300,47 @@ export interface PlanResponse {
   rag_citations: ChunkRef[];
   explanations: Explanation[];
   validation: ValidationReport;
+  validation_findings?: Array<Pick<Violation, 'code' | 'message'> & { requirement?: string }>;
   warnings: PlanWarning[];
   resource_usage: ResourceUsage;
 }
 
 // Error Envelope format
 export type ErrorCode =
+  | 'STREAM_RESULT_UNAVAILABLE'
+  | 'STREAM_CANCELLED'
   | 'INVALID_INPUT'
   | 'OUTSIDE_VIETNAM'
   | 'LOCATION_AMBIGUOUS'
   | 'REQUEST_LIMIT_REACHED'
   | 'PROVIDER_QUOTA_EXHAUSTED'
   | 'PROVIDER_UNAVAILABLE'
+  | 'UPSTREAM_TIMEOUT'
   | 'PROVIDER_TIMEOUT'
   | 'REQUEST_DEADLINE_EXCEEDED'
   | 'RESOURCE_BUDGET_EXHAUSTED'
   | 'INTERNAL_ERROR';
 
+export interface FieldErrorItem {
+  field: string;
+  message: string;
+}
+
 export interface ApiErrorDetail {
+  retry_after?: number | null;
   code: ErrorCode;
   message: string;
   retryable: boolean;
-  details?: Record<string, unknown> | null;
+  details?: {
+    field?: 'origin' | 'destination' | string;
+    fields?: string[];
+    field_errors?: FieldErrorItem[];
+    ambiguous_query?: string;
+    suggestions?: AmbiguitySuggestion[];
+    retry_after_seconds?: number;
+    retry_after_s?: number;
+    [key: string]: unknown;
+  } | null;
 }
 
 export interface ErrorEnvelope {

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="1600" height="8" fill="#1D4ED8"/>
+  <text x="64" y="64" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="30" font-weight="700" fill="#0F172A">Required Budget Coverage (Nguyên tắc missing != 0) &amp; Kiểm định tái lập V-06</text>
+  <text x="64" y="98" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="17" fill="#475569">Đạt đồng nhất trên cả 4 cấu hình (H / L / M0 / M1) · Tách hoàn toàn tính toán tài chính khỏi LLM</text>
+  <line x1="64" y1="118" x2="1536" y2="118" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="64" y="148" width="760" height="660" rx="14" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="92" y="190" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="21" font-weight="700" fill="#0F172A">Required Budget Coverage theo nhóm ca (%)</text>
+  <text x="92" y="216" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">Kiểm đúng quantity_basis; ca thiếu giá giữ total_range_vnd = null</text>
+  <line x1="138" y1="688.0" x2="792" y2="688.0" stroke="#CBD5E1" stroke-dasharray="4 4"/>
+  <text x="126" y="693.0" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">0%</text>
+  <line x1="138" y1="604.0" x2="792" y2="604.0" stroke="#CBD5E1" stroke-dasharray="4 4"/>
+  <text x="126" y="609.0" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">20%</text>
+  <line x1="138" y1="520.0" x2="792" y2="520.0" stroke="#CBD5E1" stroke-dasharray="4 4"/>
+  <text x="126" y="525.0" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">40%</text>
+  <line x1="138" y1="436.0" x2="792" y2="436.0" stroke="#CBD5E1" stroke-dasharray="4 4"/>
+  <text x="126" y="441.0" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">60%</text>
+  <line x1="138" y1="352.0" x2="792" y2="352.0" stroke="#CBD5E1" stroke-dasharray="4 4"/>
+  <text x="126" y="357.0" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">80%</text>
+  <line x1="138" y1="268.0" x2="792" y2="268.0" stroke="#CBD5E1" stroke-dasharray="4 4"/>
+  <text x="126" y="273.0" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">100%</text>
+  <rect x="180" y="268.0" width="148" height="420.0" rx="10" fill="#16A34A"/>
+  <text x="254.0" y="254.0" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="24" font-weight="700" fill="#16A34A">100%</text>
+  <text x="254.0" y="718" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">C-01/02/03/12</text>
+  <text x="254.0" y="742" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#475569">4 ca đủ dữ liệu</text>
+  <text x="254.0" y="764" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#16A34A">5/5 mục · total chính xác</text>
+  <rect x="396" y="352.0" width="148" height="336.0" rx="10" fill="#D97706"/>
+  <text x="470.0" y="338.0" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="24" font-weight="700" fill="#D97706">80%</text>
+  <text x="470.0" y="718" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">C-06 (Thiếu phòng)</text>
+  <text x="470.0" y="742" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#475569">Thiếu C-STAY</text>
+  <text x="470.0" y="764" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#D97706">4/5 mục · total = null</text>
+  <rect x="612" y="436.0" width="148" height="252.0" rx="10" fill="#DC2626"/>
+  <text x="686.0" y="422.0" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="24" font-weight="700" fill="#DC2626">60%</text>
+  <text x="686.0" y="718" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#0F172A">C-10 (Thiếu xe)</text>
+  <text x="686.0" y="742" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#475569">Thiếu C-OUT/RET</text>
+  <text x="686.0" y="764" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="600" fill="#DC2626">3/5 mục · total = null</text>
+  <rect x="868" y="148" width="668" height="660" rx="14" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="896" y="190" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="21" font-weight="700" fill="#0F172A">Bảng kiểm định tự động V-06</text>
+  <rect x="1364" y="164" width="144" height="38" rx="19" fill="#DCFCE7" stroke="#16A34A"/>
+  <text x="1436" y="189" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="16" font-weight="700" fill="#15803D">PASS (8 / 8)</text>
+  <rect x="892" y="236" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="250" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="270" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="271" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">Khóa v1.1-s4-unconfounded · 8/8 SHA-256 khớp</text>
+  <rect x="892" y="304" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="318" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="338" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="339" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">120/120 run_id duy nhất, không trùng lặp</text>
+  <rect x="892" y="372" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="386" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="406" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="407" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">Đủ 120 lượt (H=12, L=36, M0=36, M1=36)</text>
+  <rect x="892" y="440" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="454" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="474" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="475" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">0/3 lần lọt chunk đối kháng CHK-ADV-01</text>
+  <rect x="892" y="508" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="522" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="542" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="543" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">Abstention 100% (3/3) ở ca Ba Tơ (C-12)</text>
+  <rect x="892" y="576" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="590" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="610" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="611" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">Cấu hình H/L/M0 không có citations (0)</text>
+  <rect x="892" y="644" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="658" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="678" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="679" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">M1 Macro Recall@3 = 100% (&gt;= 80%)</text>
+  <rect x="892" y="712" width="620" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <rect x="906" y="726" width="64" height="30" rx="6" fill="#DCFCE7"/>
+  <text x="938" y="746" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#15803D">PASS</text>
+  <text x="986" y="747" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#1E293B">100% lượt C-06 &amp; C-10 giữ total = null</text>
+  <line x1="64" y1="844" x2="1536" y2="844" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="64" y="874" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">Nguồn: out/benchmark_gemini_live/rag_budget_summary.json &amp; test_v06_manifest_determinism_rag_budget.py (6/6 passed).</text>
+</svg>

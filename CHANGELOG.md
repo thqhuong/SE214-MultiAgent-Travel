@@ -9,8 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Backend `/api/v2` (issue #11): `capabilities`, `places/search`, `plans` theo contract v1; bộ dữ liệu mẫu địa danh/POI/chặng có nhãn fixture; bộ dựng kế hoạch tạm `DraftPlanService` thay được bằng luồng Coordinator; ví dụ JSON tại `backend/examples/v2/`.
 - Upgraded GitHub Actions CI workflow supporting automated Python backend tests and Node/Vite frontend builds.
 - Added Dev Company repository standards (PR template, issue templates, Dependabot, CONTRIBUTING).
+
+### Fixed
+- API `/api/v2`: kiểm giới hạn di chuyển trên các chặng đã biết dù còn chặng thiếu thời gian; giữ khoản chiều về không áp dụng cho chuyến một chiều; trả lỗi đầu vào 422 khi ngày cuối chuyến vượt phạm vi lịch hỗ trợ.
 
 ---
 

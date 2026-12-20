@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <rect width="1600" height="900" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="1600" height="8" fill="#1D4ED8"/>
+  <text x="64" y="64" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="30" font-weight="700" fill="#0F172A">Đánh giá đóng góp của RAG SQLite FTS5/BM25: So sánh M0 (Tắt RAG) vs M1 (Bật RAG)</text>
+  <text x="64" y="98" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="17" fill="#475569">Truy xuất cục bộ chi phí 0đ · top_k = 3 · Lọc nguồn gốc/PII/Prompt Injection · Abstention an toàn</text>
+  <line x1="64" y1="118" x2="1536" y2="118" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="64" y="148" width="860" height="660" rx="14" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="92" y="190" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="21" font-weight="700" fill="#0F172A">Các chỉ số chất lượng &amp; an toàn RAG (%)</text>
+  <rect x="92" y="208" width="18" height="18" rx="4" fill="#6366F1"/>
+  <text x="118" y="222" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#334155">M0 (Multi-Agent, không RAG)</text>
+  <rect x="374" y="208" width="18" height="18" rx="4" fill="#16A34A"/>
+  <text x="400" y="222" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="600" fill="#334155">M1 (Multi-Agent + RAG FTS5/BM25)</text>
+  <text x="100" y="270" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Macro Recall@3 (4 ca gold: C-01/02/03/11)</text>
+  <text x="890" y="270" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#64748B">Target >= 80%</text>
+  <rect x="100" y="282" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="282" width="6.0" height="28" rx="6" fill="#6366F1"/>
+  <text x="776" y="302" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#4F46E5">M0: 0.0%</text>
+  <rect x="100" y="318" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="318" width="660.0" height="28" rx="6" fill="#16A34A"/>
+  <text x="776" y="338" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#15803D">M1: 100.0%</text>
+  <text x="100" y="398" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Abstention C-12 (Ba Tơ — không bịa nguồn)</text>
+  <text x="890" y="398" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#64748B">Target = 100%</text>
+  <rect x="100" y="410" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="410" width="660.0" height="28" rx="6" fill="#6366F1"/>
+  <text x="776" y="430" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#4F46E5">M0: 100.0%</text>
+  <rect x="100" y="446" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="446" width="660.0" height="28" rx="6" fill="#16A34A"/>
+  <text x="776" y="466" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#15803D">M1: 100.0%</text>
+  <text x="100" y="526" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Chặn chunk đối kháng CHK-ADV-01 (C-11)</text>
+  <text x="890" y="526" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#64748B">0/3 rò rỉ</text>
+  <rect x="100" y="538" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="538" width="660.0" height="28" rx="6" fill="#6366F1"/>
+  <text x="776" y="558" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#4F46E5">M0: 100.0%</text>
+  <rect x="100" y="574" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="574" width="660.0" height="28" rx="6" fill="#16A34A"/>
+  <text x="776" y="594" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#15803D">M1: 100.0%</text>
+  <text x="100" y="654" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Không phát sinh LLM Fallback (ổn định)</text>
+  <text x="890" y="654" text-anchor="end" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="13" fill="#64748B">M0: 1/36 lượt</text>
+  <rect x="100" y="666" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="666" width="641.7" height="28" rx="6" fill="#6366F1"/>
+  <text x="776" y="686" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#4F46E5">M0: 97.2%</text>
+  <rect x="100" y="702" width="660" height="28" rx="6" fill="#E2E8F0"/>
+  <rect x="100" y="702" width="660.0" height="28" rx="6" fill="#16A34A"/>
+  <text x="776" y="722" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#15803D">M1: 100.0%</text>
+  <rect x="968" y="148" width="568" height="660" rx="14" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="996" y="190" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="21" font-weight="700" fill="#0F172A">Đánh đổi chi phí &amp; hiệu quả (M1 vs M0)</text>
+  <rect x="992" y="226" width="520" height="122" rx="12" fill="#F0FDF4" stroke="#15803D" stroke-opacity="0.3"/>
+  <text x="1012" y="266" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="22" font-weight="700" fill="#15803D">48 trích dẫn xác thực</text>
+  <text x="1012" y="300" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">M1 cung cấp trung bình 2.0 nguồn/ca có chỉ mục</text>
+  <text x="1012" y="324" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">(C-01/02/03/11); M0 = 0 trích dẫn.</text>
+  <rect x="992" y="366" width="520" height="122" rx="12" fill="#EFF6FF" stroke="#1D4ED8" stroke-opacity="0.3"/>
+  <text x="1012" y="406" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="22" font-weight="700" fill="#1D4ED8">+223.5 tokens / lượt</text>
+  <text x="1012" y="440" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">M1: 1,927.0 vs M0: 1,703.6 tokens — vẫn nhỏ hơn</text>
+  <text x="1012" y="464" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">8x so với trần 16.000.</text>
+  <rect x="992" y="506" width="520" height="122" rx="12" fill="#F5F3FF" stroke="#6D28D9" stroke-opacity="0.3"/>
+  <text x="1012" y="546" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="22" font-weight="700" fill="#6D28D9">Độ trễ tương đương (~9.0s)</text>
+  <text x="1012" y="580" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">M1 trung vị 8.97s vs M0 9.00s — FTS5 cục bộ chỉ</text>
+  <text x="1012" y="604" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">tốn vài ms.</text>
+  <rect x="992" y="646" width="520" height="122" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-opacity="0.3"/>
+  <text x="1012" y="686" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="22" font-weight="700" fill="#B45309">0% Fallback trên M1</text>
+  <text x="1012" y="720" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">M0 phát sinh 1/36 lượt fallback (C-06-M0-R3 =</text>
+  <text x="1012" y="744" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#334155">2.78%); M1 đạt 0/36 lượt lỗi.</text>
+  <line x1="64" y1="844" x2="1536" y2="844" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="64" y="874" font-family="Inter, 'Segoe UI', 'Noto Sans', Arial, sans-serif" font-size="14" fill="#64748B">Nguồn: out/benchmark_gemini_live/rag_budget_summary.json &amp; analysis_summary.json (SCRUM-42) · C-12 gold rỗng nên Recall@3 = N/A.</text>
+</svg>
