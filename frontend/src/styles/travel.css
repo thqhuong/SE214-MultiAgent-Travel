@@ -8,7 +8,7 @@
   --travel-radius: 20px;
 }
 .main-content, .trip-dialog { --primary: var(--jade); --primary-hover: #005644; }
-.main-content :is(.form-title, .route-header h1) em {
+.main-content :is(.form-title, .route-header h1, .waiting h1) em {
   color: var(--jade);
   font-family: var(--font-serif);
   font-size: 1.12em;

@@ -1,29 +1,6 @@
 @import '@fontsource-variable/plus-jakarta-sans';
 @import '@fontsource-variable/newsreader/wght-italic';
 
-.waiting .waiting__events {
-  width: min(100%, 36rem);
-  margin: 1.25rem auto;
-  text-align: left;
-}
-
-.waiting .waiting__events h2 { font-size: 1.125rem; }
-.waiting .waiting__events ol { display: grid; gap: .625rem; padding: 0; list-style: none; }
-.waiting .waiting__events li {
-  padding: .75rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  overflow-wrap: anywhere;
-}
-.waiting .waiting__events li p { margin: .375rem 0; }
-.waiting .waiting__agents,
-.waiting .waiting__event-status { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
-.waiting .waiting__event-status { color: var(--ink-muted); font-size: .875rem; }
-.waiting .waiting__event-status[data-status="done"] { color: var(--primary-ink); }
-.waiting .waiting__event-status[data-status="retry"],
-.waiting .waiting__event-status[data-status="fallback"] { color: var(--warn-ink); }
-
 :root {
   --bg: #f6f9f8;
   --surface: #fff;
