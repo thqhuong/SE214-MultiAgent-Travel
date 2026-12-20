@@ -531,8 +531,8 @@ def test_intercity_departure_time_for_cross_province_day1_and_validator():
     assert any(v.code == "DAY_WINDOW_EXCEEDED" for v in bad_outcome.report.violations)
 
 
-def test_live_lunch_covers_min_break_and_no_early_morning_break():
-    """SCRUM-60: Lunch covers min_break; without lunch, break waits until >= 10:30."""
+def test_live_lunch_needs_separate_rest_and_no_early_morning_break():
+    """Keep rest separate from lunch and defer the regular break until midday."""
     from app.core.catalog_v2 import CatalogPoi
     from app.core.timeline_v2 import DayScheduler, PlannedPoiSpec, TimelineValidator
     from app.models.contracts_v2 import (
@@ -609,7 +609,18 @@ def test_live_lunch_covers_min_break_and_no_early_morning_break():
             PlannedPoiSpec("M1", lunch, 75, purpose="meal", meal_slot="lunch"),
         ]],
     )
-    assert not any(s.kind == "break" for s in res_with_lunch.days[0].stops)
+    stops = res_with_lunch.days[0].stops
+    assert sum(s.visit_minutes for s in stops if s.kind == "break") == 60
+    assert any(s.kind == "break" and stops[i-1].meal_slot == "lunch" for i, s in enumerate(stops))
+    stricter = req.model_copy(deep=True)
+    stricter.constraints.min_break_minutes_per_day = 61
+    short = TimelineValidator().validate(
+        stricter,
+        ResolvedLocationsV2(origin=dest, destination=dest, relation="same_province"),
+        res_with_lunch.days,
+        poi_registry=reg,
+    )
+    assert any(v.code == "DAILY_BREAK_MINIMUM_UNMET" for v in short.violations)
     val = TimelineValidator().validate(
         req,
         ResolvedLocationsV2(origin=dest, destination=dest, relation="same_province"),

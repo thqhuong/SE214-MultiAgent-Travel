@@ -183,7 +183,23 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     await expect(page.getByTestId('map2d-clock-activity')).toContainText('Đang di chuyển');
     await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
 
-    // Reset to start of day and switch to 2x to verify 3-beat playback: pre_move -> moving -> at_stop_hold
+    // Scrubbing into a leg and playing must not jump back to its start.
+    const toggle = page.getByTestId('map2d-play-btn');
+    await toggle.click();
+    await expect.poll(async () => Number(await slider.inputValue()), { timeout: 950 })
+      .toBeGreaterThan(Number(midMoveVal));
+    await toggle.click();
+
+    // Advance across a slow frame without losing elapsed time at 1x.
+    await slider.fill(String(minVal));
+    await page.clock.install();
+    await toggle.click();
+    await page.clock.fastForward(1200);
+    await expect.poll(async () => Number(await slider.inputValue()), { timeout: 600 })
+      .toBeGreaterThan(minVal);
+    await toggle.click();
+
+    // Reset to start of day and switch to 2x to verify pre_move -> moving -> at_stop_hold
     await slider.fill(String(minVal));
     const startClockText = await page.getByTestId('map2d-clock-time').innerText();
     await page.getByTestId('map2d-speed-btn').click();
@@ -192,17 +208,17 @@ test.describe('SCRUM-49: Interactive 2D Itinerary Map, Segment Auto-Zoom & Dual 
     const playBtn = page.getByTestId('map2d-play-btn');
     await playBtn.click();
 
-    // Beat 1: 3s pre-move hold (1.5s at 2x) keeps departure clock steady
+    // The departure badge briefly keeps the clock steady.
     const phaseBadge = page.getByTestId('map2d-playback-phase');
     await expect(phaseBadge).toHaveText('Chuẩn bị khởi hành');
     await expect(page.getByTestId('map2d-clock-time')).toHaveText(startClockText);
 
     // Beat 2: Moving animation advances clock smoothly with vehicle visible
-    await expect(phaseBadge).toHaveText('Đang di chuyển', { timeout: 4_000 });
+    await expect(phaseBadge).toHaveText('Đang di chuyển', { timeout: 1_100 });
     await expect(page.getByTestId('map2d-vehicle')).toBeVisible();
     await expect.poll(async () => page.getByTestId('map2d-clock-time').innerText()).not.toBe(startClockText);
 
-    // Beat 3: Arrival hold (3s at 1x, 1.5s at 2x) locks on destination arrival time
+    // Beat 3: Arrival hold locks on destination arrival time
     await expect(phaseBadge).toHaveText('Đã đến điểm', { timeout: 6_000 });
     await playBtn.click();
   });

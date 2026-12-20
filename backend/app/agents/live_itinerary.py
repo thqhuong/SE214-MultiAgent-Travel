@@ -21,10 +21,19 @@ from app.core.timeline_v2 import (
     recommended_live_visit_minutes,
     to_minutes,
 )
+from app.core.vn_transport_hubs import CAI_RANG_MARKET_ID, CAI_RANG_PEAK_END, CAI_RANG_PEAK_START
 from app.models.contracts_v2 import PlanRequestV2, WarningV2
 
 if TYPE_CHECKING:
     from app.agents.coordinator_v2 import EvaluatedCandidate, POISelectionBundle, ResourceLedgerV2
+
+
+def _market_in_peak(schedule: TimelineScheduleResult) -> bool:
+    return any(
+        stop.poi_id == CAI_RANG_MARKET_ID and stop.arrival_time is not None
+        and CAI_RANG_PEAK_START <= stop.arrival_time <= CAI_RANG_PEAK_END
+        for day in schedule.days for stop in day.stops
+    )
 
 
 def _window(poi: CatalogPoi, slot: str) -> bool:
@@ -114,12 +123,22 @@ def improve_live(
     ledger: ResourceLedgerV2,
 ) -> EvaluatedCandidate:
     """Try insertions in priority order, always reverting to the last validated itinerary."""
-    if initial.outcome.rejected_from_candidates or not bundle.catalog:
-        return initial
-    errors = {v.code for v in initial.outcome.report.violations}
-    if errors - {"BUDGET_EXCEEDED", "DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED"}:
+    if not bundle.catalog:
         return initial
     base = initial.schedule_result
+    violations = initial.outcome.report.violations
+    errors = {v.code for v in violations}
+    # A late market visit can run past closing. Only attempt a new, independently
+    # validated ordering when this specific visit is the sole rejected stop.
+    market_ids = {s.stop_id for d in base.days for s in d.stops if s.poi_id == CAI_RANG_MARKET_ID}
+    retry_market = errors == {"POI_OUTSIDE_OPENING_HOURS"} and all(
+        v.affected_refs and set(v.affected_refs) <= market_ids for v in violations
+    )
+    if not retry_market and (
+        initial.outcome.rejected_from_candidates
+        or errors - {"BUDGET_EXCEEDED", "DAY_WINDOW_EXCEEDED", "DAILY_TRAVEL_CAP_EXCEEDED"}
+    ):
+        return initial
     by_id = {p.poi_id: p for p in bundle.ranked_pois}
     if request.extra_activity:
         by_id.update({p.poi_id: p for p in bundle.dining})
@@ -168,7 +187,9 @@ def improve_live(
                 ))
         return best
 
-    def trial(proposed: list[list[PlannedPoiSpec]], *, shorter=False) -> bool:
+    def trial(
+        proposed: list[list[PlannedPoiSpec]], *, shorter=False, require_peak=False,
+    ) -> bool:
         nonlocal attempts, best, days, limited
         if (
             attempts >= (80 if matrix else 24)
@@ -192,6 +213,9 @@ def improve_live(
             poi_registry=bundle.poi_registry,
             day_specs=proposed,
         )
+        # A breakfast or a route reorder must not undo a good market arrival.
+        if (require_peak or _market_in_peak(best.schedule_result)) and not _market_in_peak(result):
+            return False
         result.warnings.extend(w for w in base.warnings if w.code.startswith(("MODEL_", "LLM_")))
         candidate = evaluate(result)
         if (
@@ -211,6 +235,44 @@ def improve_live(
         days = proposed
         best = candidate
         return True
+
+    def prefer_market_morning() -> None:
+        """Use actual directed journey times, without overriding either departure setting."""
+        market = by_id.get(CAI_RANG_MARKET_ID)
+        if (
+            not market or market.preference_score < 0 or _market_in_peak(best.schedule_result)
+            or request.constraints.day_start >= CAI_RANG_PEAK_END
+        ):
+            return
+        current = next(
+            ((i, j) for i, day in enumerate(days) for j, s in enumerate(day)
+             if s.poi_id == market.poi_id), None,
+        )
+        # Do not spend sparse routing calls on an unsolicited extra.
+        if current is None and (
+            not matrix or not set(market.categories).intersection(request.interests)
+            or ("matrix", matrix, center, market.coordinates) not in budget.cache
+            or ("matrix", matrix, market.coordinates, center) not in budget.cache
+        ):
+            return
+        for i in range(0 if base.same_place else 1, len(days)):
+            if intent and intent.on_day and matches(market, intent.activity) and i + 1 != intent.on_day:
+                continue
+            proposal = [day.copy() for day in days]
+            if current is None:
+                if len(proposal[i]) >= high:
+                    continue
+                proposal[i].insert(0, _spec(market, "visit", 0))
+            else:
+                old_day, old_index = current
+                if (old_day, old_index) == (i, 0):
+                    continue
+                # Exchange stops rather than emptying a day or dropping a selected sight.
+                proposal[i][0], proposal[old_day][old_index] = (
+                    proposal[old_day][old_index], proposal[i][0],
+                )
+            if trial(proposal, require_peak=True):
+                return
 
     def insert(
         i: int, slot: str, at: int, minutes: int, theme: str | None = None,
@@ -449,8 +511,26 @@ def improve_live(
             ):
                 # A short meal may still fit before the latest closing window.
                 insert(i, "dinner", len(days[i]), 45)
+        # The day may already end late because of a fixed dinner window, while
+        # the afternoon is still empty. Fill that gap before adding evening stops.
+        for i in order():
+            scheduled = best.schedule_result.days[i].stops
+            gap = next((
+                a.visit_minutes for a, b in pairwise(scheduled)
+                if a.kind == "break" and b.meal_slot == "dinner"
+            ), 0)
+            if gap <= 60 or slow or request.pace == "relaxed":
+                continue
+            at = next(j for j, s in enumerate(days[i]) if s.meal_slot == "dinner")
+            if sights(i) < high and insert(i, "visit", at, 0):
+                continue
+            if "food" in request.interests or (intent and "coffee" in intent.prefer):
+                insert(i, "cafe", at, 40)
+
         for i in order():
             if i == 0 and not base.same_place:
+                continue
+            if days[i][0].poi_id == CAI_RANG_MARKET_ID:
                 continue
             if meal_room(i) and finish(i) + 40 < end and request.constraints.day_start <= "08:00":
                 insert(i, "breakfast", 0, 40)
@@ -486,6 +566,11 @@ def improve_live(
                 if insert(index, extra.kind, position, duration):
                     break
             return best
+        prefer_market_morning()
+        if retry_market and best is initial:
+            return initial
+        if best is not initial:
+            errors.clear()
         if long_trip:
             if (
                 (errors or any(len(day) > high for day in days))

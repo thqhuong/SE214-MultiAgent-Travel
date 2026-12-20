@@ -18,6 +18,9 @@ from app.core.catalog_v2 import RouteEstimate, normalize
 from app.models.contracts_v2 import ResolvedPlaceV2, SourceRefV2, TransportSelection
 
 SOURCE_VN_HUB_REF = "S-VN-HUB-REF"
+CAI_RANG_MARKET_ID = "VN-GUIDE:cho-noi-cai-rang"
+CAI_RANG_PEAK_START = "05:30"
+CAI_RANG_PEAK_END = "07:30"
 
 MODE_LABELS_VI: dict[str, str] = {
     "car": "Ô tô",
@@ -876,7 +879,7 @@ def build_practical_trip_tips(
     local_mode: str,
     scheduled_poi_names: list[str],
     day1_end_clock: int | None,
-    day_start: str | None = None,
+    market_arrival: str | None = None,
 ) -> str | None:
     """Return practical Vietnam traveler tips (parking, early floating market, evening ideas)."""
     dest_norm = normalize(vi_place_display_name(destination_name))
@@ -884,17 +887,9 @@ def build_practical_trip_tips(
     tips: list[str] = []
 
     if "cho noi cai rang" in poi_norm:
-        if day_start and day_start <= "06:30":
-            tips.append(
-                f"Mẹo đi Chợ nổi Cái Răng: Giờ khởi hành {day_start} rất phù hợp để ra bến tàu "
-                "kịp khung giờ chợ họp sung nhất (05:30–07:30 sáng)."
-            )
-        else:
-            tips.append(
-                "Mẹo đi Chợ nổi Cái Răng: Chợ họp sung nhất từ 05:30–07:30 sáng "
-                f"(lịch hiện đang khởi hành từ {day_start or '08:00'}). Bạn có thể bấm nút "
-                "'Đổi xuất phát sớm 05:30' ở điểm Chợ nổi bên dưới hoặc chỉnh Giờ bắt đầu ngày thành 05:30."
-            )
+        peak = f"{CAI_RANG_PEAK_START}–{CAI_RANG_PEAK_END}"
+        arrival = f" Dự kiến đến bến lúc {market_arrival}." if market_arrival else ""
+        tips.append(f"Chợ nổi Cái Răng họp sung nhất từ {peak}.{arrival}")
     if "hoi an" in dest_norm and intercity_mode == "motorbike" and local_mode == "walk":
         tips.append(
             "Lưu ý gửi xe tại Hội An: Phố cổ cấm xe máy theo khung giờ đi bộ; nên gửi xe tại bãi giữ xe "

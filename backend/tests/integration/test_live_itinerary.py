@@ -535,7 +535,8 @@ def test_interpreter_stays_off_by_default_and_when_backend_flag_disabled():
             assert note.lower() not in ("".join(model_flag_off.prompts) + res.text).lower()
 
 
-def can_tho_plan(pace, *, matrix="full", segmented=True):
+def can_tho_plan(pace, *, matrix="full", segmented=True, market_first_minutes=None, events=None,
+                 min_break=60, start=None, travel_cap=360):
     """SCRUM-60: TP.HCM -> Cần Thơ 5d starts Day1 06:00, Day2-5 07:30, keeps meals & afternoon return."""
     from app.agents.coordinator_v2 import CoordinatorPlanServiceV2
     from app.agents.llm_planner_v2 import LLMPlanningAgentV2, TextModelPlanningClient
@@ -584,6 +585,10 @@ def can_tho_plan(pace, *, matrix="full", segmented=True):
                 },
                 {"day_number": 5, "stops": [{"poi_id": "VN-GUIDE:chua-ong-can-tho", "visit_minutes": 60}]},
             ]
+            if market_first_minutes is not None:
+                market = days[1]["stops"].pop(0)
+                market["visit_minutes"] = market_first_minutes
+                days[0]["stops"].insert(0, market)
             return ModelResult(json.dumps({"days": days}), 1000, 300)
 
     def can_tho_provider(req):
@@ -680,17 +685,69 @@ def can_tho_plan(pace, *, matrix="full", segmented=True):
                 "interests": ["culture", "food", "nature"],
                 "transport": {"intercity": {"preference": "car"}, "local": {"preference": "car"}},
                 "constraints": {
-                    "day_start": "07:30" if matrix == "full" else "07:00",
+                    "day_start": start or ("07:30" if matrix == "full" else "07:00"),
                     "intercity_departure_time": "06:00" if matrix == "full" else None,
                     "day_end": "21:00",
-                    "max_daily_travel_minutes": 360,
+                    "max_daily_travel_minutes": travel_cap,
                     "transfer_buffer_minutes": 15,
-                    "min_break_minutes_per_day": 60,
+                    "min_break_minutes_per_day": min_break,
                 },
                 "cost_preferences": {"room_people": 2, "meals_per_person_per_day": 3},
             }
         )
-        return service.plan(req, request_id=f"scrum60-{pace}")
+        return service.plan(
+            req, request_id=f"scrum60-{pace}", on_event=None if events is None else events.append,
+        )
+
+
+@pytest.mark.parametrize("minutes", [105, 120], ids=["before-closing", "past-closing"])
+def test_first_morning_market_moves_to_a_reachable_peak_without_changing_departure(minutes):
+    plan = can_tho_plan("balanced", market_first_minutes=minutes, start="07:00")
+    assert plan.days[0].stops[0].departure_time == "06:00"
+    assert all(day.stops[0].departure_time == "07:00" for day in plan.days[1:])
+    markets = [(d.day_number, s) for d in plan.days for s in d.stops
+               if s.poi_id == "VN-GUIDE:cho-noi-cai-rang"]
+    assert len(markets) == 1
+    day, market = markets[0]
+    assert day > 1 and "05:30" <= market.arrival_time <= "07:30"
+    assert market.visit_minutes == minutes
+    assert not plan.validation.violations
+    assert plan.resource_usage.external_http_calls <= 32
+    assert all(any(s.purpose == "visit" for s in d.stops) for d in plan.days)
+    assert all(any(s.meal_slot == "dinner" for s in d.stops) for d in plan.days[:-1])
+
+
+def test_evening_idle_time_is_filled_even_when_daily_rest_is_optional():
+    # Each mocked local leg costs 30 min. Allow a seventh leg (155 + 7*30).
+    plan = can_tho_plan("balanced", start="07:00", min_break=0, travel_cap=390)
+    first = plan.days[0]
+    assert any(s.meal_slot == "dinner" for s in first.stops)
+    assert all(s.visit_minutes <= 90 for s in first.stops if s.kind == "break")
+    assert plan.feasibility == "feasible"
+    assert plan.resource_usage.external_http_calls <= 32
+
+
+@pytest.mark.parametrize("minimum", [60, 90])
+def test_meals_are_separate_from_required_rest_and_wait_before_dinner_is_bounded(minimum):
+    plan = can_tho_plan("balanced", start="07:00", min_break=minimum)
+    assert plan.feasibility == "feasible"
+    for day in plan.days:
+        breaks = [s for s in day.stops if s.kind == "break"]
+        assert sum(s.visit_minutes for s in breaks) >= minimum
+        assert max(s.visit_minutes for s in breaks) <= max(minimum, 90)
+        assert any(s.meal_slot == "lunch" for s in day.stops)
+
+
+def test_stream_announces_only_the_final_accepted_costs():
+    events = []
+    plan = can_tho_plan("balanced", events=events)
+    amounts = [e["metrics"] for e in events if "total_upper_vnd" in (e.get("metrics") or {})]
+    total = plan.budget.total_range_vnd
+    assert len(amounts) == 1
+    assert (amounts[0]["total_lower_vnd"], amounts[0]["total_upper_vnd"]) == (
+        total.lower, total.upper,
+    )
+    assert amounts[0]["item_count"] == len(plan.budget.items)
 
 
 @pytest.mark.parametrize("matrix", ["sparse", "unavailable"])

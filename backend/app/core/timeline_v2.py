@@ -17,6 +17,7 @@ from typing import Literal
 
 from app.core.catalog_v2 import SOURCE_ROUTE, CatalogPoi, PlaceCatalog, RouteEstimate, normalize
 from app.core.vn_transport_hubs import (
+    CAI_RANG_MARKET_ID,
     SOURCE_VN_HUB_REF,
     build_live_anchor_name,
     build_practical_trip_tips,
@@ -919,12 +920,8 @@ class _ScheduleContext:
         start = day_start_minutes(self.request, day, same_place=self.same_place)
         _, _, clock, _, _, _ = self._simulate_day_stops(day, stops, start)
         minimum = self.request.constraints.min_break_minutes_per_day
-        covered_rest = sum(
-            self._poi_stop_from_spec("probe", s)["visit_minutes"]
-            for s in specs
-            if s.meal_slot == "lunch" or s.purpose == "cafe"
-        )
-        minimum = max(0, minimum - covered_rest)
+        # Only explicit breaks count. Time waiting at the previous stop can
+        # cover part of the minimum, but a restaurant or cafe visit cannot.
         has_lunch = any(s.meal_slot == "lunch" for s in specs)
         lunch_index = next((i for i, s in enumerate(specs) if s.meal_slot == "lunch"), None)
         break_inserted = minimum <= 0
@@ -1395,7 +1392,10 @@ class _ScheduleContext:
             local_mode=self.transport.local.selected_mode,
             scheduled_poi_names=[p.name for p in self.scheduled_pois],
             day1_end_clock=day1_end,
-            day_start=self.request.constraints.day_start,
+            market_arrival=next(
+                (s.arrival_time for d in days for s in d.stops if s.poi_id == CAI_RANG_MARKET_ID),
+                None,
+            ),
         )
         if practical_tips:
             self.explanations.append(
@@ -1993,15 +1993,9 @@ class TimelineValidator:
                             message="Hoạt động thiếu giờ mở cửa hoặc nằm ngoài khung giờ phù hợp.",
                         ))
 
-            # Check break references and minimum daily break (lunch/cafe also count as rest in live)
+            # Match the daily rest total shown to the traveler.
             has_pois = any(s.kind == "poi" for s in day.stops)
-            break_total = sum(
-                s.visit_minutes
-                for s in day.stops
-                if s.kind == "break"
-                or getattr(s, "meal_slot", None) == "lunch"
-                or getattr(s, "purpose", None) == "cafe"
-            )
+            break_total = sum(s.visit_minutes for s in day.stops if s.kind == "break")
             if has_pois and break_total < min_break:
                 violations.append(
                     Violation(
