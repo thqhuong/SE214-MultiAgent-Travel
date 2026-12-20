@@ -920,10 +920,25 @@ class CoordinatorPlanServiceV2:
             transport=schedule_res.transport,
             days=schedule_res.days,
         )
+        # Improvement and repairs can still change both the route and prices.
+        self._emit_event(
+            state,
+            stage="budget",
+            from_agent="PlanningAgent",
+            to_agent="BudgetAgent",
+            status="done",
+            message="Đã đối chiếu chi phí dự kiến với ngân sách của nhóm.",
+            metrics={"attempt": attempt_num},
+        )
+        return {"current_budget": budget_res}
+
+    def _emit_final_budget(self, state: CoordinatorStateV2, chosen: EvaluatedCandidate) -> None:
+        budget_res = chosen.budget_result
+        attempt_num = chosen.attempt_index + 1
         total = budget_res.budget.total_range_vnd
         budget_msg = (
             f"Đã tính xong {len(budget_res.budget.items)} khoản chi phí: "
-            f"{total.lower:,}–{total.upper:,} VND."
+            f"{total.lower:,}–{total.upper:,} VND.".replace(",", ".")
             if total is not None
             else f"Đã tính {len(budget_res.budget.items)} khoản chi phí "
             f"(thiếu dữ liệu giá cho {len(budget_res.budget.missing_cost_ids)} khoản)."
@@ -940,13 +955,12 @@ class CoordinatorPlanServiceV2:
         self._emit_event(
             state,
             stage="budget",
-            from_agent="PlanningAgent",
-            to_agent="BudgetAgent",
+            from_agent="BudgetAgent",
+            to_agent="CoordinatorAgent",
             status="done",
             message=budget_msg,
             metrics=metrics,
         )
-        return {"current_budget": budget_res}
 
     def _evaluate(
         self, request: PlanRequestV2, bundle: POISelectionBundle,
@@ -1321,6 +1335,7 @@ class CoordinatorPlanServiceV2:
         else:
             rag_citations = []
 
+        self._emit_final_budget(state, chosen)
         total = chosen.budget_result.budget.total_range_vnd
         chosen_pois = [p for p in chosen.schedule_result.scheduled_pois if not p.dining]
         if self.catalog.data_mode == "live":

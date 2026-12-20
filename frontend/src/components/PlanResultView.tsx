@@ -774,12 +774,13 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                               {plan.data_mode === 'live' &&
                                 stop.kind === 'poi' &&
                                 stop.name.toLowerCase().includes('chợ nổi cái răng') &&
-                                request.constraints.day_start > '06:30' &&
+                                stop.arrival_time && stop.arrival_time > '07:30' &&
+                                request.constraints.day_start > '05:30' &&
                                 onQuickReplan && (
                                   <div className="tl-early-tip">
                                     <span>
-                                      Chợ họp sung nhất 05:30–07:30 (lịch đang dùng giờ bắt đầu{' '}
-                                      {request.constraints.day_start}).
+                                      Chợ họp sung nhất 05:30–07:30. Lịch hiện tại đến bến lúc{' '}
+                                      {stop.arrival_time}.
                                     </span>
                                     <button
                                       type="button"

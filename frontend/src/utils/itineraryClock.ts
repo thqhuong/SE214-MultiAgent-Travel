@@ -686,7 +686,7 @@ export function computeSegmentCameraTarget(
   };
 }
 
-const PRE_MOVE_HOLD_MS = 3000;
+const PRE_MOVE_HOLD_MS = 650;
 const POST_ARRIVE_HOLD_MS = 3000;
 
 function moveDurationMsForLeg(durationMinutes: number): number {

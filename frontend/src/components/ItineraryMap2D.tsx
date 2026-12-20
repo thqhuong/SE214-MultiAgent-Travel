@@ -215,24 +215,18 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     }
   }, [selection, selectedStop, selectedRoute]);
 
-  // 3-beat paced storyboard playback: 3s pre-move hold -> paced moving animation -> 3s arrival hold
+  // Use elapsed foreground time. Capping each frame at 100ms stretched the
+  // departure hold to tens of seconds on slow maps. Exclude hidden-tab time.
   useEffect(() => {
     if (!isPlaying || !hasStops || playbackSteps.length === 0) return;
-
-    if (!playbackCursorRef.current) {
-      const startIdx = findInitialPlaybackStepIndex(playbackSteps, currentMin);
-      playbackCursorRef.current = { stepIndex: startIdx, elapsedMs: 0 };
-      setPlaybackState({ stepIndex: startIdx, progress: 0 });
-    }
-
     let rafId = 0;
-    let lastTs: number | null = null;
+    let lastTs = performance.now();
+    const onVisibilityChange = () => {
+      lastTs = performance.now();
+    };
 
     const tick = (ts: number) => {
-      if (lastTs === null) {
-        lastTs = ts;
-      }
-      const rawDelta = Math.min(100, Math.max(0, ts - lastTs));
+      const rawDelta = document.hidden ? 0 : Math.max(0, ts - lastTs);
       lastTs = ts;
 
       const cursor = playbackCursorRef.current;
@@ -266,8 +260,12 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       rafId = window.requestAnimationFrame(tick);
     };
 
+    document.addEventListener('visibilitychange', onVisibilityChange);
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.cancelAnimationFrame(rafId);
+    };
   }, [isPlaying, hasStops, playbackSteps, dayTimeline.dayEndMin]);
 
   const activePlaybackStep =
@@ -495,6 +493,8 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     setMapZoom(Math.round(map.getZoom()));
   }, [hasStops, autoZoomSegment, dayTimeline, clockState, selection, selectedRoute, viewportRevision]);
 
+  // Rebuild the static Leaflet layers only at a leg boundary, not every clock minute.
+  const passedLegCount = visibleLegs.filter(leg => leg.endMin <= clockState.currentMin).length;
   // Render routes, directional arrows & stop markers
   useEffect(() => {
     const routeGroup = routeLayerRef.current;
@@ -508,10 +508,10 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     const activeLegId = selectedRoute?.leg.leg_id ?? clockState.activeLegId;
 
     // 1. Draw day legs + midpoint directional arrows
-    for (const mapLeg of visibleLegs) {
+    for (const [index, mapLeg] of visibleLegs.entries()) {
       if (mapLeg.isSameLocationZeroMove) continue;
       const isActive = activeLegId === mapLeg.leg.leg_id;
-      const isPassed = clockState.currentMin >= mapLeg.endMin;
+      const isPassed = index < passedLegCount;
 
       L.polyline(mapLeg.path.points, {
         className: mapLeg.path.routed ? 'ors-route' : 'simulated-leg',
@@ -574,8 +574,7 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     dayTimeline,
     clockState.activeStopId,
     clockState.activeLegId,
-    clockState.phase,
-    clockState.currentMin,
+    passedLegCount,
     selectedStop,
     selectedRoute,
     visibleLegs,
@@ -621,15 +620,21 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       return;
     }
     onSelect(null);
-    if (currentMin >= dayTimeline.dayEndMin - 1) {
+    const restart = currentMin >= dayTimeline.dayEndMin;
+    if (restart) {
       playbackCursorRef.current = null;
       setPlaybackState(null);
       setCurrentMin(dayTimeline.dayStartMin);
     }
     if (!playbackCursorRef.current && playbackSteps.length > 0) {
-      const startIdx = findInitialPlaybackStepIndex(playbackSteps, currentMin);
-      playbackCursorRef.current = { stepIndex: startIdx, elapsedMs: 0 };
-      setPlaybackState({ stepIndex: startIdx, progress: 0 });
+      const minute = restart ? dayTimeline.dayStartMin : currentMin;
+      const stepIndex = findInitialPlaybackStepIndex(playbackSteps, minute);
+      const step = playbackSteps[stepIndex];
+      const progress = step.kind === 'moving' && step.endMin > step.startMin
+        ? Math.max(0, Math.min(1, (minute - step.startMin) / (step.endMin - step.startMin)))
+        : 0;
+      playbackCursorRef.current = { stepIndex, elapsedMs: progress * step.durationMs };
+      setPlaybackState({ stepIndex, progress });
     }
     setIsPlaying(true);
   };
