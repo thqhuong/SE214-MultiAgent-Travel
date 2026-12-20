@@ -15,11 +15,11 @@ Hệ thống Multi-Agent hỗ trợ tư vấn và lập lịch trình du lịch 
 
 | Trang chủ và lịch trình mẫu | Thiết lập điều kiện chuyến đi |
 | --- | --- |
-| ![Trang chủ VietRoute](docs/planning/figma-52/after-home-1440.jpg) | ![Form thiết lập điều kiện chuyến đi](docs/planning/figma-52/after-planner-1440.jpg) |
+| ![Trang chủ VietRoute](docs/screenshots/01-landing.png) | ![Form thiết lập điều kiện chuyến đi](docs/screenshots/02-planner.png) |
 
-| Lịch trình theo ngày và bản đồ 2D | Bản kê chi phí và trích dẫn nguồn |
+| Lịch trình theo ngày và bản đồ 2D | Chi tiết chặng và bản kê chi phí |
 | --- | --- |
-| ![Lịch trình theo ngày và bản đồ 2D](docs/planning/figma-52/result-route-1440.png) | ![Bản kê chi phí toàn nhóm và nguồn đối chiếu](docs/planning/figma-52/live-costs-1440.jpg) |
+| ![Lịch trình theo ngày và bản đồ 2D](docs/screenshots/03-itinerary-map.png) | ![Chi tiết chặng và bản kê chi phí toàn nhóm](docs/screenshots/04-budget-details.png) |
 
 ## Ưu điểm của ứng dụng
 
