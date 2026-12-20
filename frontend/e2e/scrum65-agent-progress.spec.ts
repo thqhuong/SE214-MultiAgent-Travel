@@ -96,6 +96,46 @@ test('renders three SSE progress events before the result, including split frame
   expect(restCalls).toBe(0);
 });
 
+test('animates the wait without inventing steps and respects reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await installStream(page);
+  await submit(page);
+  const plane = page.locator('.waiting__plane');
+  const position = () => plane.evaluate(el => el.getBoundingClientRect().x);
+  const start = await position();
+  await expect.poll(position).not.toBe(start);
+  await expect(page.getByRole('region', { name: progress })).toHaveCount(0);
+
+  await send(page, [new TextEncoder().encode(frame('agent_event', steps[0]))]);
+  const step = page.getByRole('listitem').filter({ hasText: steps[0].message });
+  await expect(step).toBeVisible();
+  await expect.poll(() => step.evaluate(el => el.getAnimations({ subtree: true })
+    .some(animation => animation.effect?.getTiming().iterations === Infinity))).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => page.locator('.waiting').evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(step).toBeVisible();
+});
+
+test('keeps the newest event and cancel action in view on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await installStream(page);
+  await page.goto(base);
+  await page.getByLabel('Chọn tuyến mẫu').selectOption('2');
+  await page.getByRole('button', { name: 'Dùng lịch mẫu này' }).click();
+  await page.getByRole('button', { name: 'Lập kế hoạch chuyến đi' }).click();
+  await expect(page.getByText(/Đang chờ phản hồi từ API/)).toBeVisible();
+  await send(page, steps.map(step => new TextEncoder().encode(frame('agent_event', step))));
+  const list = page.getByRole('region', { name: progress }).getByRole('list');
+  await expect(list.getByText(steps[2].message)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Hủy yêu cầu' })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await list.focus();
+  await page.keyboard.press('End');
+  await expect(list.getByText(steps[0].message)).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Hủy yêu cầu' }).click();
+  await expect(page.getByRole('button', { name: 'Lập kế hoạch chuyến đi' })).toBeVisible();
+});
+
 for (const status of [404, 405, 200]) {
   test(`falls back once from SSE HTTP ${status} without a stream`, async ({ page }) => {
     await page.route(streamUrl, route => route.fulfill({ status, json: {} }));
