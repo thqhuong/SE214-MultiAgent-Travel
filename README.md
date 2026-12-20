@@ -11,6 +11,16 @@ Hệ thống Multi-Agent hỗ trợ tư vấn và lập lịch trình du lịch 
 >
 > *Lưu ý: Backend chạy trên gói Render Free; lần truy cập đầu tiên sau thời gian nghỉ có thể mất khoảng 20–30 giây để khởi động lại dịch vụ.*
 
+## Giao diện ứng dụng
+
+| Trang chủ và lịch trình mẫu | Thiết lập điều kiện chuyến đi |
+| --- | --- |
+| ![Trang chủ VietRoute](docs/planning/figma-52/after-home-1440.jpg) | ![Form thiết lập điều kiện chuyến đi](docs/planning/figma-52/after-planner-1440.jpg) |
+
+| Lịch trình theo ngày và bản đồ 2D | Bản kê chi phí và trích dẫn nguồn |
+| --- | --- |
+| ![Lịch trình theo ngày và bản đồ 2D](docs/planning/figma-52/result-route-1440.png) | ![Bản kê chi phí toàn nhóm và nguồn đối chiếu](docs/planning/figma-52/live-costs-1440.jpg) |
+
 ## Ưu điểm của ứng dụng
 
 - **Lập lịch linh hoạt toàn Việt Nam:** hỗ trợ chuyến đi 1–5 ngày cho nhóm 1–10 người, một chiều hoặc khứ hồi, tách riêng phương tiện liên tỉnh và nội vùng; cho phép chỉnh giờ xuất phát, nhịp độ, sở thích và lập lại lịch ngay trên kết quả hiện có mà không mất dữ liệu đã nhập.
