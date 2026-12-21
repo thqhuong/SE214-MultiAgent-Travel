@@ -18,6 +18,7 @@ import {
 } from '../types/plan';
 import { mockFixtures } from '../fixtures';
 import { validatePlanRequest, FieldErrors } from '../validation/planRequest';
+import { sanitizeIntegerInput, parseIntegerInput } from '../utils/numberInput';
 
 const advancedFields = new Set([
   'day_window', 'day_start', 'day_end', 'max_daily_travel_minutes', 'transfer_buffer_minutes', 'min_break_minutes_per_day',
@@ -72,7 +73,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
   const [tripType, setTripType] = useState<TripType>(initialValues?.trip_type || defaults.trip_type);
   const [days, setDays] = useState<number>(initialValues?.days || defaults.days);
   const [travelers, setTravelers] = useState<number>(initialValues?.travelers || defaults.travelers);
-  const [budgetVnd, setBudgetVnd] = useState<number>(initialValues?.budget_vnd || defaults.budget_vnd);
+  const [budgetVnd, setBudgetVnd] = useState<string>(String(initialValues?.budget_vnd ?? defaults.budget_vnd));
 
   // Transport
   const [intercityMode, setIntercityMode] = useState<IntercityTransportMode>(
@@ -107,40 +108,40 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     const saved = initialValues?.constraints?.intercity_departure_time;
     return saved === undefined && variant === 'page' ? DEFAULT_INTERCITY_DEPARTURE : saved ?? '';
   });
-  const [maxDailyTravel, setMaxDailyTravel] = useState<number>(
-    initialValues?.constraints?.max_daily_travel_minutes || defaults.constraints.max_daily_travel_minutes
+  const [maxDailyTravel, setMaxDailyTravel] = useState<string>(
+    String(initialValues?.constraints?.max_daily_travel_minutes ?? defaults.constraints.max_daily_travel_minutes)
   );
-  const [transferBuffer, setTransferBuffer] = useState<number>(
-    initialValues?.constraints?.transfer_buffer_minutes ?? defaults.constraints.transfer_buffer_minutes
+  const [transferBuffer, setTransferBuffer] = useState<string>(
+    String(initialValues?.constraints?.transfer_buffer_minutes ?? defaults.constraints.transfer_buffer_minutes)
   );
-  const [minBreak, setMinBreak] = useState<number>(
-    initialValues?.constraints?.min_break_minutes_per_day ?? defaults.constraints.min_break_minutes_per_day
+  const [minBreak, setMinBreak] = useState<string>(
+    String(initialValues?.constraints?.min_break_minutes_per_day ?? defaults.constraints.min_break_minutes_per_day)
   );
-  const [roomPeople, setRoomPeople] = useState<number>(
-    initialValues?.cost_preferences?.room_people || defaults.cost_preferences.room_people
+  const [roomPeople, setRoomPeople] = useState<string>(
+    String(initialValues?.cost_preferences?.room_people ?? defaults.cost_preferences.room_people)
   );
-  const [mealsPerDay, setMealsPerDay] = useState<number>(
-    initialValues?.cost_preferences?.meals_per_person_per_day || defaults.cost_preferences.meals_per_person_per_day
+  const [mealsPerDay, setMealsPerDay] = useState<string>(
+    String(initialValues?.cost_preferences?.meals_per_person_per_day ?? defaults.cost_preferences.meals_per_person_per_day)
   );
   const [startDate, setStartDate] = useState<string>(initialValues?.start_date || '');
 
   // Custom Price Assumptions
   const [enableCustomPrices, setEnableCustomPrices] = useState<boolean>(!!initialValues?.price_assumptions);
-  const [foodLower, setFoodLower] = useState<number>(
-    initialValues?.price_assumptions?.food_per_person_meal_vnd?.range_vnd?.lower ?? 80000
+  const [foodLower, setFoodLower] = useState<string>(
+    String(initialValues?.price_assumptions?.food_per_person_meal_vnd?.range_vnd?.lower ?? 80000)
   );
-  const [foodUpper, setFoodUpper] = useState<number>(
-    initialValues?.price_assumptions?.food_per_person_meal_vnd?.range_vnd?.upper ?? 100000
+  const [foodUpper, setFoodUpper] = useState<string>(
+    String(initialValues?.price_assumptions?.food_per_person_meal_vnd?.range_vnd?.upper ?? 100000)
   );
   const [foodNote, setFoodNote] = useState<string>(
     initialValues?.price_assumptions?.food_per_person_meal_vnd?.assumption || 'Ước tính suất ăn trung bình'
   );
 
-  const [stayLower, setStayLower] = useState<number>(
-    initialValues?.price_assumptions?.stay_per_room_night_vnd?.range_vnd?.lower ?? 600000
+  const [stayLower, setStayLower] = useState<string>(
+    String(initialValues?.price_assumptions?.stay_per_room_night_vnd?.range_vnd?.lower ?? 600000)
   );
-  const [stayUpper, setStayUpper] = useState<number>(
-    initialValues?.price_assumptions?.stay_per_room_night_vnd?.range_vnd?.upper ?? 800000
+  const [stayUpper, setStayUpper] = useState<string>(
+    String(initialValues?.price_assumptions?.stay_per_room_night_vnd?.range_vnd?.upper ?? 800000)
   );
   const [stayNote, setStayNote] = useState<string>(
     initialValues?.price_assumptions?.stay_per_room_night_vnd?.assumption || 'Khách sạn trung tâm tiêu chuẩn'
@@ -155,25 +156,25 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       day_start: dayStart,
       day_end: dayEnd,
       intercity_departure_time: isCrossProvince ? intercityDeparture.trim() || null : null,
-      max_daily_travel_minutes: maxDailyTravel,
-      transfer_buffer_minutes: transferBuffer,
-      min_break_minutes_per_day: minBreak,
+      max_daily_travel_minutes: parseIntegerInput(maxDailyTravel),
+      transfer_buffer_minutes: parseIntegerInput(transferBuffer),
+      min_break_minutes_per_day: parseIntegerInput(minBreak),
     };
 
     const cost_preferences: CostPreferences = {
-      room_people: roomPeople,
-      meals_per_person_per_day: mealsPerDay,
+      room_people: parseIntegerInput(roomPeople),
+      meals_per_person_per_day: parseIntegerInput(mealsPerDay),
     };
 
     let price_assumptions: PriceAssumptions | null = null;
     if (enableCustomPrices) {
       price_assumptions = {
         food_per_person_meal_vnd: {
-          range_vnd: { lower: foodLower, upper: foodUpper },
+          range_vnd: { lower: parseIntegerInput(foodLower), upper: parseIntegerInput(foodUpper) },
           assumption: foodNote,
         },
         stay_per_room_night_vnd: {
-          range_vnd: { lower: stayLower, upper: stayUpper },
+          range_vnd: { lower: parseIntegerInput(stayLower), upper: parseIntegerInput(stayUpper) },
           assumption: stayNote,
         },
       };
@@ -188,7 +189,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
       pace,
       days,
       travelers,
-      budget_vnd: budgetVnd,
+      budget_vnd: parseIntegerInput(budgetVnd),
       interests: selectedInterests,
       ...(trimmedNote
         ? {
@@ -246,9 +247,10 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     onSubmit(fullRequest);
   };
 
+  const parsedBudgetVnd = parseIntegerInput(budgetVnd);
   const isApplied = (p: PlanRequest) =>
     origin === p.origin.query && destination === p.destination.query && days === p.days &&
-    travelers === p.travelers && budgetVnd === p.budget_vnd && tripType === p.trip_type;
+    travelers === p.travelers && parsedBudgetVnd === p.budget_vnd && tripType === p.trip_type;
 
   const [preset, setPreset] = useState(() => showcases.find(item => isApplied(item.presetRequest)));
 
@@ -259,14 +261,17 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     setOriginProvince(p.origin.province || '');
     setDestination(p.destination.query);
     setDestProvince(p.destination.province || '');
+    setPace(p.pace ?? 'balanced');
     setTripType(p.trip_type);
     setDays(p.days);
     setTravelers(p.travelers);
-    setBudgetVnd(p.budget_vnd);
+    setBudgetVnd(String(p.budget_vnd));
     setIntercityMode(p.transport.intercity.preference);
     setIntercityLabel(p.transport.intercity.label || '');
     setLocalMode(p.transport.local.preference);
     setLocalLabel(p.transport.local.label || '');
+    setPreferenceNote(p.preference_note ?? '');
+    setLocalOnly(Boolean(p.preference_note?.trim()) && p.interpret_with_gemini !== true);
     setSelectedInterests(p.interests);
     setStartDate(p.start_date || '');
     setDayStart(p.constraints.day_start);
@@ -274,23 +279,23 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
     setIntercityDeparture(p.constraints.intercity_departure_time === undefined
       ? DEFAULT_INTERCITY_DEPARTURE
       : p.constraints.intercity_departure_time ?? '');
-    setMaxDailyTravel(p.constraints.max_daily_travel_minutes);
-    setTransferBuffer(p.constraints.transfer_buffer_minutes);
-    setMinBreak(p.constraints.min_break_minutes_per_day);
-    setRoomPeople(p.cost_preferences.room_people);
-    setMealsPerDay(p.cost_preferences.meals_per_person_per_day);
+    setMaxDailyTravel(String(p.constraints.max_daily_travel_minutes));
+    setTransferBuffer(String(p.constraints.transfer_buffer_minutes));
+    setMinBreak(String(p.constraints.min_break_minutes_per_day));
+    setRoomPeople(String(p.cost_preferences.room_people));
+    setMealsPerDay(String(p.cost_preferences.meals_per_person_per_day));
     setEnableCustomPrices(!!p.price_assumptions);
     setShowAdvanced(!!p.price_assumptions);
     const food = p.price_assumptions?.food_per_person_meal_vnd;
     const stay = p.price_assumptions?.stay_per_room_night_vnd;
     if (food) {
-      setFoodLower(food.range_vnd.lower);
-      setFoodUpper(food.range_vnd.upper);
+      setFoodLower(String(food.range_vnd.lower));
+      setFoodUpper(String(food.range_vnd.upper));
       setFoodNote(food.assumption);
     }
     if (stay) {
-      setStayLower(stay.range_vnd.lower);
-      setStayUpper(stay.range_vnd.upper);
+      setStayLower(String(stay.range_vnd.lower));
+      setStayUpper(String(stay.range_vnd.upper));
       setStayNote(stay.assumption);
     }
     setClientErrors({});
@@ -458,10 +463,10 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   step={100000}
                   className={`form-input ${mergedErrors.budget_vnd ? 'has-error' : ''}`}
                   value={budgetVnd}
-                  onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
+                  onChange={(e) => setBudgetVnd(sanitizeIntegerInput(e.target.value))}
                 />
-                {budgetVnd > 0 && <span className="budget-hint">
-                  {budgetVnd.toLocaleString('vi-VN')} ₫ · {Math.floor(budgetVnd / travelers).toLocaleString('vi-VN')} ₫/người
+                {Number.isFinite(parsedBudgetVnd) && parsedBudgetVnd > 0 && <span className="budget-hint">
+                  {parsedBudgetVnd.toLocaleString('vi-VN')} ₫ · {Math.floor(parsedBudgetVnd / travelers).toLocaleString('vi-VN')} ₫/người
                 </span>}
                 {mergedErrors.budget_vnd && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.budget_vnd}</span>}
               </div>
@@ -702,7 +707,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                     max={720}
                     className="form-input"
                     value={maxDailyTravel}
-                    onChange={(e) => setMaxDailyTravel(parseInt(e.target.value) || 240)}
+                    onChange={(e) => setMaxDailyTravel(sanitizeIntegerInput(e.target.value))}
                   />
                   {mergedErrors.max_daily_travel_minutes && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.max_daily_travel_minutes}</span>}
                 </div>
@@ -715,7 +720,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                     max={60}
                     className="form-input"
                     value={transferBuffer}
-                    onChange={(e) => setTransferBuffer(e.target.value === '' ? 15 : e.target.valueAsNumber)}
+                    onChange={(e) => setTransferBuffer(sanitizeIntegerInput(e.target.value))}
                   />
                   {mergedErrors.transfer_buffer_minutes && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.transfer_buffer_minutes}</span>}
                 </div>
@@ -728,7 +733,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                     max={180}
                     className="form-input"
                     value={minBreak}
-                    onChange={(e) => setMinBreak(e.target.value === '' ? 60 : e.target.valueAsNumber)}
+                    onChange={(e) => setMinBreak(sanitizeIntegerInput(e.target.value))}
                   />
                   {mergedErrors.min_break_minutes_per_day && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.min_break_minutes_per_day}</span>}
                 </div>
@@ -742,7 +747,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                     max={4}
                     className="form-input"
                     value={roomPeople}
-                    onChange={(e) => setRoomPeople(parseInt(e.target.value) || 2)}
+                    onChange={(e) => setRoomPeople(sanitizeIntegerInput(e.target.value))}
                   />
                   {mergedErrors.room_people && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.room_people}</span>}
                 </div>
@@ -755,7 +760,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                     max={3}
                     className="form-input"
                     value={mealsPerDay}
-                    onChange={(e) => setMealsPerDay(parseInt(e.target.value) || 3)}
+                    onChange={(e) => setMealsPerDay(sanitizeIntegerInput(e.target.value))}
                   />
                   {mergedErrors.meals_per_person_per_day && <span role="alert" tabIndex={-1} className="form-error-msg">{mergedErrors.meals_per_person_per_day}</span>}
                 </div>
@@ -809,7 +814,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                           placeholder="Từ (VND)"
                           className="form-input"
                           aria-invalid={!!mergedErrors.price_food} aria-label="Giá bữa ăn thấp nhất" value={foodLower}
-                          onChange={(e) => setFoodLower(parseInt(e.target.value) || 0)}
+                          onChange={(e) => setFoodLower(sanitizeIntegerInput(e.target.value))}
                         />
                         <span>&rarr;</span>
                         <input
@@ -817,7 +822,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                           placeholder="Đến (VND)"
                           className="form-input"
                           aria-invalid={!!(mergedErrors.price_food_upper || clientErrors.price_food)} aria-label="Giá bữa ăn cao nhất" value={foodUpper}
-                          onChange={(e) => setFoodUpper(parseInt(e.target.value) || 0)}
+                          onChange={(e) => setFoodUpper(sanitizeIntegerInput(e.target.value))}
                         />
                       </div>
                       <input
@@ -842,7 +847,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                           placeholder="Từ (VND)"
                           className="form-input"
                           aria-invalid={!!mergedErrors.price_stay} aria-label="Giá phòng thấp nhất" value={stayLower}
-                          onChange={(e) => setStayLower(parseInt(e.target.value) || 0)}
+                          onChange={(e) => setStayLower(sanitizeIntegerInput(e.target.value))}
                         />
                         <span>&rarr;</span>
                         <input
@@ -850,7 +855,7 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                           placeholder="Đến (VND)"
                           className="form-input"
                           aria-invalid={!!(mergedErrors.price_stay_upper || clientErrors.price_stay)} aria-label="Giá phòng cao nhất" value={stayUpper}
-                          onChange={(e) => setStayUpper(parseInt(e.target.value) || 0)}
+                          onChange={(e) => setStayUpper(sanitizeIntegerInput(e.target.value))}
                         />
                       </div>
                       <input
