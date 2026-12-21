@@ -213,6 +213,7 @@ function computeProjectedDayTimeline(
         estimated: false,
       };
     } else if (clock !== null && (isLive || clock >= 24 * 60)) {
+      if (clock < 24 * 60) usingEstimated = true;
       const arrMin = clock;
       const depMin = clock + (stop.visit_minutes || 0);
       clock = depMin;

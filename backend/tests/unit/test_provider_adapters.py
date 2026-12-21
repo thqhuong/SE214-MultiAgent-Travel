@@ -811,6 +811,22 @@ def test_ors_border_retry_falls_back_on_http_400_or_exhausted_budget():
     assert budget.external_http_calls == budget.limits.external_http_calls
 
 
+def test_ors_border_retry_falls_back_on_transient_503():
+    bad_poly = _encode_polyline([(105.83, 21.03), (105.0, 16.7), (106.66, 10.76)])
+    rec_503 = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_550_000, "duration": 79_000}, "geometry": bad_poly}]},
+        ),
+        httpx.Response(503, json={"error": {"message": "overloaded"}}),
+    )
+    with request_scope():
+        est = ors(rec_503)._route((105.83, 21.03), (106.66, 10.76), "car")
+    assert est is not None and est.distance_meters == 1_550_000
+    # 1 initial call + 1 corridor retry + 1 internal ProviderHttp retry on HTTP 503
+    assert len(rec_503.requests) == 3
+
+
 def test_ors_vietnam_border_towns_are_not_flagged_as_leaving_vietnam():
     from app.adapters.ors import _route_leaves_vietnam
 

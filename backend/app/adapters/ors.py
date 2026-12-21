@@ -969,14 +969,17 @@ class OrsCatalog:
                         "coordinates": [list(start), *[list(w) for w in waypoints], list(end)]
                     }
             if retry_payload is not None:
-                retry_response = self.http.request(
-                    "route",
-                    "POST",
-                    url,
-                    json=retry_payload,
-                    accept_status=frozenset({400, 404}),
-                )
-                retry_estimate = _parse_route_response(retry_response)
+                try:
+                    retry_response = self.http.request(
+                        "route",
+                        "POST",
+                        url,
+                        json=retry_payload,
+                        accept_status=frozenset({400, 404}),
+                    )
+                    retry_estimate = _parse_route_response(retry_response)
+                except ApiError:
+                    retry_estimate = None
                 if retry_estimate is not None and not _route_leaves_vietnam(
                     retry_estimate.route_polyline
                 ):

@@ -245,6 +245,19 @@ test.describe('SCRUM-66: Pre-defense hotfix regressions', () => {
     await submit.click();
     await expect(page.getByText('Ghi chú mức giá phải từ 2 đến 200 ký tự.')).toBeVisible();
 
+    // Verify JS date rollover ('2026-02-31') is rejected while real dates ('2026-02-28', '2028-02-29') pass
+    const dateChecks = await page.evaluate(async () => {
+      const { validatePlanRequest } = await import('/src/validation/planRequest.ts');
+      const { mockFixtures } = await import('/src/fixtures/index.ts');
+      const base = mockFixtures.requests.roundTrip;
+      return {
+        rollover: Boolean(validatePlanRequest({ ...base, start_date: '2026-02-31' }).errors.start_date),
+        feb28: Boolean(validatePlanRequest({ ...base, start_date: '2026-02-28' }).errors.start_date),
+        leap29: Boolean(validatePlanRequest({ ...base, start_date: '2028-02-29' }).errors.start_date),
+      };
+    });
+    expect(dateChecks).toEqual({ rollover: true, feb28: false, leap29: false });
+
     expect(apiCalls).toBe(0);
   });
 
