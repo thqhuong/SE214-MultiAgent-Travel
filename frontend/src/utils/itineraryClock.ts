@@ -4,12 +4,16 @@ import { ItineraryDay, Leg, PlanResponse, Stop } from '../types/plan';
 export interface ClockProjectedStop {
   arrival: string | null;
   departure: string | null;
+  arrivalMin?: number | null;
+  departureMin?: number | null;
   estimated: boolean;
 }
 
 export interface ClockProjectedLeg {
   departure: string | null;
   arrival: string | null;
+  departureMin?: number | null;
+  arrivalMin?: number | null;
   estimated: boolean;
   refMinutesRange: { lower: number; upper: number } | null;
   estKm: number | null;
@@ -107,27 +111,46 @@ export function modeLabelVi(mode: string, customLabel?: string | null): string {
   return MODE_LABELS_VI[mode] ?? mode;
 }
 
+const MINUTES_PER_DAY = 24 * 60;
+const CLOCK_WITH_DAY_OFFSET_RE = /^(\d{1,2}):(\d{2})(?:\s*\(\+(\d+)\s*ngày\))?$/;
+
 export function clockToMinutes(clock: string | null | undefined): number | null {
   if (!clock) return null;
-  const parts = clock.split(':').map(Number);
-  if (parts.length < 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) {
+  const match = CLOCK_WITH_DAY_OFFSET_RE.exec(clock.trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  const extraDays = match[3] ? Number(match[3]) : 0;
+  if (h < 0 || h > 23 || m < 0 || m > 59 || extraDays < 0) {
     return null;
   }
-  return parts[0] * 60 + parts[1];
+  return extraDays * MINUTES_PER_DAY + h * 60 + m;
 }
 
-export function minutesToClock(total: number): string {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(total)));
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
+export function minutesToTimeOfDay(total: number): string {
+  const safe = Math.max(0, Math.round(total));
+  const mod = safe % MINUTES_PER_DAY;
+  const h = Math.floor(mod / 60);
+  const m = mod % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+export function minutesToClock(total: number): string {
+  const safe = Math.max(0, Math.round(total));
+  const dayOffset = Math.floor(safe / MINUTES_PER_DAY);
+  const hhmm = minutesToTimeOfDay(safe);
+  return dayOffset > 0 ? `${hhmm} (+${dayOffset} ngày)` : hhmm;
+}
+
 export function periodOfDayVi(minutes: number): string {
-  if (minutes < 11 * 60) return 'Buổi sáng';
-  if (minutes < 13 * 60 + 30) return 'Buổi trưa';
-  if (minutes < 18 * 60) return 'Buổi chiều';
-  return 'Buổi tối';
+  const safe = Math.max(0, Math.round(minutes));
+  const mod = safe % MINUTES_PER_DAY;
+  const dayOffset = Math.floor(safe / MINUTES_PER_DAY);
+  let period = 'Buổi tối';
+  if (mod < 11 * 60) period = 'Buổi sáng';
+  else if (mod < 13 * 60 + 30) period = 'Buổi trưa';
+  else if (mod < 18 * 60) period = 'Buổi chiều';
+  return dayOffset > 0 ? `${period} (+${dayOffset} ngày)` : period;
 }
 
 export function lonLatToLatLng(coords: [number, number]): [number, number] {
@@ -344,14 +367,23 @@ export function buildDayMapTimeline(
   const fallbackClock = clockToMinutes(defaultDayStart) ?? 7 * 60;
   let runningCursor = fallbackClock;
   let poiCounter = 0;
+  const legByTo = new Map<string, Leg>();
+  for (const leg of day.legs || []) {
+    legByTo.set(leg.to_stop_id, leg);
+  }
 
   const mapStops: MapStopEntry[] = withCoords.map((item, idx) => {
     const { stop } = item;
     const projected = stopClocks[stop.stop_id];
     const arrivalStr = projected?.arrival ?? stop.arrival_time ?? stop.departure_time ?? null;
-    const arrMin = clockToMinutes(arrivalStr) ?? runningCursor;
+    const incomingLeg = idx > 0 ? legByTo.get(stop.stop_id) : undefined;
+    const fallbackArr =
+      incomingLeg?.duration_minutes_range != null
+        ? runningCursor + incomingLeg.duration_minutes_range.upper + (incomingLeg.buffer_minutes || 0)
+        : runningCursor;
+    const arrMin = projected?.arrivalMin ?? clockToMinutes(arrivalStr) ?? fallbackArr;
     const depStr = projected?.departure ?? stop.departure_time ?? null;
-    const parsedDep = clockToMinutes(depStr);
+    const parsedDep = projected?.departureMin ?? clockToMinutes(depStr);
     const depMin =
       parsedDep !== null && parsedDep >= arrMin
         ? parsedDep
@@ -386,17 +418,19 @@ export function buildDayMapTimeline(
     const startStr = legClock?.departure ?? leg.departure_time ?? fromStop.departureLabel;
     const endStr = legClock?.arrival ?? leg.arrival_time ?? toStop.arrivalLabel;
 
-    let startMin = clockToMinutes(startStr) ?? fromStop.departureMin;
-    let endMin = clockToMinutes(endStr) ?? toStop.arrivalMin;
-    if (endMin < startMin) {
-      endMin = startMin;
-    }
-
     const isSameLocationZeroMove = Boolean(
       leg.distance_meters === 0 &&
         leg.duration_minutes_range?.upper === 0 &&
         leg.buffer_minutes === 0
     );
+
+    const startMin = legClock?.departureMin ?? clockToMinutes(startStr) ?? fromStop.departureMin;
+    let endMin = legClock?.arrivalMin ?? clockToMinutes(endStr) ?? toStop.arrivalMin;
+    if (endMin <= startMin && leg.duration_minutes_range && !isSameLocationZeroMove) {
+      endMin = startMin + leg.duration_minutes_range.upper + (leg.buffer_minutes || 0);
+    } else if (endMin < startMin) {
+      endMin = startMin;
+    }
 
     const distanceKm =
       leg.distance_meters != null
@@ -476,7 +510,7 @@ export function evaluateClockAtMinute(
   pinnedStopId?: string | null
 ): ClockActivityState {
   const clamped = Math.max(timeline.dayStartMin, Math.min(timeline.dayEndMin, Math.round(currentMin)));
-  const formattedTime = minutesToClock(clamped);
+  const formattedTime = minutesToTimeOfDay(clamped);
   const periodLabel = periodOfDayVi(clamped);
 
   if (timeline.stops.length === 0) {
@@ -827,7 +861,7 @@ export function evaluatePlaybackStep(
     return {
       phase: 'moving',
       currentMin: rounded,
-      formattedTime: minutesToClock(rounded),
+      formattedTime: minutesToTimeOfDay(rounded),
       periodLabel: periodOfDayVi(rounded),
       headline: step.headline,
       subline: step.subline,
@@ -844,7 +878,7 @@ export function evaluatePlaybackStep(
     return {
       phase: 'moving',
       currentMin: rounded,
-      formattedTime: minutesToClock(rounded),
+      formattedTime: minutesToTimeOfDay(rounded),
       periodLabel: periodOfDayVi(rounded),
       headline: step.headline,
       subline: step.subline,
@@ -860,7 +894,7 @@ export function evaluatePlaybackStep(
   return {
     phase: 'at_stop',
     currentMin: rounded,
-    formattedTime: minutesToClock(rounded),
+    formattedTime: minutesToTimeOfDay(rounded),
     periodLabel: periodOfDayVi(rounded),
     headline: step.headline,
     subline: step.subline,

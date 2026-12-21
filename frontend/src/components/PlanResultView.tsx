@@ -1,4 +1,10 @@
-import { buildDayMapTimeline } from '../utils/itineraryClock';
+import {
+  buildDayMapTimeline,
+  clockToMinutes,
+  minutesToClock,
+  type ClockProjectedStop,
+  type ClockProjectedLeg,
+} from '../utils/itineraryClock';
 import { activityLabel, dayTotals, formatDuration } from '../utils/activities';
 import React, { useMemo, useState } from 'react';
 import { PlanResponse, PlanRequest, Stop, ItineraryDay, Leg, MoneyRange } from '../types/plan';
@@ -131,33 +137,9 @@ function getDayTitle(
   return `Khám phá trọng tâm ${destName}`;
 }
 
-interface ProjectedStopClock {
-  arrival: string | null;
-  departure: string | null;
-  estimated: boolean;
-}
-
-interface ProjectedLegInfo {
-  departure: string | null;
-  arrival: string | null;
-  estimated: boolean;
-  refMinutesRange: { lower: number; upper: number } | null;
-  estKm: number | null;
-  boardingRunClock?: string | null;
-}
-
-function clockToMinutes(clock: string | null | undefined): number | null {
-  if (!clock) return null;
-  const [h, m] = clock.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  return h * 60 + m;
-}
-
-function minutesToClock(total: number | null): string | null {
-  if (total === null || total < 0 || total >= 24 * 60) return null;
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+function formatProjectedClock(total: number | null): string | null {
+  if (total === null || total < 0) return null;
+  return minutesToClock(total);
 }
 
 function haversineKm(c1: [number, number], c2: [number, number]): number {
@@ -188,11 +170,11 @@ function computeProjectedDayTimeline(
   plan: PlanResponse,
   request: PlanRequest
 ): {
-  stopClocks: Record<string, ProjectedStopClock>;
-  legClocks: Record<string, ProjectedLegInfo>;
+  stopClocks: Record<string, ClockProjectedStop>;
+  legClocks: Record<string, ClockProjectedLeg>;
 } {
-  const stopClocks: Record<string, ProjectedStopClock> = {};
-  const legClocks: Record<string, ProjectedLegInfo> = {};
+  const stopClocks: Record<string, ClockProjectedStop> = {};
+  const legClocks: Record<string, ClockProjectedLeg> = {};
   if (!day || !day.stops?.length) return { stopClocks, legClocks };
 
   const isLive = plan.data_mode === 'live';
@@ -219,23 +201,34 @@ function computeProjectedDayTimeline(
   for (let i = 0; i < day.stops.length; i++) {
     const stop = day.stops[i];
     if (stop.arrival_time && stop.departure_time) {
-      clock = clockToMinutes(stop.departure_time);
+      const arrMin = clockToMinutes(stop.arrival_time);
+      const depMin = clockToMinutes(stop.departure_time);
+      clock = depMin;
       usingEstimated = false;
       stopClocks[stop.stop_id] = {
         arrival: stop.arrival_time,
         departure: stop.departure_time,
+        arrivalMin: arrMin,
+        departureMin: depMin,
         estimated: false,
       };
-    } else if (isLive && clock !== null) {
-      usingEstimated = true;
-      const arr = minutesToClock(clock);
-      const dep = minutesToClock(clock + (stop.visit_minutes || 0));
-      clock = clock + (stop.visit_minutes || 0);
-      stopClocks[stop.stop_id] = { arrival: arr, departure: dep, estimated: true };
+    } else if (clock !== null && (isLive || clock >= 24 * 60)) {
+      const arrMin = clock;
+      const depMin = clock + (stop.visit_minutes || 0);
+      clock = depMin;
+      stopClocks[stop.stop_id] = {
+        arrival: formatProjectedClock(arrMin),
+        departure: formatProjectedClock(depMin),
+        arrivalMin: arrMin,
+        departureMin: depMin,
+        estimated: usingEstimated,
+      };
     } else {
       stopClocks[stop.stop_id] = {
         arrival: stop.arrival_time,
         departure: stop.departure_time,
+        arrivalMin: clockToMinutes(stop.arrival_time),
+        departureMin: clockToMinutes(stop.departure_time),
         estimated: false,
       };
     }
@@ -244,30 +237,40 @@ function computeProjectedDayTimeline(
     if (!leg) continue;
 
     if (leg.departure_time && leg.arrival_time && leg.duration_minutes_range) {
+      const depMin = clockToMinutes(leg.departure_time);
+      const arrMin = clockToMinutes(leg.arrival_time);
       legClocks[leg.leg_id] = {
         departure: leg.departure_time,
         arrival: leg.arrival_time,
+        departureMin: depMin,
+        arrivalMin: arrMin,
         estimated: false,
         refMinutesRange: null,
         estKm: leg.distance_meters != null ? Math.round(leg.distance_meters / 1000) : null,
       };
-      clock = clockToMinutes(leg.arrival_time);
+      clock = arrMin;
       usingEstimated = false;
-    } else if (leg.duration_minutes_range && clock !== null && isLive) {
-      usingEstimated = true;
-      const depClock = minutesToClock(clock);
+    } else if (
+      leg.duration_minutes_range &&
+      clock !== null &&
+      (isLive || clock + leg.duration_minutes_range.upper + leg.buffer_minutes >= 24 * 60)
+    ) {
+      const depMin = clock;
       const step = leg.duration_minutes_range.upper + leg.buffer_minutes;
-      clock += step;
+      const arrMin = clock + step;
+      clock = arrMin;
       legClocks[leg.leg_id] = {
-        departure: depClock,
-        arrival: minutesToClock(clock),
-        estimated: true,
+        departure: formatProjectedClock(depMin),
+        arrival: formatProjectedClock(arrMin),
+        departureMin: depMin,
+        arrivalMin: arrMin,
+        estimated: usingEstimated,
         refMinutesRange: null,
         estKm: leg.distance_meters != null ? Math.round(leg.distance_meters / 1000) : null,
       };
     } else if (isLive && clock !== null && leg.scope === 'intercity' && estKm !== null) {
       usingEstimated = true;
-      const depClock = minutesToClock(clock);
+      const depMin = clock;
       let boarding = 0;
       let low = 45;
       let high = 65;
@@ -310,12 +313,15 @@ function computeProjectedDayTimeline(
             ? parsedRoadUpperMin + 30
             : Math.max(low + 15, Math.round(estKm * 1.55));
       }
-      const boardingRunClock = boarding > 0 ? minutesToClock(clock + boarding) : null;
+      const boardingRunClock = boarding > 0 ? formatProjectedClock(depMin + boarding) : null;
       const mid = Math.floor((low + high) / 2);
-      clock += boarding + mid + egress;
+      const arrMin = depMin + boarding + mid + egress;
+      clock = arrMin;
       legClocks[leg.leg_id] = {
-        departure: depClock,
-        arrival: minutesToClock(clock),
+        departure: formatProjectedClock(depMin),
+        arrival: formatProjectedClock(arrMin),
+        departureMin: depMin,
+        arrivalMin: arrMin,
         estimated: true,
         refMinutesRange: { lower: low, upper: high },
         estKm,
@@ -323,11 +329,14 @@ function computeProjectedDayTimeline(
       };
     } else if (isLive && clock !== null && leg.scope === 'local') {
       usingEstimated = true;
-      const depClock = minutesToClock(clock);
-      clock += 10 + (leg.buffer_minutes || 15);
+      const depMin = clock;
+      const arrMin = depMin + 10 + (leg.buffer_minutes || 15);
+      clock = arrMin;
       legClocks[leg.leg_id] = {
-        departure: depClock,
-        arrival: minutesToClock(clock),
+        departure: formatProjectedClock(depMin),
+        arrival: formatProjectedClock(arrMin),
+        departureMin: depMin,
+        arrivalMin: arrMin,
         estimated: true,
         refMinutesRange: { lower: 8, upper: 15 },
         estKm: 3,
@@ -336,6 +345,8 @@ function computeProjectedDayTimeline(
       legClocks[leg.leg_id] = {
         departure: leg.departure_time,
         arrival: leg.arrival_time,
+        departureMin: clockToMinutes(leg.departure_time),
+        arrivalMin: clockToMinutes(leg.arrival_time),
         estimated: usingEstimated,
         refMinutesRange: null,
         estKm: null,
@@ -346,11 +357,22 @@ function computeProjectedDayTimeline(
 }
 
 // Only count the unused end of the daily window. Transit gaps can include buffers.
-function freeTimeLabel(day: ItineraryDay, end: string) {
+function freeTimeLabel(
+  day: ItineraryDay,
+  end: string,
+  stopClocks?: Record<string, ClockProjectedStop>
+) {
   const last = day.stops[day.stops.length - 1];
   const until = clockToMinutes(end);
-  const finish = last?.departure_time ?? (last?.visit_minutes === 0 ? last.arrival_time : null);
-  const at = clockToMinutes(finish);
+  const projectedLast = last ? stopClocks?.[last.stop_id] : undefined;
+  const finish =
+    last?.departure_time ??
+    projectedLast?.departure ??
+    (last?.visit_minutes === 0 ? (last.arrival_time ?? projectedLast?.arrival) : null);
+  const at =
+    projectedLast?.departureMin ??
+    (last?.visit_minutes === 0 ? projectedLast?.arrivalMin : null) ??
+    clockToMinutes(finish);
   if (at === null || until === null) return 'Chưa rõ giờ trống';
   if (last.kind === 'origin_anchor') return 'Về lúc ' + finish;
   if (at >= until) return 'Hết giờ trống';
@@ -581,7 +603,7 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
               setViewMode(mode);
             }
           }}
-          remaining={freeTimeLabel(activeDay, request.constraints.day_end)}
+          remaining={freeTimeLabel(activeDay, request.constraints.day_end, projectedDay.stopClocks)}
           selection={mapSelection} onReturn={() => showTimelineItem(true)} onBudget={showLedger} />
       )}
       {/* Main Grid: 50/50 trong chế độ Bản đồ 2D, hoặc (1fr | 380px) trong chế độ Danh sách */}

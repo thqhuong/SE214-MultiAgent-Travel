@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PlanRequest } from '../types/plan';
 import { validatePlanRequest } from '../validation/planRequest';
+import { sanitizeIntegerInput, parseIntegerInput } from '../utils/numberInput';
 import { Wallet, CalendarDays, Users, PencilLine } from 'lucide-react';
 
 interface ReplanControlBarProps {
@@ -20,24 +21,24 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
   onOpenDrawer,
   onCancelReplan,
 }) => {
-  const [budgetVnd, setBudgetVnd] = useState<number>(currentRequest.budget_vnd);
-  const [days, setDays] = useState<number>(currentRequest.days);
-  const [travelers, setTravelers] = useState<number>(currentRequest.travelers);
+  const [budgetVnd, setBudgetVnd] = useState<string>(String(currentRequest.budget_vnd));
+  const [days, setDays] = useState<string>(String(currentRequest.days));
+  const [travelers, setTravelers] = useState<string>(String(currentRequest.travelers));
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
-    setBudgetVnd(currentRequest.budget_vnd);
-    setDays(currentRequest.days);
-    setTravelers(currentRequest.travelers);
+    setBudgetVnd(String(currentRequest.budget_vnd));
+    setDays(String(currentRequest.days));
+    setTravelers(String(currentRequest.travelers));
     setValidationError(null);
   }, [currentRequest]);
 
   const handleApply = () => {
     const updated: PlanRequest = {
       ...currentRequest,
-      budget_vnd: budgetVnd,
-      days,
-      travelers,
+      budget_vnd: parseIntegerInput(budgetVnd),
+      days: parseIntegerInput(days),
+      travelers: parseIntegerInput(travelers),
     };
 
     const val = validatePlanRequest(updated);
@@ -91,7 +92,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               type="number"
               step={500000}
               value={budgetVnd}
-              onChange={(e) => setBudgetVnd(parseInt(e.target.value) || 0)}
+              onChange={(e) => setBudgetVnd(sanitizeIntegerInput(e.target.value))}
               disabled={isRecalculating || retrySeconds > 0}
             />
             <span style={{ fontWeight: 600, color: 'var(--ink-muted)' }}>₫</span>
@@ -105,7 +106,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               min={1}
               max={5}
               value={days}
-              onChange={(e) => setDays(parseInt(e.target.value) || 1)}
+              onChange={(e) => setDays(sanitizeIntegerInput(e.target.value))}
               disabled={isRecalculating || retrySeconds > 0}
             />
           </label>
@@ -118,7 +119,7 @@ export const ReplanControlBar: React.FC<ReplanControlBarProps> = ({
               min={1}
               max={10}
               value={travelers}
-              onChange={(e) => setTravelers(parseInt(e.target.value) || 1)}
+              onChange={(e) => setTravelers(sanitizeIntegerInput(e.target.value))}
               disabled={isRecalculating || retrySeconds > 0}
             />
           </label>

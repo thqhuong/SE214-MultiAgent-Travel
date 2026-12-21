@@ -46,7 +46,7 @@ export function TripPresets({ selected, onApply }: {
 }
 
 function money(value: number) {
-  return value > 0 ? value.toLocaleString('vi-VN') + ' ₫' : 'Chưa nhập';
+  return Number.isFinite(value) && value > 0 ? value.toLocaleString('vi-VN') + ' ₫' : 'Chưa nhập';
 }
 
 export type TripField = 'origin' | 'destination' | 'days' | 'travelers' | 'budgetVnd' | 'dayStart' | 'intercityDeparture' | 'tripType' | 'pace';
@@ -101,7 +101,7 @@ export function TripOverview({ trip, pace, onEdit }: {
             </button>
             <div aria-live="polite" aria-atomic="true">
               <span>Bình quân mỗi người</span>
-              <strong>{trip.budget_vnd > 0 ? average.toLocaleString('vi-VN') + ' ₫' : '—'}</strong>
+              <strong>{Number.isFinite(trip.budget_vnd) && trip.budget_vnd > 0 && trip.travelers > 0 ? average.toLocaleString('vi-VN') + ' ₫' : '—'}</strong>
             </div>
           </div>
           <p>Khoản nào chưa có giá sẽ được ghi riêng trong dự toán.</p>
