@@ -479,6 +479,7 @@ def build_live_anchor_name(
         "return_dest",
         "return_origin",
         "stay_checkin",
+        "stay_return",
         "stay_checkout",
         "same_place_origin",
         "same_place_end",
@@ -497,6 +498,8 @@ def build_live_anchor_name(
 
     if role == "stay_checkin":
         return f"Khu vực lưu trú trung tâm {display} (Nhận phòng & nghỉ đêm)"
+    if role == "stay_return":
+        return f"Về khu vực lưu trú trung tâm {display} (Nghỉ đêm)"
     if role == "stay_checkout":
         return f"Khởi hành từ khu vực lưu trú trung tâm {display}"
     if role == "same_place_origin":

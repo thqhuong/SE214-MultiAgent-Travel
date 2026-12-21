@@ -170,6 +170,10 @@ _FREE_ENTRY_POI_IDS: frozenset[str] = frozenset(
         "VN-GUIDE:thuy-son",
         "VN-GUIDE:nha-tho-nb",
         "VN-GUIDE:cho-nam-tang",
+        "VN-GUIDE:van-hoa-trang-an",
+        "VN-GUIDE:non-nuoc",
+        "VN-GUIDE:ky-lan",
+        "VN-GUIDE:canh-dieu",
     }
 )
 
@@ -195,6 +199,9 @@ _FREE_ENTRY_NAME_KEYWORDS: tuple[str, ...] = (
     "ben bach dang",
     "duong di bo ",
     "quang truong ",
+    "nui ky lan",
+    "nui non nuoc",
+    "nui canh dieu",
 )
 
 
