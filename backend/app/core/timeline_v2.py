@@ -47,6 +47,7 @@ from app.models.contracts_v2 import (
 )
 
 MAX_POIS_PER_DAY = 3
+EXTREME_INTERCITY_WALK_METERS = 50_000
 PACE_TARGETS = {"relaxed": (3, 4), "balanced": (4, 5), "intensive": (5, 6)}
 ACTIVITY_WINDOWS = {
     "breakfast": (420, 540),
@@ -1356,6 +1357,55 @@ class _ScheduleContext:
         if road_ref and road_ref.source_ids:
             self.source_ids.update(road_ref.source_ids)
             exp_sources.extend(road_ref.source_ids)
+        # Visual-only road reference polyline for unrouted road modes (coach/motorbike).
+        # Keeps route_support="unavailable" and duration_minutes_range=None intact.
+        if (
+            not self.same_place
+            and self.transport.intercity.selected_mode in ("coach", "motorbike")
+            and road_ref is not None
+        ):
+            if outbound_leg is not None and outbound_leg.route_support == "unavailable" and road_ref.route_polyline:
+                outbound_leg.route_polyline = road_ref.route_polyline
+                for src in road_ref.source_ids:
+                    if src not in outbound_leg.source_ids:
+                        outbound_leg.source_ids.append(src)
+            if (
+                return_leg is not None
+                and return_leg is not outbound_leg
+                and return_leg.route_support == "unavailable"
+            ):
+                ret_road_ref = self.catalog.intercity_route(
+                    self.destination.place_id, self.origin.place_id, "car"
+                )
+                if ret_road_ref and ret_road_ref.route_polyline:
+                    return_leg.route_polyline = ret_road_ref.route_polyline
+                    self.source_ids.update(ret_road_ref.source_ids)
+                    for src in ret_road_ref.source_ids:
+                        if src not in return_leg.source_ids:
+                            return_leg.source_ids.append(src)
+        # Warn clearly when a cross-province walk exceeds practical MVP distances (1-5 days).
+        extreme_walk_legs = [
+            leg
+            for day in days
+            for leg in day.legs
+            if leg.scope == "intercity"
+            and leg.mode == "walk"
+            and leg.distance_meters is not None
+            and leg.distance_meters > EXTREME_INTERCITY_WALK_METERS
+        ]
+        if extreme_walk_legs and not any(w.code == "WALK_DISTANCE_EXTREME" for w in self.warnings):
+            max_km = max(leg.distance_meters or 0 for leg in extreme_walk_legs) // 1000
+            self.warnings.append(
+                WarningV2(
+                    code="WALK_DISTANCE_EXTREME",
+                    message=(
+                        f"Chặng đi bộ liên tỉnh quá xa (~{max_km} km), không khả thi cho lịch trình 1–5 ngày. "
+                        "Lộ trình do OpenRouteService gợi ý ở cự ly này có thể đi vòng qua khu vực biên giới; "
+                        "vui lòng đổi sang Ô tô, Xe khách, Tàu hỏa hoặc Máy bay."
+                    ),
+                    affected_refs=[leg.leg_id for leg in extreme_walk_legs],
+                )
+            )
         dedup_sources = list(dict.fromkeys(exp_sources))
         if (
             not self.same_place

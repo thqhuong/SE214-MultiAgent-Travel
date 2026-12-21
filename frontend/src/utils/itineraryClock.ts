@@ -187,6 +187,35 @@ export interface TravelPath {
   points: LatLng[];
   cumulative: number[];
   routed: boolean;
+  referenceRoad?: boolean;
+  flightArc?: boolean;
+}
+
+// Smooth quadratic arc for simulated flights. Bows deterministically eastward for N-S routes
+// (or northward for E-W routes) so both directions share the same realistic Vietnam corridor.
+function buildFlightArcPoints(start: LatLng, end: LatLng, segments = 40): LatLng[] {
+  const midLat = (start[0] + end[0]) / 2;
+  const midLon = (start[1] + end[1]) / 2;
+  const cosLat = Math.max(0.2, Math.cos((midLat * Math.PI) / 180));
+  const dx = (end[1] - start[1]) * cosLat;
+  const dy = end[0] - start[0];
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.05) return [start, end];
+
+  const bend = Math.min(2.2, dist * 0.14);
+  const ctrlLat = Math.abs(dy) >= Math.abs(dx) ? midLat : midLat + bend;
+  const ctrlLon = Math.abs(dy) >= Math.abs(dx) ? midLon + bend / cosLat : midLon;
+
+  const points: LatLng[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const inv = 1 - t;
+    points.push([
+      inv * inv * start[0] + 2 * inv * t * ctrlLat + t * t * end[0],
+      inv * inv * start[1] + 2 * inv * t * ctrlLon + t * t * end[1],
+    ]);
+  }
+  return points;
 }
 
 // ORS JSON uses delta-encoded latitude/longitude pairs at 1e-5 degree precision.
@@ -217,20 +246,29 @@ function decodePath(encoded: string): LatLng[] {
 }
 
 export function travelPath(leg: Leg, start: LatLng, end: LatLng): TravelPath {
-  const decoded = leg.route_support === 'supported' && typeof leg.route_polyline === 'string'
-    ? decodePath(leg.route_polyline) : [];
+  const hasPolyline = typeof leg.route_polyline === 'string';
+  const decoded = hasPolyline ? decodePath(leg.route_polyline!) : [];
   // ORS may snap a POI to a nearby road. Ignore reversed or unrelated paths.
-  const routed = decoded.length >= 2 && approxDistanceKm(start, decoded[0]) <= 2 &&
+  const validGeometry = decoded.length >= 2 && approxDistanceKm(start, decoded[0]) <= 2 &&
     approxDistanceKm(end, decoded[decoded.length - 1]) <= 2;
-  const points = routed ? decoded : [start, end];
+  const routed = validGeometry && leg.route_support === 'supported';
+  const referenceRoad = validGeometry && leg.route_support === 'unavailable';
+  const flightArc = !validGeometry && leg.mode === 'flight';
+  const points = validGeometry ? decoded : flightArc ? buildFlightArcPoints(start, end) : [start, end];
   const cumulative = [0];
   for (let i = 1; i < points.length; i++) {
     cumulative.push(cumulative[i - 1] + approxDistanceKm(points[i - 1], points[i]));
   }
-  if (routed && cumulative[cumulative.length - 1] === 0) {
+  if (validGeometry && cumulative[cumulative.length - 1] === 0) {
     return { points: [start, end], cumulative: [0, approxDistanceKm(start, end)], routed: false };
   }
-  return { points, cumulative, routed };
+  return {
+    points,
+    cumulative,
+    routed,
+    ...(referenceRoad ? { referenceRoad: true } : {}),
+    ...(flightArc ? { flightArc: true } : {}),
+  };
 }
 
 // Scrubbing and animated playback share the same distance-based clock.

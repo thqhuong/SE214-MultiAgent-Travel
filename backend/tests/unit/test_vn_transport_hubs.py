@@ -632,3 +632,181 @@ def test_live_origin_anchor_uses_verified_hub_coordinates_for_transit_modes():
         origin_stop = plan.days[0].stops[0]
         assert origin_stop.kind == "origin_anchor"
         assert origin_stop.coordinates == expected_coords, f"mode={mode}"
+
+
+def test_flight_guide_uses_air_distance_not_road_reference():
+    from app.core.catalog_v2 import RouteEstimate
+    from app.core.vn_transport_hubs import estimate_reference_transit_guide, transit_stage_windows
+    from app.models.contracts_v2 import (
+        MinuteRange,
+        ModeSelection,
+        ResolvedPlaceV2,
+        TransportSelection,
+    )
+
+    hn_coords = (105.8342, 21.0278)
+    sg_coords = (106.6297, 10.8231)
+    road_ref = RouteEstimate(
+        distance_meters=1_655_000,
+        duration_minutes=MinuteRange(lower=1300, upper=1320),
+        source_ids=("S-ORS-ROUTE",),
+        route_polyline="_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+    )
+    est_km, _, _, _, _ = transit_stage_windows(hn_coords, sg_coords, "flight", road_reference=road_ref)
+    assert 1100 <= est_km <= 1200
+
+    origin = ResolvedPlaceV2(
+        place_id="hn", name="Hà Nội", province="Hà Nội", coordinates=hn_coords, source_ids=["S-ORS-GEO"]
+    )
+    dest = ResolvedPlaceV2(
+        place_id="sg", name="TP. Hồ Chí Minh", province="TP. Hồ Chí Minh", coordinates=sg_coords, source_ids=["S-ORS-GEO"]
+    )
+    transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="flight",
+            selected_mode="flight",
+            route_support="unavailable",
+            reason="Không có lịch bay trực tuyến.",
+        ),
+        local=ModeSelection(
+            requested_mode="car",
+            selected_mode="car",
+            route_support="supported",
+            reason="Hỗ trợ ô tô nội vùng.",
+        ),
+    )
+    guide = estimate_reference_transit_guide(
+        origin=origin,
+        destination=dest,
+        same_place=False,
+        transport=transport,
+        intercity_label=None,
+        local_label=None,
+        day_start="07:00",
+        outbound_dep=None,
+        outbound_arr=None,
+        outbound_distance_m=None,
+        return_dep=None,
+        return_arr=None,
+        road_reference=road_ref,
+        trip_type="round_trip",
+    )
+    assert "đường chim bay" in guide
+    assert "1655" not in guide
+
+    other_transport = TransportSelection(
+        intercity=ModeSelection(
+            requested_mode="other",
+            selected_mode="other",
+            route_support="unavailable",
+            reason="Phương tiện tự chọn.",
+        ),
+        local=transport.local,
+    )
+    other_guide = estimate_reference_transit_guide(
+        origin=origin,
+        destination=dest,
+        same_place=False,
+        transport=other_transport,
+        intercity_label="Xe đạp",
+        local_label=None,
+        day_start="07:00",
+        outbound_dep=None,
+        outbound_arr=None,
+        outbound_distance_m=None,
+        return_dep=None,
+        return_arr=None,
+        road_reference=road_ref,
+        trip_type="round_trip",
+    )
+    assert "phụ thuộc phương tiện bạn chọn" in other_guide
+    assert "giờ" not in other_guide
+
+
+def test_coach_live_attaches_road_reference_polyline_without_fabricating_duration():
+    poly = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+
+    def coach_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/pelias/v1/search":
+            text = request.url.params["text"]
+            if "Hà Nội" in text:
+                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.83, 21.03]}, "properties": {"gid": "wof:hn", "name": "Hanoi", "region": "Ha Noi", "country_a": "VNM"}}
+            else:
+                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.97, 20.25]}, "properties": {"gid": "wof:nb", "name": "Ninh Binh", "region": "Ninh Binh", "country_a": "VNM"}}
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": [feat]})
+        if path == "/openpoiservice/v0/pois":
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+        if path.startswith("/openrouteservice/v2/directions/"):
+            return httpx.Response(
+                200,
+                json={"routes": [{"summary": {"distance": 95000, "duration": 5400}, "geometry": poly}]},
+            )
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(coach_handler), headers={"Authorization": KEY})
+    catalog = OrsCatalog(
+        ProviderHttp("openrouteservice", client),
+        base_url="https://ors.test",
+        enable_regional_highlights=True,
+    )
+    service = CoordinatorPlanServiceV2(catalog, cost_catalog=LiveReferenceCostCatalog(), eval_mode="H")
+    req = _base_req(
+        destination={"query": "Ninh Bình", "province": "Ninh Bình"},
+        days=2,
+        travelers=2,
+        budget_vnd=6000000,
+        interests=["nature", "culture"],
+        transport={"intercity": {"preference": "coach", "label": None}, "local": {"preference": "car", "label": None}},
+    )
+    plan = service.plan(req, request_id="test-coach-ref-polyline")
+    outbound = next(leg for leg in plan.days[0].legs if leg.scope == "intercity")
+    ret_leg = next(leg for leg in reversed(plan.days[-1].legs) if leg.scope == "intercity")
+    for leg in (outbound, ret_leg):
+        assert leg.route_support == "unavailable"
+        assert leg.duration_minutes_range is None
+        assert leg.route_polyline == poly
+        assert "S-ORS-ROUTE" in leg.source_ids
+
+
+def test_extreme_intercity_walk_emits_clear_warning():
+    def walk_handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/pelias/v1/search":
+            text = request.url.params["text"]
+            if "Hà Nội" in text:
+                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.83, 21.03]}, "properties": {"gid": "wof:hn", "name": "Hanoi", "region": "Ha Noi", "country_a": "VNM"}}
+            else:
+                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [106.63, 10.82]}, "properties": {"gid": "wof:sg", "name": "Ho Chi Minh City", "region": "Ho Chi Minh", "country_a": "VNM"}}
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": [feat]})
+        if path == "/openpoiservice/v0/pois":
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+        if path.startswith("/openrouteservice/v2/directions/"):
+            return httpx.Response(
+                200,
+                json={"routes": [{"summary": {"distance": 1_742_900, "duration": 1_260_000}}]},
+            )
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(walk_handler), headers={"Authorization": KEY})
+    catalog = OrsCatalog(
+        ProviderHttp("openrouteservice", client),
+        base_url="https://ors.test",
+        enable_regional_highlights=True,
+    )
+    service = CoordinatorPlanServiceV2(catalog, cost_catalog=LiveReferenceCostCatalog(), eval_mode="H")
+    req = _base_req(
+        destination={"query": "TP. Hồ Chí Minh", "province": "TP. Hồ Chí Minh"},
+        days=3,
+        travelers=2,
+        budget_vnd=15000000,
+        interests=["culture"],
+        transport={"intercity": {"preference": "walk", "label": None}, "local": {"preference": "walk", "label": None}},
+    )
+    plan = service.plan(req, request_id="test-walk-extreme")
+    assert plan.feasibility == "infeasible"
+    codes = {w.code for w in plan.warnings}
+    assert "WALK_DISTANCE_EXTREME" in codes
+    walk_warn = next(w for w in plan.warnings if w.code == "WALK_DISTANCE_EXTREME")
+    assert "1742" in walk_warn.message
+    assert "biên giới" in walk_warn.message

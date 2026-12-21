@@ -547,11 +547,14 @@ def transit_stage_windows(
 ) -> tuple[int, int, int, int, int]:
     """Return (est_km, boarding_min, low_transit_min, high_transit_min, egress_min)."""
     straight_km = haversine_km(origin_coords, dest_coords)
-    est_km = (
-        road_reference.distance_meters // 1000
-        if road_reference is not None
-        else max(1, round(straight_km * 1.25))
-    )
+    if mode == "flight":
+        est_km = max(1, round(straight_km))
+    else:
+        est_km = (
+            road_reference.distance_meters // 1000
+            if road_reference is not None
+            else max(1, round(straight_km * 1.25))
+        )
     if mode == "coach":
         boarding_min = 25
         low_m = (
@@ -859,14 +862,29 @@ def estimate_reference_transit_guide(
         note.strip().rstrip(".") for note in (orig_hub.hub_note, dest_hub.hub_note) if note
     )
     note_suffix = f" Lưu ý điểm đón/trả: {transfer_notes}." if transfer_notes else ""
-    carrier_prefix = (
-        f"Thời gian di chuyển ước tính tham khảo {dur_text}"
-        if ic_mode == "other"
-        else f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
-    )
+    if ic_mode == "other":
+        carrier_prefix = (
+            "Thời gian di chuyển phụ thuộc phương tiện bạn chọn; vui lòng tự kiểm tra trước khi xuất phát"
+        )
+        distance_label = "tham khảo"
+    elif ic_mode == "flight":
+        carrier_prefix = (
+            f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
+        )
+        distance_label = "đường chim bay"
+    elif ic_mode == "train":
+        carrier_prefix = (
+            f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
+        )
+        distance_label = "ước tính tham khảo"
+    else:
+        carrier_prefix = (
+            f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
+        )
+        distance_label = "đường bộ tham khảo"
 
     return (
-        f"Liên tỉnh bằng {ic_vi}: {orig_hub.hub_name} → {dest_hub.hub_name} (~{est_km} km đường bộ tham khảo). "
+        f"Liên tỉnh bằng {ic_vi}: {orig_hub.hub_name} → {dest_hub.hub_name} (~{est_km} km {distance_label}). "
         f"{carrier_prefix}.{proj_txt}{ret_guide}{short_note}{note_suffix} "
         f"Tại {dest_name}, di chuyển giữa các điểm tham quan bằng {lc_vi}."
     )

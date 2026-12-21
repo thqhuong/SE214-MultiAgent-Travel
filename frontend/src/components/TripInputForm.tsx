@@ -493,6 +493,19 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   <option value="walk">Đi bộ</option>
                   <option value="other">Khác</option>
                 </select>
+                {intercityMode === 'walk' && (
+                  <p
+                    role="note"
+                    style={{
+                      margin: '6px 0 0',
+                      fontSize: '0.82rem',
+                      lineHeight: 1.45,
+                      color: '#9c5308',
+                    }}
+                  >
+                    Đi bộ chỉ phù hợp cho chặng ngắn dưới ~30 km. Với chuyến liên tỉnh xa, nên chọn Ô tô, Xe khách, Tàu hỏa hoặc Máy bay.
+                  </p>
+                )}
                 {intercityMode === 'other' && (
                   <div style={{ marginTop: '8px' }}>
                     <input
