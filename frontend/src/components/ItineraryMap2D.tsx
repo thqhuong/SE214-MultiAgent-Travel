@@ -12,6 +12,7 @@ import {
   evaluateClockAtMinute,
   evaluatePlaybackStep,
   findInitialPlaybackStepIndex,
+  isBicycleCustomLabel,
   MapStopEntry,
   positionOnPath,
 } from '../utils/itineraryClock';
@@ -112,8 +113,7 @@ function vehicleSvgForMode(mode: string, customLabel?: string | null): string {
     case 'walk':
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg>';
     case 'other': {
-      const normalized = (customLabel ?? '').toLocaleLowerCase('vi');
-      if (/đạp|dap|bicycle|bike|cycle/.test(normalized)) {
+      if (isBicycleCustomLabel(customLabel)) {
         return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><path d="M5.5 17.5 10 9h5l3.5 8.5"/><path d="M10 9 8 6H6"/><path d="M14 6h3"/><path d="M5.5 17.5h7L15 9"/></svg>';
       }
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>';
@@ -524,8 +524,15 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       const isActive = activeLegId === mapLeg.leg.leg_id;
       const isPassed = index < passedLegCount;
 
+      const lineClass = mapLeg.path.routed
+        ? 'ors-route'
+        : mapLeg.path.referenceRoad
+        ? 'simulated-leg reference-road-leg'
+        : mapLeg.path.flightArc
+        ? 'simulated-leg flight-arc-leg'
+        : 'simulated-leg';
       L.polyline(mapLeg.path.points, {
-        className: mapLeg.path.routed ? 'ors-route' : 'simulated-leg',
+        className: lineClass,
         color: mapLeg.scope === 'intercity' ? '#064d42' : '#007967',
         weight: isActive ? 4.5 : 3,
         opacity: isActive ? 0.95 : isPassed ? 0.55 : 0.48,

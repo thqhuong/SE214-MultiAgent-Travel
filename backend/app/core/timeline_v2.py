@@ -1358,26 +1358,60 @@ class _ScheduleContext:
             self.source_ids.update(road_ref.source_ids)
             exp_sources.extend(road_ref.source_ids)
         # Visual-only road reference polyline for unrouted road modes (coach/motorbike).
-        # Keeps route_support="unavailable" and duration_minutes_range=None intact.
+        # Keeps route_support="unavailable", distance_meters=None and duration_minutes_range=None intact.
         if (
             not self.same_place
             and self.transport.intercity.selected_mode in ("coach", "motorbike")
-            and road_ref is not None
         ):
-            if outbound_leg is not None and outbound_leg.route_support == "unavailable" and road_ref.route_polyline:
-                outbound_leg.route_polyline = road_ref.route_polyline
-                for src in road_ref.source_ids:
-                    if src not in outbound_leg.source_ids:
-                        outbound_leg.source_ids.append(src)
+            stops_by_id = {s.stop_id: s for day in days for s in day.stops}
+            point_router = getattr(self.catalog, "point_route", None)
+
+            def _road_ref_for_leg(
+                leg: Leg,
+                fallback_from_id: str,
+                fallback_to_id: str,
+                cached_fallback: RouteEstimate | None = None,
+            ):
+                from_stop = stops_by_id.get(leg.from_stop_id)
+                to_stop = stops_by_id.get(leg.to_stop_id)
+                if (
+                    callable(point_router)
+                    and from_stop is not None
+                    and to_stop is not None
+                    and from_stop.coordinates is not None
+                    and to_stop.coordinates is not None
+                ):
+                    routed = point_router(from_stop.coordinates, to_stop.coordinates, "car")
+                    if routed is not None and routed.route_polyline:
+                        return routed
+                if cached_fallback is not None and cached_fallback.route_polyline:
+                    return cached_fallback
+                return self.catalog.intercity_route(fallback_from_id, fallback_to_id, "car")
+
+            if outbound_leg is not None and outbound_leg.route_support == "unavailable":
+                out_ref = _road_ref_for_leg(
+                    outbound_leg,
+                    self.origin.place_id,
+                    self.destination.place_id,
+                    cached_fallback=road_ref,
+                )
+                if out_ref is not None and out_ref.route_polyline:
+                    outbound_leg.route_polyline = out_ref.route_polyline
+                    self.source_ids.update(out_ref.source_ids)
+                    for src in out_ref.source_ids:
+                        if src not in outbound_leg.source_ids:
+                            outbound_leg.source_ids.append(src)
             if (
                 return_leg is not None
                 and return_leg is not outbound_leg
                 and return_leg.route_support == "unavailable"
             ):
-                ret_road_ref = self.catalog.intercity_route(
-                    self.destination.place_id, self.origin.place_id, "car"
+                ret_road_ref = _road_ref_for_leg(
+                    return_leg,
+                    self.destination.place_id,
+                    self.origin.place_id,
                 )
-                if ret_road_ref and ret_road_ref.route_polyline:
+                if ret_road_ref is not None and ret_road_ref.route_polyline:
                     return_leg.route_polyline = ret_road_ref.route_polyline
                     self.source_ids.update(ret_road_ref.source_ids)
                     for src in ret_road_ref.source_ids:

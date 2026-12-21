@@ -637,14 +637,11 @@ def build_projected_day_schedule_note(
     trip_type: str = "round_trip",
 ) -> str | None:
     """Build a transparent Day-1 projected clock overview matching E-TRANSPORT-HUB."""
+    if mode == "other":
+        return None
     start_m = _clock_to_minutes(day_start)
     if start_m is None or not day_stops:
         return None
-    _, boarding, low_m, high_m, egress = transit_stage_windows(
-        origin.coordinates, destination.coordinates, mode, road_reference=road_reference
-    )
-    mid_transit = (low_m + high_m) // 2
-    clock = start_m + boarding + mid_transit + egress
     orig_hub = resolve_hub(
         vi_place_display_name(origin.name),
         origin.province,
@@ -657,6 +654,17 @@ def build_projected_day_schedule_note(
         mode,
         partner_coords=origin.coordinates,
     )
+    ref_orig_coords = (
+        orig_hub.hub_coordinates if mode == "flight" and orig_hub.hub_coordinates else origin.coordinates
+    )
+    ref_dest_coords = (
+        dest_hub.hub_coordinates if mode == "flight" and dest_hub.hub_coordinates else destination.coordinates
+    )
+    _, boarding, low_m, high_m, egress = transit_stage_windows(
+        ref_orig_coords, ref_dest_coords, mode, road_reference=road_reference
+    )
+    mid_transit = (low_m + high_m) // 2
+    clock = start_m + boarding + mid_transit + egress
     leg_by_from = {leg.from_stop_id: leg for leg in day_legs}
     segments: list[str] = []
     seen_unrouted_intercity = False
@@ -772,9 +780,15 @@ def estimate_reference_transit_guide(
             f"Tại {dest_name}, di chuyển giữa các điểm bằng {lc_vi}."
         )
 
-    straight_km = haversine_km(origin.coordinates, destination.coordinates)
+    ref_orig_coords = (
+        orig_hub.hub_coordinates if ic_mode == "flight" and orig_hub.hub_coordinates else origin.coordinates
+    )
+    ref_dest_coords = (
+        dest_hub.hub_coordinates if ic_mode == "flight" and dest_hub.hub_coordinates else destination.coordinates
+    )
+    straight_km = haversine_km(ref_orig_coords, ref_dest_coords)
     est_km, boarding, low_m, high_m, egress = transit_stage_windows(
-        origin.coordinates, destination.coordinates, ic_mode, road_reference=road_reference
+        ref_orig_coords, ref_dest_coords, ic_mode, road_reference=road_reference
     )
     mid_transit = (low_m + high_m) // 2
     dur_text = _format_minutes_range_vi(low_m, high_m)

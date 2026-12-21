@@ -636,7 +636,11 @@ def test_live_origin_anchor_uses_verified_hub_coordinates_for_transit_modes():
 
 def test_flight_guide_uses_air_distance_not_road_reference():
     from app.core.catalog_v2 import RouteEstimate
-    from app.core.vn_transport_hubs import estimate_reference_transit_guide, transit_stage_windows
+    from app.core.vn_transport_hubs import (
+        build_projected_day_schedule_note,
+        estimate_reference_transit_guide,
+        transit_stage_windows,
+    )
     from app.models.contracts_v2 import (
         MinuteRange,
         ModeSelection,
@@ -721,56 +725,22 @@ def test_flight_guide_uses_air_distance_not_road_reference():
     )
     assert "phụ thuộc phương tiện bạn chọn" in other_guide
     assert "giờ" not in other_guide
-
-
-def test_coach_live_attaches_road_reference_polyline_without_fabricating_duration():
-    poly = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
-
-    def coach_handler(request: httpx.Request) -> httpx.Response:
-        path = request.url.path
-        if path == "/pelias/v1/search":
-            text = request.url.params["text"]
-            if "Hà Nội" in text:
-                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.83, 21.03]}, "properties": {"gid": "wof:hn", "name": "Hanoi", "region": "Ha Noi", "country_a": "VNM"}}
-            else:
-                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.97, 20.25]}, "properties": {"gid": "wof:nb", "name": "Ninh Binh", "region": "Ninh Binh", "country_a": "VNM"}}
-            return httpx.Response(200, json={"type": "FeatureCollection", "features": [feat]})
-        if path == "/openpoiservice/v0/pois":
-            return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
-        if path.startswith("/openrouteservice/v2/directions/"):
-            return httpx.Response(
-                200,
-                json={"routes": [{"summary": {"distance": 95000, "duration": 5400}, "geometry": poly}]},
-            )
-        return httpx.Response(404)
-
-    client = httpx.Client(transport=httpx.MockTransport(coach_handler), headers={"Authorization": KEY})
-    catalog = OrsCatalog(
-        ProviderHttp("openrouteservice", client),
-        base_url="https://ors.test",
-        enable_regional_highlights=True,
+    assert (
+        build_projected_day_schedule_note(
+            day_stops=[object()],
+            day_legs=[],
+            origin=origin,
+            destination=dest,
+            mode="other",
+            day_start="07:00",
+            road_reference=road_ref,
+        )
+        is None
     )
-    service = CoordinatorPlanServiceV2(catalog, cost_catalog=LiveReferenceCostCatalog(), eval_mode="H")
-    req = _base_req(
-        destination={"query": "Ninh Bình", "province": "Ninh Bình"},
-        days=2,
-        travelers=2,
-        budget_vnd=6000000,
-        interests=["nature", "culture"],
-        transport={"intercity": {"preference": "coach", "label": None}, "local": {"preference": "car", "label": None}},
-    )
-    plan = service.plan(req, request_id="test-coach-ref-polyline")
-    outbound = next(leg for leg in plan.days[0].legs if leg.scope == "intercity")
-    ret_leg = next(leg for leg in reversed(plan.days[-1].legs) if leg.scope == "intercity")
-    for leg in (outbound, ret_leg):
-        assert leg.route_support == "unavailable"
-        assert leg.duration_minutes_range is None
-        assert leg.route_polyline == poly
-        assert "S-ORS-ROUTE" in leg.source_ids
 
 
-def test_extreme_intercity_walk_emits_clear_warning():
-    def walk_handler(request: httpx.Request) -> httpx.Response:
+def test_other_live_plan_omits_fabricated_timing_guide():
+    def other_handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/pelias/v1/search":
             text = request.url.params["text"]
@@ -784,11 +754,11 @@ def test_extreme_intercity_walk_emits_clear_warning():
         if path.startswith("/openrouteservice/v2/directions/"):
             return httpx.Response(
                 200,
-                json={"routes": [{"summary": {"distance": 1_742_900, "duration": 1_260_000}}]},
+                json={"routes": [{"summary": {"distance": 1_655_000, "duration": 74_520}, "geometry": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"}]},
             )
         return httpx.Response(404)
 
-    client = httpx.Client(transport=httpx.MockTransport(walk_handler), headers={"Authorization": KEY})
+    client = httpx.Client(transport=httpx.MockTransport(other_handler), headers={"Authorization": KEY})
     catalog = OrsCatalog(
         ProviderHttp("openrouteservice", client),
         base_url="https://ors.test",
@@ -801,12 +771,125 @@ def test_extreme_intercity_walk_emits_clear_warning():
         travelers=2,
         budget_vnd=15000000,
         interests=["culture"],
-        transport={"intercity": {"preference": "walk", "label": None}, "local": {"preference": "walk", "label": None}},
+        transport={"intercity": {"preference": "other", "label": "Xe đạp"}, "local": {"preference": "car", "label": None}},
     )
-    plan = service.plan(req, request_id="test-walk-extreme")
-    assert plan.feasibility == "infeasible"
-    codes = {w.code for w in plan.warnings}
-    assert "WALK_DISTANCE_EXTREME" in codes
-    walk_warn = next(w for w in plan.warnings if w.code == "WALK_DISTANCE_EXTREME")
-    assert "1742" in walk_warn.message
-    assert "biên giới" in walk_warn.message
+    plan = service.plan(req, request_id="test-other-no-timing-guide")
+    exp_by_id = {e.explanation_id: e.text for e in plan.explanations}
+    assert "E-TIMING-GUIDE" not in exp_by_id
+    assert "phụ thuộc phương tiện bạn chọn" in exp_by_id["E-TRANSPORT-HUB"]
+    assert "21 giờ" not in exp_by_id["E-TRANSPORT-HUB"]
+    outbound = next(leg for leg in plan.days[0].legs if leg.scope == "intercity")
+    assert outbound.route_support == "unavailable"
+    assert outbound.duration_minutes_range is None
+    assert outbound.route_polyline is None
+
+
+def test_coach_and_motorbike_live_attach_road_reference_polyline_from_stop_coords():
+    poly = "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+
+    for mode, dest_query, dest_name, dest_coords, expected_out_start in (
+        ("coach", "Đà Nẵng", "Da Nang", [108.22, 16.07], [105.8414, 20.9794]),
+        ("motorbike", "Ninh Bình", "Ninh Binh", [105.97, 20.25], [105.83, 21.03]),
+    ):
+        route_requests: list[list[list[float]]] = []
+
+        def handler(
+            request: httpx.Request,
+            _dest_name=dest_name,
+            _dest_coords=dest_coords,
+            _route_requests=route_requests,
+        ) -> httpx.Response:
+            path = request.url.path
+            if path == "/pelias/v1/search":
+                text = request.url.params["text"]
+                if "Hà Nội" in text:
+                    feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.83, 21.03]}, "properties": {"gid": "wof:hn", "name": "Hanoi", "region": "Ha Noi", "country_a": "VNM"}}
+                else:
+                    feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": _dest_coords}, "properties": {"gid": "wof:dest", "name": _dest_name, "region": _dest_name, "country_a": "VNM"}}
+                return httpx.Response(200, json={"type": "FeatureCollection", "features": [feat]})
+            if path == "/openpoiservice/v0/pois":
+                return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+            if path.startswith("/openrouteservice/v2/directions/"):
+                payload = json.loads(request.content.decode("utf-8"))
+                _route_requests.append(payload["coordinates"])
+                return httpx.Response(
+                    200,
+                    json={"routes": [{"summary": {"distance": 95000, "duration": 5400}, "geometry": poly}]},
+                )
+            return httpx.Response(404)
+
+        client = httpx.Client(transport=httpx.MockTransport(handler), headers={"Authorization": KEY})
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            base_url="https://ors.test",
+            enable_regional_highlights=True,
+        )
+        service = CoordinatorPlanServiceV2(catalog, cost_catalog=LiveReferenceCostCatalog(), eval_mode="H")
+        req = _base_req(
+            destination={"query": dest_query, "province": dest_query},
+            days=2,
+            travelers=2,
+            budget_vnd=6000000,
+            interests=["nature", "culture"],
+            transport={"intercity": {"preference": mode, "label": None}, "local": {"preference": "car", "label": None}},
+        )
+        plan = service.plan(req, request_id=f"test-{mode}-ref-polyline")
+        outbound = next(leg for leg in plan.days[0].legs if leg.scope == "intercity")
+        ret_leg = next(leg for leg in reversed(plan.days[-1].legs) if leg.scope == "intercity")
+        for leg in (outbound, ret_leg):
+            assert leg.route_support == "unavailable"
+            assert leg.duration_minutes_range is None
+            assert leg.distance_meters is None
+            assert leg.route_polyline == poly
+            assert "S-ORS-ROUTE" in leg.source_ids
+        assert any(s.id == "S-ORS-ROUTE" for s in plan.sources)
+        assert any(coords[0] == expected_out_start for coords in route_requests), (
+            f"Expected point_route from {expected_out_start} for mode={mode}, got {route_requests}"
+        )
+
+
+def test_extreme_intercity_walk_emits_clear_warning_only_over_50km():
+    for distance_m, expect_warning in ((1_742_900, True), (45_000, False)):
+        def walk_handler(request: httpx.Request, _distance_m=distance_m) -> httpx.Response:
+            path = request.url.path
+            if path == "/pelias/v1/search":
+                text = request.url.params["text"]
+                if "Hà Nội" in text:
+                    feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.83, 21.03]}, "properties": {"gid": "wof:hn", "name": "Hanoi", "region": "Ha Noi", "country_a": "VNM"}}
+                else:
+                    feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [106.63, 10.82]}, "properties": {"gid": "wof:sg", "name": "Ho Chi Minh City", "region": "Ho Chi Minh", "country_a": "VNM"}}
+                return httpx.Response(200, json={"type": "FeatureCollection", "features": [feat]})
+            if path == "/openpoiservice/v0/pois":
+                return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+            if path.startswith("/openrouteservice/v2/directions/"):
+                return httpx.Response(
+                    200,
+                    json={"routes": [{"summary": {"distance": _distance_m, "duration": 1_260_000 if _distance_m > 50_000 else 32_400}}]},
+                )
+            return httpx.Response(404)
+
+        client = httpx.Client(transport=httpx.MockTransport(walk_handler), headers={"Authorization": KEY})
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            base_url="https://ors.test",
+            enable_regional_highlights=True,
+        )
+        service = CoordinatorPlanServiceV2(catalog, cost_catalog=LiveReferenceCostCatalog(), eval_mode="H")
+        req = _base_req(
+            destination={"query": "TP. Hồ Chí Minh", "province": "TP. Hồ Chí Minh"},
+            days=3,
+            travelers=2,
+            budget_vnd=15000000,
+            interests=["culture"],
+            transport={"intercity": {"preference": "walk", "label": None}, "local": {"preference": "walk", "label": None}},
+        )
+        plan = service.plan(req, request_id=f"test-walk-{distance_m}")
+        codes = {w.code for w in plan.warnings}
+        if expect_warning:
+            assert plan.feasibility == "infeasible"
+            assert "WALK_DISTANCE_EXTREME" in codes
+            walk_warn = next(w for w in plan.warnings if w.code == "WALK_DISTANCE_EXTREME")
+            assert "1742" in walk_warn.message
+            assert "biên giới" in walk_warn.message
+        else:
+            assert "WALK_DISTANCE_EXTREME" not in codes

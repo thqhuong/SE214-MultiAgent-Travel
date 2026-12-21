@@ -111,6 +111,17 @@ export function modeLabelVi(mode: string, customLabel?: string | null): string {
   return MODE_LABELS_VI[mode] ?? mode;
 }
 
+export function isBicycleCustomLabel(label?: string | null): boolean {
+  if (!label) return false;
+  const norm = label
+    .trim()
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return /\b(xe dap|dap xe|dap|bicycle|bike|cycle|cycling)\b/.test(norm);
+}
+
 const MINUTES_PER_DAY = 24 * 60;
 const CLOCK_WITH_DAY_OFFSET_RE = /^(\d{1,2}):(\d{2})(?:\s*\(\+(\d+)\s*ngày\))?$/;
 
@@ -192,8 +203,9 @@ export interface TravelPath {
 }
 
 // Smooth quadratic arc for simulated flights. Bows deterministically eastward for N-S routes
-// (or northward for E-W routes) so both directions share the same realistic Vietnam corridor.
-function buildFlightArcPoints(start: LatLng, end: LatLng, segments = 40): LatLng[] {
+// (or southward/northward for E-W routes) so both directions share a realistic Vietnam corridor
+// without cutting across Laos or Cambodia.
+export function buildFlightArcPoints(start: LatLng, end: LatLng, segments = 40): LatLng[] {
   const midLat = (start[0] + end[0]) / 2;
   const midLon = (start[1] + end[1]) / 2;
   const cosLat = Math.max(0.2, Math.cos((midLat * Math.PI) / 180));
@@ -202,9 +214,20 @@ function buildFlightArcPoints(start: LatLng, end: LatLng, segments = 40): LatLng
   const dist = Math.hypot(dx, dy);
   if (dist < 0.05) return [start, end];
 
-  const bend = Math.min(2.2, dist * 0.14);
-  const ctrlLat = Math.abs(dy) >= Math.abs(dx) ? midLat : midLat + bend;
-  const ctrlLon = Math.abs(dy) >= Math.abs(dx) ? midLon + bend / cosLat : midLon;
+  let ctrlLat = midLat;
+  let ctrlLon = midLon;
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    const bend = Math.min(4.8, Math.max(0.5, dist * 0.46));
+    ctrlLon = midLon + bend / cosLat;
+  } else {
+    const bend = Math.min(2.4, Math.max(0.3, dist * 0.25));
+    if (midLat < 12) {
+      ctrlLat = midLat - bend;
+      ctrlLon = midLon + (bend * 0.35) / cosLat;
+    } else {
+      ctrlLat = midLat + bend;
+    }
+  }
 
   const points: LatLng[] = [];
   for (let i = 0; i <= segments; i++) {
@@ -248,11 +271,23 @@ function decodePath(encoded: string): LatLng[] {
 export function travelPath(leg: Leg, start: LatLng, end: LatLng): TravelPath {
   const hasPolyline = typeof leg.route_polyline === 'string';
   const decoded = hasPolyline ? decodePath(leg.route_polyline!) : [];
+  const isReferenceRoadCandidate =
+    leg.route_support === 'unavailable' &&
+    leg.scope === 'intercity' &&
+    (leg.mode === 'coach' || leg.mode === 'motorbike');
   // ORS may snap a POI to a nearby road. Ignore reversed or unrelated paths.
-  const validGeometry = decoded.length >= 2 && approxDistanceKm(start, decoded[0]) <= 2 &&
-    approxDistanceKm(end, decoded[decoded.length - 1]) <= 2;
+  // For unrouted intercity road references (coach/motorbike), allow a wider hub-to-center snap
+  // when the geometry still travels in the requested direction.
+  const validGeometry = decoded.length >= 2 && (
+    leg.route_support === 'supported'
+      ? approxDistanceKm(start, decoded[0]) <= 2 && approxDistanceKm(end, decoded[decoded.length - 1]) <= 2
+      : isReferenceRoadCandidate &&
+        approxDistanceKm(start, decoded[0]) <= 20 &&
+        approxDistanceKm(end, decoded[decoded.length - 1]) <= 20 &&
+        approxDistanceKm(start, decoded[0]) <= approxDistanceKm(start, decoded[decoded.length - 1])
+  );
   const routed = validGeometry && leg.route_support === 'supported';
-  const referenceRoad = validGeometry && leg.route_support === 'unavailable';
+  const referenceRoad = validGeometry && isReferenceRoadCandidate;
   const flightArc = !validGeometry && leg.mode === 'flight';
   const points = validGeometry ? decoded : flightArc ? buildFlightArcPoints(start, end) : [start, end];
   const cumulative = [0];
