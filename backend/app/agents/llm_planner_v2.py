@@ -11,6 +11,7 @@ using:
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from dataclasses import dataclass
@@ -215,6 +216,28 @@ def _is_safe_public_text(text: str | None) -> bool:
 # ---------- Allowlisted Prompt & Repair-Hint Builder ----------
 
 
+def _activity_ticket_upper_vnd(
+    cost_catalog: CostCatalog | None, poi: CatalogPoi, place_id: str
+) -> int | None:
+    if cost_catalog is None:
+        return None
+    try:
+        params = inspect.signature(cost_catalog.activity_price).parameters
+        accepts_name = "poi_name" in params or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+        )
+        quote = (
+            cost_catalog.activity_price(poi.poi_id, place_id, poi_name=poi.name)
+            if accepts_name
+            else cost_catalog.activity_price(poi.poi_id, place_id)
+        )
+    except (TypeError, ValueError):
+        return None
+    if quote is None or quote.unit_price_range_vnd is None:
+        return None
+    return quote.unit_price_range_vnd.upper
+
+
 def build_planning_prompts(
     request: PlanRequestV2,
     *,
@@ -223,6 +246,7 @@ def build_planning_prompts(
     attempt: int,
     repair_request: RepairRequestV2 | None,
     eval_mode: EvalMode = "M1",
+    cost_catalog: CostCatalog | None = None,
 ) -> tuple[str, str]:
     """Build allowlisted system and user prompts for LLMPlanningAgentV2.
 
@@ -386,6 +410,18 @@ def build_planning_prompts(
         for row, poi in zip(allowed_poi_registry, sights):
             row["hours"] = poi.opening_hours
             row["lng_lat"] = [round(x, 3) for x in poi.coordinates]
+            ticket_upper = _activity_ticket_upper_vnd(
+                cost_catalog, poi, bundle.destination.place_id
+            )
+            if ticket_upper is not None:
+                row["ticket_upper_vnd"] = ticket_upper
+        if repair_request is not None and "BUDGET_EXCEEDED" in repair_request.reason_codes:
+            system_prompt += (
+                "\nBudget repair: total upper-bound cost exceeded trip.budget_vnd. "
+                "Replace high ticket_upper_vnd sights (per-person cost scales by travelers) "
+                "with 0 or low ticket_upper_vnd sights from allowed_poi_registry while keeping "
+                "1-2 distinct sights per day."
+            )
         payload["pace"] = request.pace
         payload["meals_per_day"] = request.cost_preferences.meals_per_person_per_day
         payload["dining_options"] = [
@@ -619,6 +655,7 @@ class LLMPlanningAgentV2(LLMPlannerPortV2):
             attempt=attempt,
             repair_request=repair_request,
             eval_mode=effective_mode,
+            cost_catalog=self.cost_catalog,
         )
         gen = self.model_client.generate_schedule(
             system_prompt=system_prompt,

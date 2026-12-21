@@ -336,7 +336,7 @@ class POIAgentV2:
                 ranked_pois = alternatives
             dining = tuple(p for p in dining if p.preference_score >= 0)
         prime = getattr(self.catalog, "prime_matrix", None)
-        if callable(prime) and request.days >= 3 and destination.coordinates:
+        if callable(prime) and request.days >= 2 and destination.coordinates:
             prime(destination.coordinates, transport.local.selected_mode, ranked_pois, dining)
         return POISelectionBundle(
             interpretation=parsed,
