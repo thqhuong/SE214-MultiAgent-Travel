@@ -183,3 +183,39 @@
 - **Mức độ và phạm vi:** `P2`, `FIX_NOW` ở backend live cục bộ.
 - **Điều chỉnh:** Dùng Gemini 3.5 Flash-Lite với khóa SE214 thuộc project đã tắt billing. Prompt lần lập đầu tiên ở chế độ live ưu tiên điểm gần nhau và khác loại. Mục tiêu mềm là ba điểm cho ngày trọn vẹn và hai điểm cho ngày đi hoặc về khi đủ thời gian và ngân sách.
 - **Kiểm chứng:** Cùng chuyến Hà Nội ↔ Ninh Bình, 3 ngày, 2 người, ô tô, ngân sách 7 triệu. Gemini 2.5 Flash trả 404 và bộ dự phòng xếp 2–3–2. Flash-Lite với prompt ban đầu xếp 2–2–2. Sau điều chỉnh, API live ở cổng 8000 trả 2–3–2, với dự toán 2,73–5,28 triệu đồng. Lượt so sánh cho thấy ngày giữa tăng từ hai lên ba nhóm điểm. Dữ liệu kiểm chứng lưu tại `backend/out/local_itinerary_variety/`.
+
+---
+
+## Tổng hợp Hotfix trước bảo vệ (`SCRUM-66` — 21/12/2026)
+
+> Xử lý toàn bộ các lỗi được tổng hợp từ `bug_audit_report.md` (đối chiếu trực tiếp trên `main @ 6053f8b` / `develop @ aad2e51`) mà vẫn giữ nguyên hợp đồng `/api/v2`, bộ `fixture`, `manifest.json` và 12 ca benchmark khóa.
+
+### `FB-023` — Bản đồ hiển thị đi ~1 tiếng & lệch số liệu cột trái khi chặng liên tỉnh vượt `24:00`
+- **Mức độ / Phân loại:** `P0` · `FIX_NOW` (`SCRUM-66`)
+- **Trạng thái:** `Fixed` (chờ merge & smoke live)
+- **Hướng xử lý:** Truyền phút tuyệt đối `arrivalMin`/`departureMin` từ `computeProjectedDayTimeline` sang `buildDayMapTimeline`; định dạng `HH:MM (+N ngày)` ở cột trái và thanh trượt bản đồ (giữ `map2d-clock-time` dạng `HH:MM` và gắn `(+N ngày)` ở phần buổi); cập nhật `periodOfDayVi` theo `% 1440`, `clockToMinutes` parse `(+N ngày)` và `freeTimeLabel`.
+
+### `FB-024` — Các ô nhập số bị kẹt `0` hoặc giá trị mặc định (không xóa trắng được)
+- **Mức độ / Phân loại:** `P0` · `FIX_NOW` (`SCRUM-66`)
+- **Trạng thái:** `Fixed` (chờ merge & smoke live)
+- **Hướng xử lý:** Thêm tiện ích `frontend/src/utils/numberInput.ts` và chuyển state toàn bộ ô số trong `TripInputForm.tsx` (10 ô) & `ReplanControlBar.tsx` (3 ô) sang `string`, tự loại bỏ số `0` dư ở đầu và chỉ parse số nguyên khi gửi/validate.
+
+### `FB-025` — Tuyến đường bộ Hà Nội ↔ TP.HCM từ ORS cắt ngang qua Lào và Campuchia
+- **Mức độ / Phân loại:** `P0` · `FIX_NOW` (`SCRUM-66`)
+- **Trạng thái:** `Fixed` (chờ merge & smoke live)
+- **Hướng xử lý:** Trong `backend/app/adapters/ors.py`, giữ nguyên lượt gọi đầu tiên (không tốn thêm quota với tuyến nội địa bình thường). Nếu `driving-car` đi vào vùng nội địa Lào/Campuchia hoặc vượt vĩ độ biên giới phía Bắc và còn `RequestBudget`, thử lại tối đa 1 lần (`<= 95 km` dùng `avoid_borders: "all"`, `> 95 km` chèn waypoint hành lang QL1A đúng chiều đi/về), fallback an toàn nếu lượt thử lại lỗi.
+
+### `FB-026` — Lệch 4 luật validation giữa Frontend và Backend gây lỗi `422`
+- **Mức độ / Phân loại:** `P1` · `FIX_NOW` (`SCRUM-66`)
+- **Trạng thái:** `Fixed` (chờ merge & smoke live)
+- **Hướng xử lý:** Đồng bộ `frontend/src/validation/planRequest.ts` với `contracts_v2.py`: bắt buộc `assumption` (`2–200` ký tự), kiểm `Number.isInteger` cho đơn giá ăn/ở, sửa regex `PII_REGEX` (bỏ lỗi `|` trong class, chặn `\d{7,}`, SĐT có dấu cách/chấm/gạch và địa chỉ số nhà), kiểm ngày lịch thực cho `start_date` và trần `9999-12-31`.
+
+### `FB-027` — Chọn lịch mẫu không reset ghi chú sở thích & nhịp độ cũ
+- **Mức độ / Phân loại:** `P1` · `FIX_NOW` (`SCRUM-66`)
+- **Trạng thái:** `Fixed` (chờ merge & smoke live)
+- **Hướng xử lý:** Trong `handleApplyPreset` (`TripInputForm.tsx`), reset `pace`, `preferenceNote` và `localOnly` theo lịch mẫu.
+
+### `FB-028` — `origin_anchor` giữ tọa độ trung tâm thay vì tọa độ hub thực tế
+- **Mức độ / Phân loại:** `P2` · `FIX_NOW` (`SCRUM-66`)
+- **Trạng thái:** `Fixed` (chờ merge & smoke live)
+- **Hướng xử lý:** Mở rộng điều kiện gắn `hub.hub_coordinates` trong `timeline_v2.py` cho cả `origin_anchor` và `destination_anchor` ở chế độ live (chỉ áp dụng cho `coach`/`train`/`flight` có tọa độ kiểm chứng).

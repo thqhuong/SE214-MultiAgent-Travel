@@ -34,9 +34,19 @@ export interface ValidationResult {
   warnings: FieldErrors;
 }
 
-const PII_REGEX = /(\+?84|0)[3|5|7|8|9]\d{8}|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+const CONTACT_REGEX = /@|\d{7,}/;
+const PHONE_NUMBER_REGEX = /(?<!\d)\+?\d(?:[\s().-]*\d){8,}(?!\d)/;
+const STREET_ADDRESS_REGEX = /(?:^|,\s*)(?:(?:số|so)\s+)?\d+[a-z]?(?:[/\-]\d+[a-z]?)*\s+(?=[\p{L}])/iu;
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+function hasContactDetails(text: string): boolean {
+  return CONTACT_REGEX.test(text) || PHONE_NUMBER_REGEX.test(text);
+}
+
+function hasPrivatePlaceDetails(text: string): boolean {
+  return hasContactDetails(text) || STREET_ADDRESS_REGEX.test(text);
+}
 
 /**
  * Shared validator based on Thu An's frontend-spec-v1.md (Part 2)
@@ -52,8 +62,8 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
     errors.origin = 'Vui lòng nhập điểm xuất phát.';
   } else if (originQuery.length < 2 || originQuery.length > 120) {
     errors.origin = 'Điểm xuất phát phải từ 2 đến 120 ký tự.';
-  } else if (PII_REGEX.test(originQuery)) {
-    errors.origin = 'Điểm xuất phát không được chứa thông tin liên hệ.';
+  } else if (hasPrivatePlaceDetails(originQuery)) {
+    errors.origin = 'Điểm xuất phát không được chứa thông tin liên hệ hoặc địa chỉ số nhà riêng.';
   }
 
   // 2. Destination
@@ -62,8 +72,8 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
     errors.destination = 'Vui lòng nhập điểm đến du lịch.';
   } else if (destQuery.length < 2 || destQuery.length > 120) {
     errors.destination = 'Điểm đến du lịch phải từ 2 đến 120 ký tự.';
-  } else if (PII_REGEX.test(destQuery)) {
-    errors.destination = 'Điểm đến không được chứa thông tin liên hệ.';
+  } else if (hasPrivatePlaceDetails(destQuery)) {
+    errors.destination = 'Điểm đến không được chứa thông tin liên hệ hoặc địa chỉ số nhà riêng.';
   }
 
   // 3. Days
@@ -103,7 +113,7 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
       errors.intercity_label = 'Vui lòng nhập tên phương tiện liên tỉnh bạn muốn đi.';
     } else if (label.length < 2 || label.length > 40) {
       errors.intercity_label = 'Tên phương tiện liên tỉnh phải từ 2 đến 40 ký tự.';
-    } else if (PII_REGEX.test(label)) {
+    } else if (hasContactDetails(label)) {
       errors.intercity_label = 'Không ghi thông tin liên hệ vào tên phương tiện.';
     }
   }
@@ -116,7 +126,7 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
       errors.local_label = 'Vui lòng nhập tên phương tiện tại chỗ bạn muốn đi.';
     } else if (label.length < 2 || label.length > 40) {
       errors.local_label = 'Tên phương tiện tại chỗ phải từ 2 đến 40 ký tự.';
-    } else if (PII_REGEX.test(label)) {
+    } else if (hasContactDetails(label)) {
       errors.local_label = 'Không ghi thông tin liên hệ vào tên phương tiện.';
     }
   }
@@ -189,18 +199,16 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
       const upper = item.range_vnd?.upper;
       const assumption = item.assumption?.trim() || '';
 
-      if (typeof lower !== 'number' || typeof upper !== 'number' || lower < 0 || upper < 0) {
-        errors[`price_${key}`] = 'Mức giá ước tính không được là số âm.';
+      if (!Number.isInteger(lower) || !Number.isInteger(upper) || lower < 0 || upper < 0) {
+        errors[`price_${key}`] = 'Mức giá ước tính phải là số nguyên không âm (VND).';
       } else if (lower > upper) {
         errors[`price_${key}`] = 'Mức giá tối thiểu không được lớn hơn mức giá tối đa.';
       }
 
-      if (assumption) {
-        if (assumption.length < 2 || assumption.length > 200) {
-          errors[`price_${key}_assumption`] = 'Ghi chú mức giá phải từ 2 đến 200 ký tự.';
-        } else if (PII_REGEX.test(assumption)) {
-          errors[`price_${key}_assumption`] = 'Ghi chú mức giá không được chứa thông tin liên hệ.';
-        }
+      if (assumption.length < 2 || assumption.length > 200) {
+        errors[`price_${key}_assumption`] = 'Ghi chú mức giá phải từ 2 đến 200 ký tự.';
+      } else if (hasContactDetails(assumption)) {
+        errors[`price_${key}_assumption`] = 'Ghi chú mức giá không được chứa thông tin liên hệ.';
       }
     };
 
@@ -213,13 +221,24 @@ export function validatePlanRequest(request: PlanRequest, referenceDate = new Da
     if (!DATE_REGEX.test(request.start_date)) {
       errors.start_date = 'Ngày khởi hành phải đúng chuẩn Năm-Tháng-Ngày (YYYY-MM-DD) và là ngày hợp lệ.';
     } else {
-      const parsedDate = new Date(request.start_date);
-      if (isNaN(parsedDate.getTime())) {
+      const [y, m, d] = request.start_date.split('-').map(Number);
+      const utc = new Date(Date.UTC(y, m - 1, d));
+      const isRealDate =
+        utc.getUTCFullYear() === y &&
+        utc.getUTCMonth() === m - 1 &&
+        utc.getUTCDate() === d;
+      if (!isRealDate) {
         errors.start_date = 'Ngày khởi hành phải đúng chuẩn Năm-Tháng-Ngày (YYYY-MM-DD) và là ngày hợp lệ.';
       } else {
-        const todayStr = referenceDate.toISOString().slice(0, 10);
-        if (request.start_date < todayStr) {
-          warnings.start_date = 'Lưu ý: ngày khởi hành nằm trong quá khứ.';
+        const tripDays = Number.isInteger(days) && days >= 1 ? days : 1;
+        const maxUtcMs = Date.UTC(9999, 11, 31);
+        if (utc.getTime() + (tripDays - 1) * 86_400_000 > maxUtcMs) {
+          errors.start_date = 'Ngày khởi hành và số ngày đi vượt quá giới hạn lịch hỗ trợ (31/12/9999).';
+        } else {
+          const todayStr = referenceDate.toISOString().slice(0, 10);
+          if (request.start_date < todayStr) {
+            warnings.start_date = 'Lưu ý: ngày khởi hành nằm trong quá khứ.';
+          }
         }
       }
     }

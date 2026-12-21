@@ -588,3 +588,47 @@ def test_live_midday_beach_is_shifted_to_cool_afternoon_without_violations():
     assert day_num >= 2
     assert beach.arrival_time is not None and beach.arrival_time >= "15:00"
     assert plan.days[day_num - 1].stops[-1].arrival_time <= "18:00"
+
+
+def test_live_origin_anchor_uses_verified_hub_coordinates_for_transit_modes():
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/pelias/v1/search":
+            text = request.url.params["text"]
+            if "Hà Nội" in text:
+                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [105.83, 21.03]}, "properties": {"gid": "wof:hn", "name": "Hanoi", "region": "Ha Noi", "country_a": "VNM"}}
+            else:
+                feat = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [108.22, 16.07]}, "properties": {"gid": "wof:dn", "name": "Da Nang", "region": "Da Nang", "country_a": "VNM"}}
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": [feat]})
+        if path == "/openpoiservice/v0/pois":
+            return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+        if path.startswith("/openrouteservice/v2/directions/"):
+            return httpx.Response(200, json={"routes": [{"summary": {"distance": 760000, "duration": 42000}}]})
+        return httpx.Response(404)
+
+    expected = {
+        "flight": (105.8025, 21.2162),  # Noi Bai
+        "train": (105.8410, 21.0243),   # Ga Ha Noi
+        "coach": (105.8414, 20.9794),   # Ben xe Giap Bat / Nuoc Ngam (southbound)
+        "car": (105.83, 21.03),         # Keeps Pelias center coords
+    }
+    for mode, expected_coords in expected.items():
+        client = httpx.Client(transport=httpx.MockTransport(handler), headers={"Authorization": KEY})
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            base_url="https://ors.test",
+            enable_regional_highlights=True,
+        )
+        service = CoordinatorPlanServiceV2(catalog, cost_catalog=LiveReferenceCostCatalog(), eval_mode="H")
+        req = _base_req(
+            destination={"query": "Đà Nẵng", "province": "Đà Nẵng"},
+            days=2,
+            travelers=2,
+            budget_vnd=12000000,
+            interests=["nature", "culture"],
+            transport={"intercity": {"preference": mode, "label": None}, "local": {"preference": "car", "label": None}},
+        )
+        plan = service.plan(req, request_id=f"test-origin-hub-{mode}")
+        origin_stop = plan.days[0].stops[0]
+        assert origin_stop.kind == "origin_anchor"
+        assert origin_stop.coordinates == expected_coords, f"mode={mode}"
