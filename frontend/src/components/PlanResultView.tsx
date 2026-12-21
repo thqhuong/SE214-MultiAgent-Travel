@@ -1,6 +1,7 @@
 import {
   buildDayMapTimeline,
   clockToMinutes,
+  isBicycleCustomLabel,
   minutesToClock,
   type ClockProjectedStop,
   type ClockProjectedLeg,
@@ -21,6 +22,7 @@ import {
   TrainFront,
   Plane,
   Footprints,
+  Compass,
   Navigation,
   CalendarDays,
   ChevronDown,
@@ -96,7 +98,7 @@ function boardingVerbVi(mode: string): string {
   }
 }
 
-function renderModeIcon(mode: string) {
+function renderModeIcon(mode: string, customLabel?: string | null) {
   switch (mode) {
     case 'motorbike':
       return <Bike size={16} />;
@@ -108,6 +110,8 @@ function renderModeIcon(mode: string) {
       return <Plane size={16} />;
     case 'walk':
       return <Footprints size={16} />;
+    case 'other':
+      return isBicycleCustomLabel(customLabel) ? <Bike size={16} /> : <Compass size={16} />;
     default:
       return <Car size={16} />;
   }
@@ -270,8 +274,30 @@ function computeProjectedDayTimeline(
         estKm: leg.distance_meters != null ? Math.round(leg.distance_meters / 1000) : null,
       };
     } else if (isLive && clock !== null && leg.scope === 'intercity' && estKm !== null) {
+      if (leg.mode === 'other') {
+        clock = null;
+        legClocks[leg.leg_id] = {
+          departure: leg.departure_time,
+          arrival: null,
+          departureMin: clockToMinutes(leg.departure_time),
+          arrivalMin: null,
+          estimated: false,
+          refMinutesRange: null,
+          estKm,
+        };
+        continue;
+      }
       usingEstimated = true;
       const depMin = clock;
+      const nextStop = day.stops[i + 1];
+      const flightAirKm =
+        leg.mode === 'flight'
+          ? stop.coordinates && nextStop?.coordinates
+            ? Math.max(1, Math.round(haversineKm(stop.coordinates, nextStop.coordinates)))
+            : straightKm !== null
+            ? Math.max(1, Math.round(straightKm))
+            : estKm
+          : null;
       let boarding = 0;
       let low = 45;
       let high = 65;
@@ -293,13 +319,14 @@ function computeProjectedDayTimeline(
         high = Math.max(low + 20, Math.round((estKm / 42) * 60));
         egress = 10;
       } else if (leg.mode === 'flight') {
+        const airKm = flightAirKm ?? estKm;
         boarding = 90;
-        if (straightKm !== null && straightKm < 260) {
+        if (airKm < 260) {
           low = 45;
           high = 75;
           egress = 20;
         } else {
-          const airMin = Math.round(((straightKm ?? estKm) / 700) * 60) + 15;
+          const airMin = Math.round((airKm / 700) * 60) + 15;
           low = Math.max(60, airMin);
           high = low + 20;
           egress = 25;
@@ -325,10 +352,23 @@ function computeProjectedDayTimeline(
         arrivalMin: arrMin,
         estimated: true,
         refMinutesRange: { lower: low, upper: high },
-        estKm,
+        estKm: flightAirKm ?? estKm,
         boardingRunClock,
       };
     } else if (isLive && clock !== null && leg.scope === 'local') {
+      if (leg.mode === 'other') {
+        clock = null;
+        legClocks[leg.leg_id] = {
+          departure: leg.departure_time,
+          arrival: null,
+          departureMin: clockToMinutes(leg.departure_time),
+          arrivalMin: null,
+          estimated: false,
+          refMinutesRange: null,
+          estKm: null,
+        };
+        continue;
+      }
       usingEstimated = true;
       const depMin = clock;
       const arrMin = depMin + 10 + (leg.buffer_minutes || 15);
@@ -558,6 +598,26 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
         </a>
       </section>
       {controls}
+      {plan.warnings?.find(w => w.code === 'WALK_DISTANCE_EXTREME') && (() => {
+        const extremeWalkWarning = plan.warnings.find(w => w.code === 'WALK_DISTANCE_EXTREME')!;
+        return (
+          <div className="walk-warning-banner" role="alert" data-testid="walk-distance-warning">
+            <TriangleAlert size={18} aria-hidden="true" />
+            <div className="walk-warning-banner__body">
+              <strong>Cảnh báo đi bộ đường dài</strong>
+              <p>{extremeWalkWarning.message}</p>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary walk-warning-banner__action"
+              onClick={onEditCriteria}
+              disabled={isRecalculating}
+            >
+              Đổi phương tiện
+            </button>
+          </div>
+        );
+      })()}
       {preferenceResult && (wishDetails.length ? (
         <details className="preference-summary wish-result">
           <summary>
@@ -766,7 +826,9 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                         <div className={`tl-time ${isEstimatedClock ? 'tl-time--estimated' : ''}`}>
                           <strong>
                             {shownArrLabel ||
-                              (connectingLeg?.mode === 'motorbike'
+                              (connectingLeg?.mode === 'other' || plan.transport?.intercity?.selected_mode === 'other'
+                                ? 'Tự chủ động'
+                                : connectingLeg?.mode === 'motorbike'
                                 ? 'Theo thực tế'
                                 : 'Theo lịch hãng')}
                           </strong>
@@ -883,7 +945,12 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                               </span>
                             ) : (
                               <>
-                                {renderModeIcon(connectingLeg.mode)}
+                                {renderModeIcon(
+                                  connectingLeg.mode,
+                                  connectingLeg.scope === 'intercity'
+                                    ? request.transport.intercity.label
+                                    : request.transport.local.label
+                                )}
                                 <span style={{ fontWeight: 600 }}>
                                   {connectingLeg.scope === 'intercity'
                                     ? 'Chặng liên tỉnh'
@@ -910,10 +977,12 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                                     connectingLeg.distance_meters !== undefined) ? (
                                     <span>{(connectingLeg.distance_meters / 1000).toFixed(1)} km</span>
                                   ) : legClock?.estKm ? (
-                                    <span>~{legClock.estKm} km tham khảo</span>
+                                    <span>
+                                      ~{legClock.estKm} km {connectingLeg.mode === 'flight' ? 'đường chim bay' : 'tham khảo'}
+                                    </span>
                                   ) : null}
                                   {(connectingLeg.distance_meters != null || legClock?.estKm) &&
-                                  (connectingLeg.duration_minutes_range || legClock?.refMinutesRange)
+                                  (connectingLeg.duration_minutes_range || legClock?.refMinutesRange || connectingLeg.mode === 'other')
                                     ? ' · '
                                     : ''}
                                   {connectingLeg.duration_minutes_range ? (
@@ -936,7 +1005,9 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                                     </span>
                                   ) : (
                                     <span style={{ color: 'var(--warn-ink)', fontStyle: 'italic' }}>
-                                      {connectingLeg.mode === 'motorbike'
+                                      {connectingLeg.mode === 'other'
+                                        ? 'Chưa ước tính thời gian cho phương tiện tự nhập (tự cân đối theo thực tế)'
+                                        : connectingLeg.mode === 'motorbike'
                                         ? 'Thời gian tự lái tham khảo ở mục Hướng dẫn phía trên'
                                         : `Chưa có lịch chạy trực tuyến cho ${legModeText} (xem khung giờ tham khảo phía trên)`}
                                     </span>
@@ -984,7 +1055,10 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                   {!sameProvince && (
                     <div className="trip-mode-pill">
                       <span className="trip-mode-pill__icon">
-                        {renderModeIcon(plan.transport?.intercity?.selected_mode || 'car')}
+                        {renderModeIcon(
+                          plan.transport?.intercity?.selected_mode || 'car',
+                          request.transport.intercity.label
+                        )}
                       </span>
                       <div className="trip-mode-pill__title">
                         Di chuyển liên tỉnh: <strong>{intercityLabel}</strong>
@@ -993,7 +1067,10 @@ export const PlanResultView: React.FC<PlanResultViewProps> = ({
                   )}
                   <div className="trip-mode-pill">
                     <span className="trip-mode-pill__icon">
-                      {renderModeIcon(plan.transport?.local?.selected_mode || 'car')}
+                      {renderModeIcon(
+                        plan.transport?.local?.selected_mode || 'car',
+                        request.transport.local.label
+                      )}
                     </span>
                     <div className="trip-mode-pill__title">
                       Di chuyển tại {destName}: <strong>{localLabel}</strong>

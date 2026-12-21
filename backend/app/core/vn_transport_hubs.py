@@ -547,11 +547,14 @@ def transit_stage_windows(
 ) -> tuple[int, int, int, int, int]:
     """Return (est_km, boarding_min, low_transit_min, high_transit_min, egress_min)."""
     straight_km = haversine_km(origin_coords, dest_coords)
-    est_km = (
-        road_reference.distance_meters // 1000
-        if road_reference is not None
-        else max(1, round(straight_km * 1.25))
-    )
+    if mode == "flight":
+        est_km = max(1, round(straight_km))
+    else:
+        est_km = (
+            road_reference.distance_meters // 1000
+            if road_reference is not None
+            else max(1, round(straight_km * 1.25))
+        )
     if mode == "coach":
         boarding_min = 25
         low_m = (
@@ -634,14 +637,11 @@ def build_projected_day_schedule_note(
     trip_type: str = "round_trip",
 ) -> str | None:
     """Build a transparent Day-1 projected clock overview matching E-TRANSPORT-HUB."""
+    if mode == "other":
+        return None
     start_m = _clock_to_minutes(day_start)
     if start_m is None or not day_stops:
         return None
-    _, boarding, low_m, high_m, egress = transit_stage_windows(
-        origin.coordinates, destination.coordinates, mode, road_reference=road_reference
-    )
-    mid_transit = (low_m + high_m) // 2
-    clock = start_m + boarding + mid_transit + egress
     orig_hub = resolve_hub(
         vi_place_display_name(origin.name),
         origin.province,
@@ -654,6 +654,17 @@ def build_projected_day_schedule_note(
         mode,
         partner_coords=origin.coordinates,
     )
+    ref_orig_coords = (
+        orig_hub.hub_coordinates if mode == "flight" and orig_hub.hub_coordinates else origin.coordinates
+    )
+    ref_dest_coords = (
+        dest_hub.hub_coordinates if mode == "flight" and dest_hub.hub_coordinates else destination.coordinates
+    )
+    _, boarding, low_m, high_m, egress = transit_stage_windows(
+        ref_orig_coords, ref_dest_coords, mode, road_reference=road_reference
+    )
+    mid_transit = (low_m + high_m) // 2
+    clock = start_m + boarding + mid_transit + egress
     leg_by_from = {leg.from_stop_id: leg for leg in day_legs}
     segments: list[str] = []
     seen_unrouted_intercity = False
@@ -769,9 +780,15 @@ def estimate_reference_transit_guide(
             f"Tại {dest_name}, di chuyển giữa các điểm bằng {lc_vi}."
         )
 
-    straight_km = haversine_km(origin.coordinates, destination.coordinates)
+    ref_orig_coords = (
+        orig_hub.hub_coordinates if ic_mode == "flight" and orig_hub.hub_coordinates else origin.coordinates
+    )
+    ref_dest_coords = (
+        dest_hub.hub_coordinates if ic_mode == "flight" and dest_hub.hub_coordinates else destination.coordinates
+    )
+    straight_km = haversine_km(ref_orig_coords, ref_dest_coords)
     est_km, boarding, low_m, high_m, egress = transit_stage_windows(
-        origin.coordinates, destination.coordinates, ic_mode, road_reference=road_reference
+        ref_orig_coords, ref_dest_coords, ic_mode, road_reference=road_reference
     )
     mid_transit = (low_m + high_m) // 2
     dur_text = _format_minutes_range_vi(low_m, high_m)
@@ -859,14 +876,29 @@ def estimate_reference_transit_guide(
         note.strip().rstrip(".") for note in (orig_hub.hub_note, dest_hub.hub_note) if note
     )
     note_suffix = f" Lưu ý điểm đón/trả: {transfer_notes}." if transfer_notes else ""
-    carrier_prefix = (
-        f"Thời gian di chuyển ước tính tham khảo {dur_text}"
-        if ic_mode == "other"
-        else f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
-    )
+    if ic_mode == "other":
+        carrier_prefix = (
+            "Thời gian di chuyển phụ thuộc phương tiện bạn chọn; vui lòng tự kiểm tra trước khi xuất phát"
+        )
+        distance_label = "tham khảo"
+    elif ic_mode == "flight":
+        carrier_prefix = (
+            f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
+        )
+        distance_label = "đường chim bay"
+    elif ic_mode == "train":
+        carrier_prefix = (
+            f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
+        )
+        distance_label = "ước tính tham khảo"
+    else:
+        carrier_prefix = (
+            f"Hệ thống chưa nối lịch vé trực tuyến của hãng; thời gian di chuyển ước tính {dur_text} ({lead_desc})"
+        )
+        distance_label = "đường bộ tham khảo"
 
     return (
-        f"Liên tỉnh bằng {ic_vi}: {orig_hub.hub_name} → {dest_hub.hub_name} (~{est_km} km đường bộ tham khảo). "
+        f"Liên tỉnh bằng {ic_vi}: {orig_hub.hub_name} → {dest_hub.hub_name} (~{est_km} km {distance_label}). "
         f"{carrier_prefix}.{proj_txt}{ret_guide}{short_note}{note_suffix} "
         f"Tại {dest_name}, di chuyển giữa các điểm tham quan bằng {lc_vi}."
     )

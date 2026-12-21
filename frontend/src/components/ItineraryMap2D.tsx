@@ -12,6 +12,7 @@ import {
   evaluateClockAtMinute,
   evaluatePlaybackStep,
   findInitialPlaybackStepIndex,
+  isBicycleCustomLabel,
   MapStopEntry,
   positionOnPath,
 } from '../utils/itineraryClock';
@@ -99,7 +100,7 @@ function pinInnerSvg(entry: MapStopEntry): string {
   }
 }
 
-function vehicleSvgForMode(mode: string): string {
+function vehicleSvgForMode(mode: string, customLabel?: string | null): string {
   switch (mode) {
     case 'flight':
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>';
@@ -111,6 +112,12 @@ function vehicleSvgForMode(mode: string): string {
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>';
     case 'walk':
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/></svg>';
+    case 'other': {
+      if (isBicycleCustomLabel(customLabel)) {
+        return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><path d="M5.5 17.5 10 9h5l3.5 8.5"/><path d="M10 9 8 6H6"/><path d="M14 6h3"/><path d="M5.5 17.5h7L15 9"/></svg>';
+      }
+      return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>';
+    }
     default:
       return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>';
   }
@@ -161,7 +168,11 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
     if (!selection) return dayTimeline.legs;
     return selectedRoute ? [selectedRoute] : [];
   }, [selection, selectedRoute, dayTimeline]);
-  const hasSimulation = visibleLegs.some(leg => !leg.path.routed && !leg.isSameLocationZeroMove);
+  const hasReferenceRoad = visibleLegs.some(leg => leg.path.referenceRoad && !leg.isSameLocationZeroMove);
+  const hasFlightArc = visibleLegs.some(leg => leg.path.flightArc && !leg.isSameLocationZeroMove);
+  const hasSimulation = visibleLegs.some(
+    leg => !leg.path.routed && !leg.path.referenceRoad && !leg.path.flightArc && !leg.isSameLocationZeroMove
+  );
   const routedCount = visibleLegs.filter(leg => leg.path.routed).length;
 
   const playbackSteps = useMemo(
@@ -513,8 +524,15 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       const isActive = activeLegId === mapLeg.leg.leg_id;
       const isPassed = index < passedLegCount;
 
+      const lineClass = mapLeg.path.routed
+        ? 'ors-route'
+        : mapLeg.path.referenceRoad
+        ? 'simulated-leg reference-road-leg'
+        : mapLeg.path.flightArc
+        ? 'simulated-leg flight-arc-leg'
+        : 'simulated-leg';
       L.polyline(mapLeg.path.points, {
-        className: mapLeg.path.routed ? 'ors-route' : 'simulated-leg',
+        className: lineClass,
         color: mapLeg.scope === 'intercity' ? '#064d42' : '#007967',
         weight: isActive ? 4.5 : 3,
         opacity: isActive ? 0.95 : isPassed ? 0.55 : 0.48,
@@ -599,9 +617,13 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
       }).addTo(vehicleGroup);
     }
 
+    const activeScope = dayTimeline.legs.find(entry => entry.leg.leg_id === clockState.activeLegId)?.scope;
+    const customLabel = activeScope === 'intercity'
+      ? request.transport.intercity.label
+      : request.transport.local.label;
     const vehicleIcon = L.divIcon({
       className: 'map2d-marker-root',
-      html: `<div class="map2d-vehicle-pin" data-testid="map2d-vehicle">${vehicleSvgForMode(clockState.vehicleMode)}</div>`,
+      html: `<div class="map2d-vehicle-pin" data-testid="map2d-vehicle">${vehicleSvgForMode(clockState.vehicleMode, customLabel)}</div>`,
       iconSize: [30, 30],
       iconAnchor: [15, 15],
     });
@@ -885,6 +907,14 @@ export const ItineraryMap2D: React.FC<ItineraryMap2DProps> = ({
         {dayTimeline.stops.some(s => s.stop.purpose === 'evening') && <span className="map2d-legend__item">
           <span className="map2d-legend__dot" style={{ background: '#514b85' }} />
           Buổi tối
+        </span>}
+        {hasReferenceRoad && <span className="map2d-legend__item">
+          <span className="map2d-legend__line map2d-legend__line--dashed" />
+          Đường bộ tham khảo
+        </span>}
+        {hasFlightArc && <span className="map2d-legend__item">
+          <span className="map2d-legend__line map2d-legend__line--dashed" />
+          Đường bay mô phỏng
         </span>}
         {hasSimulation && <span className="map2d-legend__item">
           <span className="map2d-legend__line map2d-legend__line--dashed" />
