@@ -745,7 +745,12 @@ class _ScheduleContext:
                 add(self._break_stop, stops[-1])
 
         if day < self.request.days:
-            add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkin")
+            add(
+                self._anchor,
+                "stay_area_anchor",
+                self.destination,
+                role="stay_checkin" if day == 1 else "stay_return",
+            )
         elif self.request.trip_type == "round_trip":
             if self.same_place:
                 add(self._anchor, "origin_anchor", self.origin, role="same_place_end")
@@ -903,7 +908,12 @@ class _ScheduleContext:
                     add(self._break_stop, stops[-1])
 
         if day < total_days:
-            add(self._anchor, "stay_area_anchor", self.destination, role="stay_checkin")
+            add(
+                self._anchor,
+                "stay_area_anchor",
+                self.destination,
+                role="stay_checkin" if day == 1 else "stay_return",
+            )
         elif self.request.trip_type == "round_trip":
             if self.same_place:
                 add(self._anchor, "origin_anchor", self.origin, role="same_place_end")

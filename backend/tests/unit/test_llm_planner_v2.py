@@ -852,3 +852,61 @@ def test_create_app_supports_llm_planner_di_injection():
         body = resp.json()
         assert body["feasibility"] == "feasible"
         assert body["resource_usage"]["model_calls"] >= 1
+
+
+def test_build_planning_prompts_includes_ticket_prices_only_in_live_mode(monkeypatch):
+    from app.core.live_reference_costs import LiveReferenceCostCatalog
+    from app.models.contracts_v2 import RemainingBudget, RepairRequestV2, Violation
+
+    catalog = FixtureCatalog()
+    cost_catalog = LiveReferenceCostCatalog()
+    service = CoordinatorPlanServiceV2(catalog, cost_catalog=cost_catalog)
+    request = _make_request()
+    bundle = service.poi_agent.prepare(request)
+
+    repair_req = RepairRequestV2(
+        candidate_id="CP-1",
+        reason_codes=["BUDGET_EXCEEDED"],
+        violations=[
+            Violation(
+                code="BUDGET_EXCEEDED",
+                affected_refs=["budget"],
+                observed={"total_upper_vnd": 7_560_000},
+                limit={"budget_vnd": 6_000_000},
+                message="Vượt ngân sách.",
+            )
+        ],
+        missing_cost_ids=[],
+        allowed_changes=["replace_poi", "remove_optional_poi"],
+        remaining_budget=RemainingBudget(
+            external_http_calls=20,
+            model_calls=3,
+            total_tokens=10_000,
+            remaining_ms=60_000,
+            repair_rounds=2,
+        ),
+    )
+
+    fx_sys, fx_user = build_planning_prompts(
+        request,
+        bundle=bundle,
+        catalog=catalog,
+        attempt=1,
+        repair_request=repair_req,
+        cost_catalog=cost_catalog,
+    )
+    assert "Budget repair:" not in fx_sys
+    assert all("ticket_upper_vnd" not in row for row in json.loads(fx_user)["allowed_poi_registry"])
+
+    monkeypatch.setattr(catalog, "data_mode", "live")
+    live_sys, live_user = build_planning_prompts(
+        request,
+        bundle=bundle,
+        catalog=catalog,
+        attempt=1,
+        repair_request=repair_req,
+        cost_catalog=cost_catalog,
+    )
+    assert "Budget repair:" in live_sys
+    live_rows = json.loads(live_user)["allowed_poi_registry"]
+    assert live_rows and all("ticket_upper_vnd" in row for row in live_rows)

@@ -810,3 +810,279 @@ def test_hcm_to_can_tho_5_days_intercity_departure_meals_and_afternoon_return(pa
     assert day5.stops[-1].arrival_time is not None
     assert "13:00" < day5.stops[-1].arrival_time <= "20:30"
     assert day5.legs[-1].departure_time >= "13:30"
+
+
+def test_hanoi_ninh_binh_3d_11m_showcase_keeps_dinners_and_evening_walk():
+    class ShowcaseModel:
+        name = "scripted-showcase"
+
+        def generate(self, prompt, **kwargs):
+            days = [
+                {
+                    "day_number": 1,
+                    "stops": [
+                        {"poi_id": "VN-GUIDE:co-do-hoa-lu", "visit_minutes": 120},
+                        {"poi_id": "VN-GUIDE:pho-co-hoa-lu", "visit_minutes": 90},
+                    ],
+                },
+                {
+                    "day_number": 2,
+                    "stops": [
+                        {"poi_id": "VN-GUIDE:bai-dinh", "visit_minutes": 120},
+                        {"poi_id": "VN-GUIDE:trang-an", "visit_minutes": 120},
+                    ],
+                },
+                {
+                    "day_number": 3,
+                    "stops": [
+                        {"poi_id": "VN-GUIDE:tam-coc", "visit_minutes": 120},
+                        {"poi_id": "VN-GUIDE:hang-mua", "visit_minutes": 90},
+                    ],
+                },
+            ]
+            return ModelResult(json.dumps({"days": days}), 1000, 280)
+
+    def handle(req):
+        if "/matrix/" in req.url.path:
+            pts = json.loads(req.content)["locations"]
+            return httpx.Response(
+                200,
+                json={
+                    "durations": [[600 for _ in pts] for _ in pts],
+                    "distances": [[4000 for _ in pts] for _ in pts],
+                },
+            )
+        if "/geojson" in req.url.path:
+            path = json.loads(req.content)["coordinates"]
+            return httpx.Response(
+                200,
+                json={
+                    "features": [
+                        {
+                            "geometry": {"coordinates": path},
+                            "properties": {"way_points": list(range(len(path)))},
+                        }
+                    ]
+                },
+            )
+        return provider(hours="Mo-Su 07:00-22:00")(req)
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            enable_regional_highlights=True,
+            enable_trip_matrix=True,
+        )
+        with TestClient(
+            create_app(
+                settings=Settings(environment="test", data_mode="live"),
+                catalog_v2=catalog,
+                text_model=ShowcaseModel(),
+            )
+        ) as api:
+            resp = api.post(
+                "/api/v2/plans",
+                json=REQUEST | {"days": 3, "travelers": 4, "budget_vnd": 11_000_000},
+            )
+            assert resp.status_code == 200, resp.text[:200]
+            body = resp.json()
+
+    assert body["feasibility"] == "feasible"
+    assert body["budget"]["total_range_vnd"]["upper"] <= 11_000_000
+    day1, day2, _day3 = body["days"]
+    assert any(s.get("meal_slot") == "dinner" for s in day1["stops"])
+    assert any(s.get("meal_slot") == "dinner" for s in day2["stops"])
+    assert any(
+        s.get("poi_id") == "VN-GUIDE:pho-co-hoa-lu" and s.get("purpose") == "evening"
+        for s in day1["stops"]
+    )
+    assert day1["stops"][-1]["kind"] == "stay_area_anchor"
+    assert day1["stops"][-1]["arrival_time"] >= "18:30"
+    assert "Nhận phòng & nghỉ đêm" in day1["stops"][-1]["name"]
+    assert day2["stops"][-1]["kind"] == "stay_area_anchor"
+    assert day2["stops"][-1]["arrival_time"] >= "18:30"
+    assert "Về khu vực lưu trú" in day2["stops"][-1]["name"]
+    assert "Nhận phòng" not in day2["stops"][-1]["name"]
+
+
+def test_hanoi_ninh_binh_2d_6m_budget_repair_receives_ticket_prices_and_keeps_evening():
+    class BudgetRepairModel:
+        name = "scripted-budget-repair"
+
+        def __init__(self):
+            self.prompts: list[str] = []
+
+        def generate(self, prompt, **kwargs):
+            self.prompts.append(prompt)
+            if len(self.prompts) == 1:
+                days = [
+                    {
+                        "day_number": 1,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:trang-an", "visit_minutes": 120},
+                            {"poi_id": "VN-GUIDE:hang-mua", "visit_minutes": 90},
+                        ],
+                    },
+                    {
+                        "day_number": 2,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:tam-coc", "visit_minutes": 120},
+                            {"poi_id": "VN-GUIDE:co-do-hoa-lu", "visit_minutes": 90},
+                        ],
+                    },
+                ]
+            else:
+                assert "Budget repair:" in prompt
+                payload = json.loads(prompt.split("\n\n", 1)[1])
+                by_id = {row["poi_id"]: row for row in payload["allowed_poi_registry"]}
+                assert by_id["VN-GUIDE:trang-an"]["ticket_upper_vnd"] == 250_000
+                assert by_id["VN-GUIDE:pho-co-hoa-lu"]["ticket_upper_vnd"] == 0
+                days = [
+                    {
+                        "day_number": 1,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:co-do-hoa-lu", "visit_minutes": 90},
+                            {"poi_id": "VN-GUIDE:hang-mua", "visit_minutes": 90},
+                        ],
+                    },
+                    {
+                        "day_number": 2,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:bai-dinh", "visit_minutes": 90},
+                            {"poi_id": "VN-GUIDE:pho-co-hoa-lu", "visit_minutes": 60},
+                        ],
+                    },
+                ]
+            return ModelResult(json.dumps({"days": days}), 1000, 280)
+
+    model = BudgetRepairModel()
+    with httpx.Client(transport=httpx.MockTransport(provider(hours="Mo-Su 07:00-22:00"))) as client:
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            enable_regional_highlights=True,
+        )
+        with TestClient(
+            create_app(
+                settings=Settings(environment="test", data_mode="live"),
+                catalog_v2=catalog,
+                text_model=model,
+            )
+        ) as api:
+            resp = api.post(
+                "/api/v2/plans",
+                json=REQUEST | {"days": 2, "travelers": 4, "budget_vnd": 6_000_000},
+            )
+            assert resp.status_code == 200, resp.text[:200]
+            body = resp.json()
+
+    assert len(model.prompts) == 2
+    assert body["feasibility"] == "feasible"
+    assert body["budget"]["total_range_vnd"]["upper"] <= 6_000_000
+    day1 = body["days"][0]
+    assert any(s.get("meal_slot") == "dinner" for s in day1["stops"])
+    assert day1["stops"][-1]["arrival_time"] >= "18:30"
+
+
+def test_hanoi_ninh_binh_2d_pending_evening_cafe_bridge_and_two_day_matrix():
+    class TwoDayRepairModel:
+        name = "scripted-two-day-repair"
+
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, prompt, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                days = [
+                    {
+                        "day_number": 1,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:trang-an", "visit_minutes": 120},
+                            {"poi_id": "VN-GUIDE:hang-mua", "visit_minutes": 90},
+                        ],
+                    },
+                    {
+                        "day_number": 2,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:tam-coc", "visit_minutes": 120},
+                            {"poi_id": "VN-GUIDE:co-do-hoa-lu", "visit_minutes": 90},
+                        ],
+                    },
+                ]
+            else:
+                days = [
+                    {
+                        "day_number": 1,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:co-do-hoa-lu", "visit_minutes": 90},
+                            {"poi_id": "VN-GUIDE:pho-co-hoa-lu", "visit_minutes": 60},
+                        ],
+                    },
+                    {
+                        "day_number": 2,
+                        "stops": [
+                            {"poi_id": "VN-GUIDE:hang-mua", "visit_minutes": 90},
+                            {"poi_id": "VN-GUIDE:bai-dinh", "visit_minutes": 60},
+                        ],
+                    },
+                ]
+            return ModelResult(json.dumps({"days": days}), 1000, 280)
+
+    def handle(req):
+        if "/matrix/" in req.url.path:
+            pts = json.loads(req.content)["locations"]
+            return httpx.Response(
+                200,
+                json={
+                    "durations": [[600 for _ in pts] for _ in pts],
+                    "distances": [[4000 for _ in pts] for _ in pts],
+                },
+            )
+        if "/geojson" in req.url.path:
+            path = json.loads(req.content)["coordinates"]
+            return httpx.Response(
+                200,
+                json={
+                    "features": [
+                        {
+                            "geometry": {"coordinates": path},
+                            "properties": {"way_points": list(range(len(path)))},
+                        }
+                    ]
+                },
+            )
+        return provider(hours="Mo-Su 07:00-22:00")(req)
+
+    model = TwoDayRepairModel()
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        catalog = OrsCatalog(
+            ProviderHttp("openrouteservice", client),
+            enable_regional_highlights=True,
+            enable_trip_matrix=True,
+        )
+        with TestClient(
+            create_app(
+                settings=Settings(environment="test", data_mode="live"),
+                catalog_v2=catalog,
+                text_model=model,
+            )
+        ) as api:
+            resp = api.post(
+                "/api/v2/plans",
+                json=REQUEST | {"days": 2, "travelers": 4, "budget_vnd": 6_500_000},
+            )
+            assert resp.status_code == 200, resp.text[:200]
+            body = resp.json()
+
+    assert model.calls == 2
+    assert body["feasibility"] == "feasible"
+    assert body["budget"]["total_range_vnd"]["upper"] <= 6_500_000
+    assert body["resource_usage"]["external_http_calls"] <= 15
+    day1 = body["days"][0]
+    assert any(s.get("meal_slot") == "lunch" for s in day1["stops"])
+    assert any(s.get("meal_slot") == "dinner" for s in day1["stops"])
+    assert any(
+        s.get("poi_id") == "VN-GUIDE:pho-co-hoa-lu" and s.get("purpose") == "evening"
+        for s in day1["stops"]
+    )
+    assert day1["stops"][-1]["arrival_time"] >= "18:30"

@@ -24,6 +24,10 @@ from app.models.contracts_v2 import MoneyRange
         "VN-GUIDE:cau-rong",
         "VN-GUIDE:cho-han",
         "VN-GUIDE:cho-con",
+        "VN-GUIDE:van-hoa-trang-an",
+        "VN-GUIDE:non-nuoc",
+        "VN-GUIDE:ky-lan",
+        "VN-GUIDE:canh-dieu",
     ],
 )
 def test_free_entry_curated_poi_ids_return_zero_with_clear_note(poi_id: str):
@@ -56,6 +60,9 @@ def test_free_entry_curated_poi_ids_return_zero_with_clear_note(poi_id: str):
         "Cầu Rồng",
         "Chợ Hàn",
         "Chợ Cồn",
+        "Núi Kỳ Lân",
+        "Núi Non Nước",
+        "Núi Cánh Diều",
     ],
 )
 def test_free_entry_osm_pois_matched_by_name_return_zero(poi_name: str):

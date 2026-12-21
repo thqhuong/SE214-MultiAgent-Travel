@@ -125,11 +125,20 @@ def create_app(
     app.state.data_mode = settings.data_mode
     app.state.catalog_v2 = catalog_v2
     app.state.text_model = text_model
+    active_cost_catalog = (
+        cost_catalog_v2
+        if cost_catalog_v2 is not None
+        else (LiveReferenceCostCatalog() if settings.data_mode == "live" else None)
+    )
     active_llm_planner = (
         llm_planner
         if llm_planner is not None
         else (
-            LLMPlanningAgentV2(catalog_v2, TextModelPlanningClient(text_model))
+            LLMPlanningAgentV2(
+                catalog_v2,
+                TextModelPlanningClient(text_model),
+                cost_catalog=active_cost_catalog,
+            )
             if not isinstance(text_model, DisabledTextModel)
             else None
         )
@@ -138,11 +147,6 @@ def create_app(
         rag_retriever
         if rag_retriever is not None
         else SqliteFts5RagRetriever.from_default_dev_corpus()
-    )
-    active_cost_catalog = (
-        cost_catalog_v2
-        if cost_catalog_v2 is not None
-        else (LiveReferenceCostCatalog() if settings.data_mode == "live" else None)
     )
     app.state.preference_interpreter = (
         PreferenceInterpreter(text_model)
