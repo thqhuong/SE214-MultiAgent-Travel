@@ -679,3 +679,146 @@ def test_resolve_keeps_last_search_slot_for_pois():
         with pytest.raises(LocationNeedsClarification):
             catalog.resolve(PlaceQueryV2(query="Ba Tơ", province="Quảng Ngãi"), field="destination")
         assert budget.search_calls == budget.limits.search_calls - 1
+
+
+def _encode_polyline(lon_lat_points: list[tuple[float, float]]) -> str:
+    """Encode (lon, lat) points into ORS/Google 1e-5 polyline format for tests."""
+    out: list[str] = []
+    prev_lat = 0
+    prev_lon = 0
+    for lon, lat in lon_lat_points:
+        cur_lat = round(lat * 1e5)
+        cur_lon = round(lon * 1e5)
+        for val in (cur_lat - prev_lat, cur_lon - prev_lon):
+            v = ~(val << 1) if val < 0 else (val << 1)
+            while v >= 0x20:
+                out.append(chr((0x20 | (v & 0x1F)) + 63))
+                v >>= 5
+            out.append(chr(v + 63))
+        prev_lat, prev_lon = cur_lat, cur_lon
+    return "".join(out)
+
+
+def test_ors_domestic_route_does_not_retry():
+    vn_poly = _encode_polyline([(105.83, 21.03), (105.91, 20.65), (105.97, 20.25)])
+    rec = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 93000, "duration": 5400}, "geometry": vn_poly}]},
+        )
+    )
+    catalog = ors(rec)
+    with request_scope() as budget:
+        est = catalog._route((105.83, 21.03), (105.97, 20.25), "car")
+    assert est is not None and est.distance_meters == 93000
+    assert len(rec.requests) == 1
+    assert budget.external_http_calls == 1
+
+
+def test_ors_long_route_crossing_laos_cambodia_retries_with_vn_corridor_both_directions():
+    bad_poly = _encode_polyline(
+        [(105.83, 21.03), (105.0, 16.7), (106.0, 12.5), (106.66, 10.76)]
+    )
+    good_poly = _encode_polyline(
+        [(105.83, 21.03), (105.69, 18.68), (108.20, 16.05), (109.10, 12.26), (106.66, 10.76)]
+    )
+    # North -> South (Ha Noi -> TP.HCM)
+    rec_ns = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_550_000, "duration": 79_000}, "geometry": bad_poly}]},
+        ),
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_710_000, "duration": 88_000}, "geometry": good_poly}]},
+        ),
+    )
+    with request_scope() as budget:
+        est_ns = ors(rec_ns)._route((105.83, 21.03), (106.66, 10.76), "car")
+    assert est_ns is not None and est_ns.distance_meters == 1_710_000
+    assert len(rec_ns.requests) == 2 and budget.external_http_calls == 2
+    retry_coords = json.loads(rec_ns.requests[1].content)["coordinates"]
+    assert retry_coords[0] == [105.83, 21.03] and retry_coords[-1] == [106.66, 10.76]
+    assert len(retry_coords) > 2
+    lats_ns = [c[1] for c in retry_coords]
+    assert lats_ns == sorted(lats_ns, reverse=True)
+
+    # South -> North (TP.HCM -> Ha Noi) reverses waypoints
+    rec_sn = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_550_000, "duration": 79_000}, "geometry": bad_poly}]},
+        ),
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_710_000, "duration": 88_000}, "geometry": good_poly}]},
+        ),
+    )
+    with request_scope():
+        est_sn = ors(rec_sn)._route((106.66, 10.76), (105.83, 21.03), "car")
+    assert est_sn is not None and est_sn.distance_meters == 1_710_000
+    retry_coords_sn = json.loads(rec_sn.requests[1].content)["coordinates"]
+    lats_sn = [c[1] for c in retry_coords_sn]
+    assert lats_sn == sorted(lats_sn)
+
+
+def test_ors_short_route_crossing_border_retries_with_avoid_borders():
+    bad_poly = _encode_polyline([(106.15, 11.4), (105.7, 11.3), (106.0, 11.0)])
+    good_poly = _encode_polyline([(106.15, 11.4), (106.25, 11.2), (106.0, 11.0)])
+    rec = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 60_000, "duration": 3600}, "geometry": bad_poly}]},
+        ),
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 68_000, "duration": 4200}, "geometry": good_poly}]},
+        ),
+    )
+    with request_scope():
+        est = ors(rec)._route((106.15, 11.4), (106.0, 11.0), "car")
+    assert est is not None and est.distance_meters == 68_000
+    assert len(rec.requests) == 2
+    payload = json.loads(rec.requests[1].content)
+    assert payload.get("options") == {"avoid_borders": "all"}
+
+
+def test_ors_border_retry_falls_back_on_http_400_or_exhausted_budget():
+    bad_poly = _encode_polyline([(105.83, 21.03), (105.0, 16.7), (106.66, 10.76)])
+    rec_400 = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_550_000, "duration": 79_000}, "geometry": bad_poly}]},
+        ),
+        httpx.Response(400, json={"error": {"code": 2004}}),
+    )
+    with request_scope():
+        est = ors(rec_400)._route((105.83, 21.03), (106.66, 10.76), "car")
+    assert est is not None and est.distance_meters == 1_550_000
+    assert len(rec_400.requests) == 2
+
+    rec_cap = Recorder(
+        httpx.Response(
+            200,
+            json={"routes": [{"summary": {"distance": 1_550_000, "duration": 79_000}, "geometry": bad_poly}]},
+        )
+    )
+    with request_scope() as budget:
+        budget.external_http_calls = budget.limits.external_http_calls - 1
+        est_cap = ors(rec_cap)._route((105.83, 21.03), (106.66, 10.76), "car")
+    assert est_cap is not None and est_cap.distance_meters == 1_550_000
+    assert len(rec_cap.requests) == 1
+    assert budget.external_http_calls == budget.limits.external_http_calls
+
+
+def test_ors_vietnam_border_towns_are_not_flagged_as_leaving_vietnam():
+    from app.adapters.ors import _route_leaves_vietnam
+
+    border_towns = [
+        [(103.02, 21.39), (103.90, 21.32)],  # Dien Bien -> Son La / Moc Chau
+        [(106.10, 11.31), (106.17, 11.08)],  # Tay Ninh -> Moc Bai / Go Dau
+        [(105.12, 10.70), (104.49, 10.38)],  # Chau Doc -> Ha Tien
+        [(103.96, 10.22), (104.01, 10.34)],  # Phu Quoc
+    ]
+    for pts in border_towns:
+        assert _route_leaves_vietnam(_encode_polyline(pts)) is False

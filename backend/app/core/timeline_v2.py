@@ -579,7 +579,7 @@ class _ScheduleContext:
         coords = place.coordinates
         if is_live and role is not None:
             partner = self.destination if place.place_id == self.origin.place_id else self.origin
-            if kind == "destination_anchor" and not self.same_place:
+            if kind in ("origin_anchor", "destination_anchor") and not self.same_place:
                 hub = resolve_hub(
                     display_place,
                     place.province,

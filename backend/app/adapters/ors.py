@@ -81,6 +81,162 @@ POLICY_VISIT_NOTE = (
     "Nguồn POI không có thời lượng tham quan; dùng khoảng ước tính chính sách 30–120 phút."
 )
 GEO_SIZE = 10
+_BORDER_AVOID_MAX_METERS = 95_000
+
+# Interior exclusion polygons strictly inside Laos and Cambodia with clearance from VN border roads
+# so valid border destinations (Dien Bien, Tay Ninh, Chau Doc, Ha Tien, Phu Quoc) are not flagged.
+_LAOS_INTERIOR_POLY: tuple[tuple[float, float], ...] = (
+    (100.1, 20.5),
+    (102.0, 21.8),
+    (102.6, 20.8),
+    (103.8, 20.1),
+    (104.0, 19.1),
+    (104.85, 18.2),
+    (105.3, 17.4),
+    (106.1, 16.5),
+    (106.8, 15.8),
+    (107.1, 14.7),
+    (105.8, 14.2),
+    (100.1, 16.0),
+)
+_CAMBODIA_INTERIOR_POLY: tuple[tuple[float, float], ...] = (
+    (102.5, 14.2),
+    (107.1, 14.6),
+    (107.2, 13.5),
+    (107.2, 12.4),
+    (106.3, 12.15),
+    (105.75, 11.8),
+    (105.85, 11.05),
+    (105.1, 10.95),
+    (104.8, 10.78),
+    (104.3, 10.58),
+    (102.5, 10.58),
+)
+# Ordered North -> South along the QL1A coastal/domestic corridor.
+_VN_CORRIDOR_WAYPOINTS: tuple[tuple[float, float], ...] = (
+    (105.6923, 18.6796),  # Vinh
+    (106.6223, 17.4689),  # Dong Hoi
+    (108.2022, 16.0544),  # Da Nang
+    (109.1460, 13.8050),  # Quy Nhon / Tuy Phuoc QL1A
+    (109.0990, 12.2610),  # Nha Trang / Dien Khanh QL1A
+    (108.0830, 10.9460),  # Phan Thiet QL1A
+)
+
+
+def _decode_polyline(encoded: str) -> list[tuple[float, float]]:
+    """Decode an ORS/Google encoded polyline (1e-5) into (lon, lat) pairs."""
+    if not encoded or len(encoded) > 500_000:
+        return []
+    points: list[tuple[float, float]] = []
+    idx = 0
+    length = len(encoded)
+    lat = 0
+    lon = 0
+    while idx < length:
+        for is_lon in (False, True):
+            result = 0
+            shift = 0
+            while True:
+                if idx >= length or shift > 30:
+                    return []
+                byte = ord(encoded[idx]) - 63
+                idx += 1
+                if byte < 0 or byte > 63:
+                    return []
+                result |= (byte & 0x1F) << shift
+                shift += 5
+                if byte < 0x20:
+                    break
+            delta = ~(result >> 1) if (result & 1) else (result >> 1)
+            if is_lon:
+                lon += delta
+            else:
+                lat += delta
+        lat_f = lat / 1e5
+        lon_f = lon / 1e5
+        if abs(lat_f) > 90 or abs(lon_f) > 180:
+            return []
+        points.append((lon_f, lat_f))
+    return points
+
+
+def _point_in_polygon(
+    lon: float, lat: float, polygon: tuple[tuple[float, float], ...]
+) -> bool:
+    inside = False
+    n = len(polygon)
+    j = n - 1
+    for i in range(n):
+        xi, yi = polygon[i]
+        xj, yj = polygon[j]
+        if (yi > lat) != (yj > lat):
+            intersect_x = (xj - xi) * (lat - yi) / (yj - yi) + xi
+            if lon < intersect_x:
+                inside = not inside
+        j = i
+    return inside
+
+
+def _route_leaves_vietnam(encoded: str | None) -> bool:
+    """Return True if a decoded polyline enters neighboring Laos, Cambodia, or north of VN."""
+    if not encoded:
+        return False
+    points = _decode_polyline(encoded)
+    if len(points) < 2:
+        return False
+    step = max(1, len(points) // 120)
+    indices = list(range(0, len(points), step))
+    if indices[-1] != len(points) - 1:
+        indices.append(len(points) - 1)
+    for i in indices:
+        lon, lat = points[i]
+        if (
+            lat > 23.5
+            or _point_in_polygon(lon, lat, _LAOS_INTERIOR_POLY)
+            or _point_in_polygon(lon, lat, _CAMBODIA_INTERIOR_POLY)
+        ):
+            return True
+    return False
+
+
+def _vn_corridor_waypoints(
+    start: tuple[float, float], end: tuple[float, float]
+) -> list[tuple[float, float]]:
+    """Return domestic QL1A corridor waypoints ordered along the travel direction."""
+    low_lat = min(start[1], end[1]) + 0.6
+    high_lat = max(start[1], end[1]) - 0.6
+    pts = [wp for wp in _VN_CORRIDOR_WAYPOINTS if low_lat < wp[1] < high_lat]
+    if pts:
+        return list(reversed(pts)) if start[1] < end[1] else pts
+    mid_lat = (start[1] + end[1]) / 2
+    mid_lon = (start[0] + end[0]) / 2
+    nearest = min(_VN_CORRIDOR_WAYPOINTS, key=lambda wp: abs(wp[1] - mid_lat))
+    if abs(nearest[1] - mid_lat) <= 1.5 and abs(nearest[0] - mid_lon) <= 3.0:
+        return [nearest]
+    return []
+
+
+def _parse_route_response(response) -> RouteEstimate | None:
+    if not response.is_success:
+        return None
+    routes = json_body(response).get("routes") or []
+    summary = routes[0].get("summary", {}) if routes else {}
+    if "duration" not in summary or "distance" not in summary:
+        return None
+    seconds = float(summary["duration"])
+    # Reuse the encoded geometry from this directed, request-scoped estimate.
+    # A malformed optional path must never invalidate time and cost evidence.
+    path = routes[0].get("geometry")
+    if not isinstance(path, str) or not 4 <= len(path) <= 500_000:
+        path = None
+    return RouteEstimate(
+        distance_meters=round(float(summary["distance"])),
+        duration_minutes=MinuteRange(
+            lower=math.floor(seconds / 60), upper=math.ceil(seconds / 60)
+        ),
+        source_ids=(SOURCE_ROUTE,),
+        route_polyline=path,
+    )
 
 _ADMIN_PREFIXES = (
     "thanh pho ",
@@ -778,37 +934,53 @@ class OrsCatalog:
         profile = PROFILES.get(mode)
         if profile is None:
             return None
-        cache = current_budget().cache
+        budget = current_budget()
+        cache = budget.cache
         key = ("route", profile, start, end)  # directed: A→B is not assumed equal to B→A
         if key in cache:
             return cache[key]
+        url = f"{self.base_url}{DIRECTIONS_PATH}/{profile}"
         response = self.http.request(
             "route",
             "POST",
-            f"{self.base_url}{DIRECTIONS_PATH}/{profile}",
+            url,
             json={"coordinates": [list(start), list(end)]},
             # 404/400 = no routable path between the points (e.g. island without ferry data).
             accept_status=frozenset({400, 404}),
         )
-        estimate = None
-        if response.is_success:
-            routes = json_body(response).get("routes") or []
-            summary = routes[0].get("summary", {}) if routes else {}
-            if "duration" in summary and "distance" in summary:
-                seconds = float(summary["duration"])
-                # Reuse the encoded geometry from this directed, request-scoped estimate.
-                # A malformed optional path must never invalidate time and cost evidence.
-                path = routes[0].get("geometry")
-                if not isinstance(path, str) or not 4 <= len(path) <= 500_000:
-                    path = None
-                estimate = RouteEstimate(
-                    distance_meters=round(float(summary["distance"])),
-                    duration_minutes=MinuteRange(
-                        lower=math.floor(seconds / 60), upper=math.ceil(seconds / 60)
-                    ),
-                    source_ids=(SOURCE_ROUTE,),
-                    route_polyline=path,
+        estimate = _parse_route_response(response)
+        if (
+            estimate is not None
+            and profile == "driving-car"
+            and _route_leaves_vietnam(estimate.route_polyline)
+            and budget.external_http_calls < budget.limits.external_http_calls
+            and budget.remaining_seconds() > 2.0
+        ):
+            retry_payload: dict | None = None
+            if estimate.distance_meters <= _BORDER_AVOID_MAX_METERS:
+                retry_payload = {
+                    "coordinates": [list(start), list(end)],
+                    "options": {"avoid_borders": "all"},
+                }
+            else:
+                waypoints = _vn_corridor_waypoints(start, end)
+                if waypoints:
+                    retry_payload = {
+                        "coordinates": [list(start), *[list(w) for w in waypoints], list(end)]
+                    }
+            if retry_payload is not None:
+                retry_response = self.http.request(
+                    "route",
+                    "POST",
+                    url,
+                    json=retry_payload,
+                    accept_status=frozenset({400, 404}),
                 )
+                retry_estimate = _parse_route_response(retry_response)
+                if retry_estimate is not None and not _route_leaves_vietnam(
+                    retry_estimate.route_polyline
+                ):
+                    estimate = retry_estimate
         cache[key] = estimate
         return estimate
 
