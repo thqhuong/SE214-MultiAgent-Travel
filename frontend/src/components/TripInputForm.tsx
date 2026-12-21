@@ -493,6 +493,19 @@ export const TripInputForm: React.FC<TripInputFormProps> = ({
                   <option value="walk">Đi bộ</option>
                   <option value="other">Khác</option>
                 </select>
+                {intercityMode === 'walk' && isCrossProvince && (
+                  <p
+                    role="note"
+                    data-testid="intercity-walk-hint"
+                    className="trip-field-hint"
+                    style={{
+                      margin: '6px 0 0',
+                      color: 'var(--warn-ink)',
+                    }}
+                  >
+                    Đi bộ liên tỉnh chỉ phù hợp chặng ngắn dưới 50 km. Với hành trình xa giữa các tỉnh/thành, bạn nên chọn Ô tô, Xe khách, Tàu hỏa hoặc Máy bay.
+                  </p>
+                )}
                 {intercityMode === 'other' && (
                   <div style={{ marginTop: '8px' }}>
                     <input
